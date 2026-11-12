@@ -1,0 +1,13 @@
+# Saltos de línea consistentes (LF) en todo el repositorio.
+# Importante: los scripts .sh y los Dockerfile corren dentro de contenedores Linux,
+# y con saltos de línea de Windows (CRLF) fallan.
+* text=auto eol=lf
+
+# Scripts de PowerShell: se dejan con CRLF, que es lo que espera Windows.
+*.ps1 text eol=crlf
+
+# Archivos binarios: nunca se modifican.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.xlsx binary

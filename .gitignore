@@ -1,0 +1,34 @@
+# --- Compilación de Rust ---
+target/
+
+# --- Secretos: NUNCA se suben al repositorio ---
+# Las variables reales van en .env (copiado desde .env.example).
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Documentación interna: se queda solo en local ---
+docs/
+
+# --- Archivos temporales y de trabajo local ---
+/scratch/
+*.log
+*.tmp
+
+# --- Flutter / Dart (Fase 1b) ---
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# --- Editores y sistema operativo ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
