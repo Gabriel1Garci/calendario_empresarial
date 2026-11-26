@@ -11,8 +11,7 @@ target/
 *.p12
 *.pfx
 
-# --- Documentación interna: se queda solo en local ---
-docs/
+# --- Documentación: docs/ SÍ se sube al repositorio ---
 
 # --- Archivos temporales y de trabajo local ---
 /scratch/
