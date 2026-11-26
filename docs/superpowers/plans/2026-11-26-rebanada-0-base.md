@@ -599,5 +599,5 @@ Expected: sin errores ni hallazgos; todas las pruebas pasan.
 git add deny.toml README.md
 git commit -m "chore(base): cargo deny y comandos en el README"
 git push -u origin rebanada-0-base
-gh pr create --title "Rebanada 0: base" --body "Cierra #<issue de la rebanada 0>"
+gh pr create --title "Rebanada 0: base" --body "Cierra #1"
 ```
