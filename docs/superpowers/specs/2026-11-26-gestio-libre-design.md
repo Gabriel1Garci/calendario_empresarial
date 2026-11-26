@@ -299,7 +299,7 @@ Solo lectura, con filtro por departamento y período (mes y año):
 - **Consultas SQL** solo parametrizadas (SQLx); prohibido armar SQL concatenando texto del usuario.
 - **Texto libre** (motivos, "Otro"): se guarda y se muestra como dato, con largo máximo (300 caracteres).
 - **Encabezados de seguridad** en nginx (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'`).
-- **Dependencias:** `cargo deny check` y `cargo audit` sin hallazgos antes de cada entrega.
+- **Dependencias:** `cargo deny check` (licencias, orígenes y alertas de seguridad de RustSec) sin hallazgos antes de cada entrega.
 - **Secretos:** solo en `.env` (existe `.env.example` sin valores reales).
 
 ## 10. Arquitectura [Decidido el enfoque; detalles Propuesta]

@@ -22,7 +22,7 @@
   - Las rebanadas siguientes usarán además **máquina de estados** (transiciones de solicitudes) y **Estrategia** (cálculo de recargos y deducciones de planilla).
 - **Comentarios:** cada archivo empieza con un comentario de 1 a 3 líneas que dice qué hace y qué patrón usa. Cada función pública lleva un comentario de documentación de una línea.
 - **Dependencias mínimas y versiones fijadas:** en `Cargo.toml`, cada crate se fija con `=` a la versión exacta que se resuelva al agregarla (ej.: `axum = "=0.8.x"`). En `pubspec.yaml`, versión exacta sin `^`. No se agrega ningún crate o paquete que no esté en este plan sin justificarlo en el commit.
-- `cargo deny check` y `cargo audit` sin hallazgos al cerrar la rebanada. Sin npm.
+- `cargo deny check` sin hallazgos al cerrar la rebanada (incluye las alertas de seguridad de RustSec; no se usa `cargo-audit` porque Smart App Control de Windows bloquea su compilación). Sin npm.
 - **Secretos solo en `.env`** (en `.gitignore`); `.env.example` sin valores reales.
 - **SQL:** solo `sqlx::query(...)` / `query_as(...)` con `.bind()`. Prohibido `format!` para armar SQL. Sin macros `query!` (no requieren base de datos al compilar).
 - **Fechas y horas:** columnas `DATETIME(3)` en **UTC**; columnas `DATE` en hora de Panamá (UTC−5 fija, sin horario de verano: `FixedOffset::west_opt(5 * 3600)`).
@@ -109,10 +109,10 @@ app/                             proyecto Flutter (solo web)
 
 **Files:** ninguno.
 
-- [ ] **Step 1: Instalar** Git, Docker Desktop, Visual Studio Build Tools con "Desarrollo de escritorio con C++", Rust con `rustup` (toolchain `stable-x86_64-pc-windows-msvc`), Flutter SDK estable (agregar `flutter\bin` al PATH), Chrome, y luego `cargo install --locked cargo-deny cargo-audit`.
+- [ ] **Step 1: Instalar** Git, Docker Desktop, Visual Studio Build Tools con "Desarrollo de escritorio con C++", Rust con `rustup` (toolchain `stable-x86_64-pc-windows-msvc`), Flutter SDK estable (agregar `flutter\bin` al PATH), Chrome, y luego `cargo install --locked cargo-deny`.
 - [ ] **Step 2: Verificar** en una terminal nueva:
 
-Run: `rustc --version; cargo --version; cargo deny --version; cargo audit --version; flutter --version; docker --version; docker compose version; flutter doctor`
+Run: `rustc --version; cargo --version; cargo deny --version; flutter --version; docker --version; docker compose version; flutter doctor`
 Expected: cada comando imprime su versión; `flutter doctor` muestra ✓ en Flutter y Chrome (Android y Visual Studio para Windows pueden quedar en ✗: no se usan).
 
 - [ ] **Step 3: Rama:** la rama `rebanada-0-base` ya existe (se creó con el commit de la planificación). Run: `git checkout rebanada-0-base`.
@@ -574,7 +574,7 @@ git commit -m "feat(web): barra superior por rol y gestión de usuarios"
 - [ ] **Step 1: `deny.toml`:** solo se permiten las licencias MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib y CDLA-Permissive-2.0; `advisories` con `yanked = "deny"`; `bans` con `multiple-versions = "warn"`; `sources` solo crates.io.
 - [ ] **Step 2: Verificar**
 
-Run: `cd api; cargo deny check; cargo audit; cargo clippy --all-targets -- -D warnings; cargo test; cd ../app; flutter analyze; flutter test`
+Run: `cd api; cargo deny check; cargo clippy --all-targets -- -D warnings; cargo test; cd ../app; flutter analyze; flutter test`
 Expected: sin errores ni hallazgos; todas las pruebas pasan.
 
 - [ ] **Step 3: README, sección "Comandos"** con lo siguiente:
