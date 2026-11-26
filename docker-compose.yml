@@ -1,0 +1,55 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_DATABASE: gestio
+      MARIADB_USER: gestio_app
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      TZ: UTC
+    volumes:
+      - datos_mariadb:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306" # solo accesible desde este equipo
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://gestio_app:${MARIADB_PASSWORD}@mariadb:3306/gestio
+      PUERTO_API: ${PUERTO_API:-8000}
+      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO}
+      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA}
+      COOKIE_SEGURA: ${COOKIE_SEGURA:-true}
+    # Sin "ports": la api no se publica hacia afuera.
+
+  # Herramienta para compilar y probar Rust dentro de Docker: en Windows, Smart App Control
+  # bloquea las macros de Rust. No arranca con "docker compose up". Uso:
+  #   docker compose run --rm rust cargo test
+  rust:
+    image: rust:1.100-slim-trixie
+    profiles: ["herramientas"]
+    working_dir: /app
+    volumes:
+      - ./api:/app
+      - cargo_target:/target
+      - cargo_registro:/usr/local/cargo/registry
+    environment:
+      CARGO_TARGET_DIR: /target
+      # Usuario root: las pruebas con #[sqlx::test] necesitan crear bases de datos.
+      DATABASE_URL: mysql://root:${MARIADB_ROOT_PASSWORD}@mariadb:3306/gestio
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+volumes:
+  datos_mariadb:
+  cargo_target:
+  cargo_registro:

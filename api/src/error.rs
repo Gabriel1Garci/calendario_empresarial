@@ -1,0 +1,64 @@
+//! Patrón Error centralizado: un solo tipo `ErrorApi` que se convierte a respuesta HTTP JSON con `IntoResponse`.
+
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+
+/// Todos los errores que una ruta puede devolver.
+#[derive(Debug, thiserror::Error)]
+pub enum ErrorApi {
+    #[error("no autenticado")]
+    NoAutenticado,
+    #[error("prohibido")]
+    Prohibido,
+    #[error("no encontrado")]
+    NoEncontrado,
+    #[error("conflicto: {mensaje}")]
+    Conflicto { codigo: &'static str, mensaje: String },
+    #[error("validación: {mensaje}")]
+    Validacion { codigo: &'static str, mensaje: String },
+    #[error("usuario bloqueado")]
+    Bloqueado,
+    #[error("demasiados intentos")]
+    DemasiadosIntentos,
+    #[error("error interno: {0}")]
+    Interno(anyhow::Error),
+}
+
+impl ErrorApi {
+    /// Devuelve el estado HTTP, el código en snake_case y el mensaje en español de este error.
+    fn partes(&self) -> (StatusCode, &'static str, String) {
+        match self {
+            ErrorApi::NoAutenticado => (StatusCode::UNAUTHORIZED, "no_autenticado", "Debe iniciar sesión.".into()),
+            ErrorApi::Prohibido => (StatusCode::FORBIDDEN, "prohibido", "No tiene permiso para hacer esto.".into()),
+            ErrorApi::NoEncontrado => (StatusCode::NOT_FOUND, "no_encontrado", "No se encontró lo que busca.".into()),
+            ErrorApi::Conflicto { codigo, mensaje } => (StatusCode::CONFLICT, codigo, mensaje.clone()),
+            ErrorApi::Validacion { codigo, mensaje } => (StatusCode::BAD_REQUEST, codigo, mensaje.clone()),
+            ErrorApi::Bloqueado => (StatusCode::LOCKED, "usuario_bloqueado", "El usuario está bloqueado.".into()),
+            ErrorApi::DemasiadosIntentos => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "demasiados_intentos",
+                "Demasiados intentos. Espere un momento e intente de nuevo.".into(),
+            ),
+            ErrorApi::Interno(_) => (StatusCode::INTERNAL_SERVER_ERROR, "interno", "Ocurrió un error interno.".into()),
+        }
+    }
+}
+
+impl IntoResponse for ErrorApi {
+    /// Convierte el error en `{"error": codigo, "mensaje": texto}`; el detalle de `Interno` solo va al log.
+    fn into_response(self) -> Response {
+        if let ErrorApi::Interno(detalle) = &self {
+            tracing::error!("error interno: {detalle:?}");
+        }
+        let (estado, codigo, mensaje) = self.partes();
+        (estado, Json(serde_json::json!({"error": codigo, "mensaje": mensaje}))).into_response()
+    }
+}
+
+impl From<sqlx::Error> for ErrorApi {
+    /// Un fallo de base de datos se trata como error interno.
+    fn from(error: sqlx::Error) -> Self {
+        ErrorApi::Interno(error.into())
+    }
+}
