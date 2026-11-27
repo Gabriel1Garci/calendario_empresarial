@@ -2,6 +2,8 @@
 name = "gestio_api"
 version = "0.1.0"
 edition = "2021"
+# Proyecto privado: no se publica en crates.io (cargo-deny lo trata sin licencia).
+publish = false
 
 [lib]
 name = "gestio_api"

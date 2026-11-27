@@ -1,0 +1,34 @@
+# Revisión de dependencias con cargo-deny (licencias, avisos de seguridad, duplicados y orígenes).
+
+[advisories]
+# Una versión retirada (yanked) de crates.io hace fallar la revisión.
+yanked = "deny"
+
+[licenses]
+# Solo se permiten estas licencias.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+# El propio proyecto no declara licencia porque no se publica.
+ignore = true
+
+[bans]
+# Versiones duplicadas de una misma dependencia solo avisan.
+multiple-versions = "warn"
+
+[sources]
+# Solo se aceptan dependencias de crates.io.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
