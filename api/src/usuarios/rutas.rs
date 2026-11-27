@@ -1,7 +1,7 @@
 //! Patrón Controlador (controladores delgados): cada handler exige el rol Admin, traduce HTTP a una llamada
 //! del servicio y devuelve el resultado como JSON. Aquí no hay reglas de negocio ni SQL.
 
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
-use crate::extractores::CuerpoJson;
+use crate::extractores::{CuerpoJson, RutaJson};
 use crate::roles::Rol;
 use crate::usuarios::modelo::{CambiosUsuario, NuevoUsuario, UsuarioPublico};
 use crate::usuarios::servicio;
@@ -47,7 +47,7 @@ async fn editar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
-    Path(id): Path<u64>,
+    RutaJson(id): RutaJson<u64>,
     CuerpoJson(cambios): CuerpoJson<CambiosUsuario>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin])?;
@@ -59,7 +59,7 @@ async fn desactivar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
-    Path(id): Path<u64>,
+    RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin])?;
     Ok(Json(servicio::desactivar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
@@ -70,7 +70,7 @@ async fn activar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
-    Path(id): Path<u64>,
+    RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin])?;
     Ok(Json(servicio::activar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
@@ -81,7 +81,7 @@ async fn desbloquear(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
-    Path(id): Path<u64>,
+    RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin])?;
     Ok(Json(servicio::desbloquear(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))

@@ -57,11 +57,11 @@ fn validar_correo(correo: &str) -> Result<String, ErrorApi> {
     Ok(normalizado)
 }
 
-/// Salario: no negativo, máximo 2 decimales y que quepa en DECIMAL(12,2) (10 dígitos enteros).
+/// Salario: no negativo (el 0 vale), máximo 2 decimales y que quepa en DECIMAL(12,2) (10 dígitos enteros).
 fn validar_salario(salario: Decimal) -> Result<Decimal, ErrorApi> {
     let limite = Decimal::new(10_000_000_000, 0);
     if salario < Decimal::ZERO || salario >= limite || salario.normalize().scale() > 2 {
-        return Err(invalido("salario_invalido", "El salario debe ser positivo, con máximo 2 decimales."));
+        return Err(invalido("salario_invalido", "El salario no puede ser negativo y admite máximo 2 decimales."));
     }
     Ok(salario)
 }
@@ -106,14 +106,15 @@ fn aplicar_cambios(usuario: &mut Usuario, cambios: CambiosUsuario) -> Result<(),
     Ok(())
 }
 
-/// Regla del último admin: si el usuario es un admin activo que dejaría de serlo, debe haber otro admin activo.
-/// Se bloquean las filas de los admins activos (`FOR UPDATE`) para que dos peticiones simultáneas no puedan
-/// quitar a la vez a los dos últimos: la segunda espera, y al continuar ya ve solo uno.
-async fn exigir_otro_admin_activo(conexion: &mut sqlx::MySqlConnection, usuario: &Usuario) -> Result<(), ErrorApi> {
-    if usuario.rol != Rol::Admin || !usuario.activo {
+/// Regla del último admin: si el usuario es un admin utilizable (activo y no bloqueado) que dejaría de serlo,
+/// debe quedar otro. `admins` son los ids ya bloqueados con `FOR UPDATE` por `repo::bloquear_admins_utilizables`.
+/// Ese bloqueo se toma ANTES que el de la fila del usuario, siempre en el mismo orden (primero el conjunto de
+/// admins, luego la fila): así dos peticiones simultáneas se turnan en vez de esperarse en círculo (deadlock),
+/// y la segunda, al continuar, ya ve el resultado de la primera.
+fn exigir_otro_admin(admins: &[u64], usuario: &Usuario) -> Result<(), ErrorApi> {
+    if usuario.rol != Rol::Admin || !usuario.activo || usuario.bloqueado {
         return Ok(());
     }
-    let admins = repo::bloquear_admins_activos(conexion).await?;
     if admins.iter().any(|&id| id != usuario.id) {
         Ok(())
     } else {
@@ -178,11 +179,13 @@ pub async fn editar(
     cambios: CambiosUsuario,
 ) -> Result<UsuarioPublico, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
+    // Solo un cambio de rol puede quitar un admin; en ese caso se bloquean los admins antes que la fila del usuario.
+    let admins = if cambios.rol.is_some() { repo::bloquear_admins_utilizables(&mut transaccion).await? } else { Vec::new() };
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let mut modificado = actual.clone();
     aplicar_cambios(&mut modificado, cambios)?;
     if actual.rol == Rol::Admin && modificado.rol != Rol::Admin {
-        exigir_otro_admin_activo(&mut transaccion, &actual).await?;
+        exigir_otro_admin(&admins, &actual)?;
     }
     repo::actualizar(&mut *transaccion, &modificado).await?;
     // Se relee la fila para comparar contra lo que realmente guardó la base (por ejemplo el escalado del salario).
@@ -204,8 +207,11 @@ pub async fn desactivar(
     id: u64,
 ) -> Result<UsuarioPublico, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
+    // Aún no se sabe si el usuario es admin sin leerlo, y leerlo bloquea su fila: por el orden de bloqueos
+    // (ver `exigir_otro_admin`) los admins se bloquean primero, siempre.
+    let admins = repo::bloquear_admins_utilizables(&mut transaccion).await?;
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-    exigir_otro_admin_activo(&mut transaccion, &actual).await?;
+    exigir_otro_admin(&admins, &actual)?;
     repo::poner_activo(&mut *transaccion, id, false).await?;
     sesion::cerrar_todas(&mut *transaccion, id).await?;
     let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": false})));

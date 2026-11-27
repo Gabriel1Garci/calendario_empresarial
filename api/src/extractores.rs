@@ -1,8 +1,9 @@
 //! Patrón Extractor propio (adaptador de errores): `CuerpoJson<T>` hace lo mismo que `axum::Json<T>` al leer,
 //! pero si el cuerpo es inválido responde con el `ErrorApi` JSON del proyecto en vez del texto plano de axum.
+//! `RutaJson<T>` hace lo mismo con los parámetros de la ruta (por ejemplo un `{id}` que no es número).
 
-use axum::extract::FromRequest;
-use axum::extract::Request;
+use axum::extract::{FromRequest, FromRequestParts, Path, Request};
+use axum::http::request::Parts;
 use axum::Json;
 use serde::de::DeserializeOwned;
 
@@ -22,5 +23,22 @@ where
     async fn from_request(peticion: Request, estado: &S) -> Result<Self, ErrorApi> {
         let Json(valor) = Json::<T>::from_request(peticion, estado).await?;
         Ok(CuerpoJson(valor))
+    }
+}
+
+/// Parámetro de ruta ya convertido; úsese en lugar de `axum::extract::Path<T>`.
+pub struct RutaJson<T>(pub T);
+
+impl<T, S> FromRequestParts<S> for RutaJson<T>
+where
+    T: DeserializeOwned + Send,
+    S: Send + Sync,
+{
+    type Rejection = ErrorApi;
+
+    /// Delega en `Path<T>` y convierte su rechazo en `ErrorApi::Validacion` (400 `ruta_invalida`).
+    async fn from_request_parts(partes: &mut Parts, estado: &S) -> Result<Self, ErrorApi> {
+        let Path(valor) = Path::<T>::from_request_parts(partes, estado).await?;
+        Ok(RutaJson(valor))
     }
 }

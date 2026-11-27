@@ -114,8 +114,9 @@ async fn crear_con_datos_invalidos_da_400(pool: MySqlPool) {
 
     cuerpo = cuerpo_nuevo("ok@x.com", "111");
     cuerpo["salario_mensual"] = json!("100.123");
-    let (estado, _, _) = pedir(&app, "POST", "/api/usuarios", Some(&cookie), Some(cuerpo)).await;
+    let (estado, _, json) = pedir(&app, "POST", "/api/usuarios", Some(&cookie), Some(cuerpo)).await;
     assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "salario_invalido");
 
     cuerpo = cuerpo_nuevo("ok@x.com", "111");
     cuerpo["contrasena_inicial"] = json!("corta");
@@ -165,6 +166,13 @@ async fn desactivar_cierra_sus_sesiones(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
     let (estado, _) = login(&app, "ana@empresa.com", CONTRASENA).await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    // El extractor ya rechaza a un usuario inactivo, así que se comprueba directamente que las sesiones se borraron.
+    let (sesiones,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sesiones WHERE usuario_id = ?")
+        .bind(id_ana.as_u64().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sesiones, 0);
     ultimo_evento(&pool, "usuario_desactivado").await;
 
     let (estado, _, json) =
@@ -223,4 +231,46 @@ async fn usuario_inexistente_da_404(pool: MySqlPool) {
         assert_eq!(estado, StatusCode::NOT_FOUND, "{metodo} {ruta}");
         assert_eq!(json["error"], "no_encontrado");
     }
+}
+
+#[sqlx::test]
+async fn admin_bloqueado_no_cuenta_como_otro_admin(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (id, cookie) = admin_con_sesion(&pool, &app).await;
+    let id_otro = crear_usuario(&pool, "otro@empresa.com", CONTRASENA, Rol::Admin, false).await;
+    sqlx::query("UPDATE usuarios SET bloqueado = TRUE WHERE id = ?").bind(id_otro).execute(&pool).await.unwrap();
+    let (estado, _, json) =
+        pedir(&app, "POST", &format!("/api/usuarios/{id}/desactivar"), Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::CONFLICT);
+    assert_eq!(json["error"], "ultimo_admin");
+}
+
+#[sqlx::test]
+async fn dos_admins_se_desactivan_a_la_vez_sin_deadlock(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (id_a, cookie_a) = admin_con_sesion(&pool, &app).await;
+    let id_b = crear_usuario(&pool, "otro@empresa.com", CONTRASENA, Rol::Admin, false).await;
+    let (_, cookie_b) = login(&app, "otro@empresa.com", CONTRASENA).await;
+    let cookie_b = cookie_b.unwrap();
+    let ruta_a = format!("/api/usuarios/{id_a}/desactivar");
+    let ruta_b = format!("/api/usuarios/{id_b}/desactivar");
+    // A desactiva a B mientras B desactiva a A: debe ganar uno (200) y el otro fallar sin 500 por deadlock.
+    let ((estado_1, _, _), (estado_2, _, _)) = tokio::join!(
+        pedir(&app, "POST", &ruta_b, Some(&cookie_a), None),
+        pedir(&app, "POST", &ruta_a, Some(&cookie_b), None),
+    );
+    // El perdedor recibe 409 si ya había pasado la autenticación, o 401 si la otra petición lo desactivó antes.
+    let mut estados = [estado_1, estado_2];
+    estados.sort();
+    assert_eq!(estados[0], StatusCode::OK, "estados: {estados:?}");
+    assert!(estados[1] == StatusCode::CONFLICT || estados[1] == StatusCode::UNAUTHORIZED, "estados: {estados:?}");
+}
+
+#[sqlx::test]
+async fn id_no_numerico_da_400_json(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let (estado, _, json) = pedir(&app, "PUT", "/api/usuarios/abc", Some(&cookie), Some(json!({"apellido": "X"}))).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "ruta_invalida");
 }

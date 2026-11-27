@@ -94,10 +94,11 @@ pub async fn buscar_por_id_para_actualizar(
     Ok(usuario)
 }
 
-/// Ids de los administradores activos, bloqueando esas filas hasta el final de la transacción.
+/// Ids de los administradores que pueden entrar (activos y no bloqueados), bloqueando esas filas hasta el final
+/// de la transacción. Un admin bloqueado no cuenta: si fuera el único que quedara, nadie podría desbloquearlo.
 /// El bloqueo hace que dos peticiones simultáneas no puedan quitar a la vez a los dos últimos admins.
-pub async fn bloquear_admins_activos(conexion: &mut sqlx::MySqlConnection) -> Result<Vec<u64>, ErrorApi> {
-    let filas: Vec<(u64,)> = sqlx::query_as("SELECT id FROM usuarios WHERE rol = 'admin' AND activo = TRUE FOR UPDATE")
+pub async fn bloquear_admins_utilizables(conexion: &mut sqlx::MySqlConnection) -> Result<Vec<u64>, ErrorApi> {
+    let filas: Vec<(u64,)> = sqlx::query_as("SELECT id FROM usuarios WHERE rol = 'admin' AND activo = TRUE AND bloqueado = FALSE FOR UPDATE")
         .fetch_all(conexion)
         .await?;
     Ok(filas.into_iter().map(|(id,)| id).collect())
