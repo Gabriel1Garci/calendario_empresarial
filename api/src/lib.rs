@@ -1,0 +1,13 @@
+//! Patrón Fachada de módulos: la biblioteca de la API expone los módulos para que `main` y las pruebas de integración los compartan.
+
+pub mod app;
+pub mod auditoria;
+pub mod auth;
+pub mod config;
+pub mod error;
+pub mod estado;
+pub mod extractores;
+pub mod roles;
+pub mod usuarios;
+
+pub use usuarios::admin_inicial::crear_admin_inicial;

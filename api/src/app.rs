@@ -1,0 +1,37 @@
+//! Patrón Composición del router: aquí se arma el `Router` de axum con todas las rutas y su estado.
+
+use axum::routing::get;
+use axum::{middleware, Json, Router};
+
+use crate::auth::middleware::csrf;
+use crate::auth::rutas;
+use crate::error::ErrorApi;
+use crate::estado::EstadoApp;
+use crate::usuarios::rutas as rutas_usuarios;
+
+/// Construye el router de la API con el estado inyectado.
+pub fn construir_app(estado: EstadoApp) -> Router {
+    Router::new()
+        .route("/api/salud", get(salud))
+        .merge(rutas::rutas())
+        .merge(rutas_usuarios::rutas())
+        .fallback(ruta_no_encontrada)
+        .method_not_allowed_fallback(metodo_no_permitido)
+        .layer(middleware::from_fn(csrf))
+        .with_state(estado)
+}
+
+/// Responde que la API está viva.
+async fn salud() -> Json<serde_json::Value> {
+    Json(serde_json::json!({"estado": "ok"}))
+}
+
+/// Ruta desconocida: 404 en el formato JSON del proyecto (axum respondería vacío).
+async fn ruta_no_encontrada() -> ErrorApi {
+    ErrorApi::NoEncontrado
+}
+
+/// Método incorrecto en una ruta que existe: 405 en el formato JSON del proyecto.
+async fn metodo_no_permitido() -> ErrorApi {
+    ErrorApi::MetodoNoPermitido
+}
