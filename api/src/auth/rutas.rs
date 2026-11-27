@@ -97,3 +97,17 @@ fn sufijo_secure(segura: bool) -> &'static str {
         ""
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Con `cookie_segura = true` la cookie lleva `Secure` (solo viaja por https); sin ella, no.
+    #[test]
+    fn la_cookie_lleva_secure_solo_si_se_pide() {
+        assert!(cookie_de_sesion("abc", true).ends_with("; Secure"));
+        assert!(!cookie_de_sesion("abc", false).contains("Secure"));
+        assert!(cookie_vencida(true).contains("; Secure"));
+        assert!(!cookie_vencida(false).contains("Secure"));
+    }
+}

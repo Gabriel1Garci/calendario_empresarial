@@ -70,3 +70,12 @@ pub async fn cerrar_todas<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, usuario_i
     sqlx::query("DELETE FROM sesiones WHERE usuario_id = ?").bind(usuario_id).execute(ejecutor).await?;
     Ok(())
 }
+
+/// Borra las sesiones que llevan más de 8 horas inactivas. Se llama en cada login correcto: sin esto las filas
+/// vencidas de quienes nunca volvieron se acumularían para siempre (solo se borran al intentar usarlas).
+pub async fn borrar_vencidas(pool: &sqlx::MySqlPool) -> Result<(), ErrorApi> {
+    sqlx::query("DELETE FROM sesiones WHERE ultima_actividad < UTC_TIMESTAMP(3) - INTERVAL 8 HOUR")
+        .execute(pool)
+        .await?;
+    Ok(())
+}

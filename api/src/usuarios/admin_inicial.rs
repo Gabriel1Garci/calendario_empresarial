@@ -9,8 +9,9 @@ use crate::auth::contrasena::{hashear, validar_politica};
 use crate::config::Config;
 use crate::error::ErrorApi;
 use crate::roles::Rol;
-use crate::usuarios::modelo::{normalizar_correo, NuevoUsuario};
+use crate::usuarios::modelo::NuevoUsuario;
 use crate::usuarios::repo;
+use crate::usuarios::servicio::validar_correo;
 
 /// Cédula fija del administrador inicial.
 const CEDULA_ADMIN_INICIAL: &str = "ADMIN-0";
@@ -28,7 +29,11 @@ pub async fn crear_admin_inicial(pool: &sqlx::MySqlPool, config: &Config) -> Res
         tracing::warn!("no se crea el admin inicial porque ADMIN_INICIAL_CONTRASENA no cumple la política: {error}");
         return Ok(());
     }
-    let correo = normalizar_correo(correo);
+    // Se reutiliza la validación de la API; un correo de ejemplo sin `@` no tumba el servidor.
+    let Ok(correo) = validar_correo(correo) else {
+        tracing::warn!("no se crea el admin inicial porque ADMIN_INICIAL_CORREO no es un correo válido");
+        return Ok(());
+    };
     // Si la cédula o el correo ya existen (por ejemplo un admin desactivado), insertar chocaría con UNIQUE y
     // el servidor fallaría en cada arranque: mejor avisar y seguir.
     if repo::existe_cedula_o_correo(pool, CEDULA_ADMIN_INICIAL, &correo).await? {

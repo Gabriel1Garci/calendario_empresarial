@@ -1,4 +1,4 @@
-//! Punto de entrada: lee la configuración, conecta a MariaDB, aplica migraciones y levanta el servidor.
+//! Patrón Punto de entrada / Composición de la aplicación: lee la configuración, conecta a MariaDB, aplica migraciones y levanta el servidor.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,8 +16,8 @@ async fn main() -> anyhow::Result<()> {
     let pool = sqlx::mysql::MySqlPoolOptions::new().max_connections(10).connect(&config.url_base_datos).await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
     crear_admin_inicial(&pool, &config).await?;
-    // 10 intentos de login por minuto y por IP.
-    let limitador = Arc::new(Limitador::nuevo(10, Duration::from_secs(60)));
+    // Intentos de login por minuto y por IP (10 por defecto; configurable con LIMITE_LOGIN_POR_MINUTO).
+    let limitador = Arc::new(Limitador::nuevo(config.limite_login_por_minuto, Duration::from_secs(60)));
     let app = construir_app(EstadoApp { pool, cookie_segura: config.cookie_segura, limitador });
     let escucha = tokio::net::TcpListener::bind(("0.0.0.0", config.puerto)).await?;
     tracing::info!("API escuchando en el puerto {}", config.puerto);

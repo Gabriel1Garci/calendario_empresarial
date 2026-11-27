@@ -56,6 +56,7 @@ pub async fn iniciar_sesion(
         return Err(ErrorApi::CredencialesInvalidas);
     }
     repo::reiniciar_intentos(&estado.pool, usuario.id).await?;
+    sesion::borrar_vencidas(&estado.pool).await?;
     let token = sesion::crear(&estado.pool, usuario.id).await?;
     auditar(estado, Some(usuario.id), "login_exitoso", None, &ip).await?;
     Ok((usuario, token))

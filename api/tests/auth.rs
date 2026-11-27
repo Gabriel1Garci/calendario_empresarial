@@ -215,6 +215,7 @@ async fn admin_inicial_se_crea_una_sola_vez(pool: MySqlPool) {
         admin_inicial_correo: Some("Admin@Empresa.com".into()),
         admin_inicial_contrasena: Some(CONTRASENA.into()),
         cookie_segura: false,
+        limite_login_por_minuto: 10,
     };
     crear_admin_inicial(&pool, &config).await.unwrap();
     crear_admin_inicial(&pool, &config).await.unwrap();
@@ -246,6 +247,7 @@ async fn admin_inicial_con_cedula_ocupada_no_falla_ni_inserta(pool: MySqlPool) {
         admin_inicial_correo: Some("nuevo@empresa.com".into()),
         admin_inicial_contrasena: Some(CONTRASENA.into()),
         cookie_segura: false,
+        limite_login_por_minuto: 10,
     };
     crear_admin_inicial(&pool, &config).await.unwrap();
     let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios").fetch_one(&pool).await.unwrap();
@@ -441,4 +443,35 @@ async fn intento_sobre_cuenta_inactiva_queda_auditado(pool: MySqlPool) {
         motivos_de_login_fallido(&pool).await,
         vec![json!({"correo": "ana@empresa.com", "motivo": "inactivo"})]
     );
+}
+
+#[sqlx::test]
+async fn admin_inicial_con_correo_invalido_no_falla_ni_inserta(pool: MySqlPool) {
+    let config = Config {
+        url_base_datos: String::new(),
+        puerto: 8000,
+        admin_inicial_correo: Some("cambiar_esto".into()),
+        admin_inicial_contrasena: Some(CONTRASENA.into()),
+        cookie_segura: false,
+        limite_login_por_minuto: 10,
+    };
+    crear_admin_inicial(&pool, &config).await.expect("un correo inválido no debe tumbar el arranque");
+    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios").fetch_one(&pool).await.unwrap();
+    assert_eq!(cantidad, 0);
+}
+
+#[sqlx::test]
+async fn login_exitoso_borra_sesiones_vencidas(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    crear_usuario(&pool, "luis@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    let app = app_de_prueba(pool.clone()).await;
+    login(&app, "ana@empresa.com", CONTRASENA).await;
+    sqlx::query("UPDATE sesiones SET ultima_actividad = UTC_TIMESTAMP(3) - INTERVAL 9 HOUR")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // El login de otra persona limpia la sesión vencida de Ana (nadie más la habría borrado).
+    login(&app, "luis@empresa.com", CONTRASENA).await;
+    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sesiones").fetch_one(&pool).await.unwrap();
+    assert_eq!(cantidad, 1);
 }
