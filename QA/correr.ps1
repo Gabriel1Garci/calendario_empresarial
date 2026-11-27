@@ -55,6 +55,8 @@ try {
         ADMIN_INICIAL_CONTRASENA = Nuevo-Secreto 16
         PUERTO_API               = '8000'
         COOKIE_SEGURA            = 'false'
+        # Todas las pruebas salen de una sola IP: con el límite normal (10/min) las más largas fallarían.
+        LIMITE_LOGIN_POR_MINUTO  = '200'
     }
     $valores.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -Path $archivoEntorno -Encoding utf8
 
