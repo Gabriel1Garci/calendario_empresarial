@@ -41,6 +41,8 @@ No hace falta instalar Rust: se usa dentro de Docker.
        docker compose run --rm rust sh -c "cargo install --locked --root /target/herramientas cargo-deny"
        docker compose run --rm rust sh -c "apt-get update -qq && apt-get install -y -qq git ca-certificates && /target/herramientas/bin/cargo-deny check"
 
+   Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito; las razones están en `api/deny.toml`.
+
 5. Compilar la web:
 
        cd app; flutter build web --release --no-web-resources-cdn

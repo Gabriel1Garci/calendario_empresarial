@@ -3,6 +3,18 @@
 [advisories]
 # Una versión retirada (yanked) de crates.io hace fallar la revisión.
 yanked = "deny"
+# Avisos aceptados a propósito (se revisan cuando cambien las dependencias).
+ignore = [
+    # Marvin Attack: exige medir el tiempo de un descifrado RSA con clave privada.
+    # sqlx-mysql solo usa rsa para CIFRAR la contraseña con la clave pública del servidor,
+    # y el tráfico API-MariaDB no sale de la red de Docker. No hay rsa corregido y
+    # sqlx 0.8 exige ^0.9. Revisar cuando sqlx se actualice.
+    { id = "RUSTSEC-2023-0071", reason = "sqlx-mysql solo cifra con clave publica; red interna de Docker; sin parche" },
+    # chrono sin mantenimiento: aviso informativo, sin vulnerabilidad conocida.
+    # Reemplazarlo toca todas las fechas de la API. Evaluar migrar al crate `time`
+    # (sqlx lo soporta) después de la entrega del 14 de diciembre.
+    { id = "RUSTSEC-2026-0543", reason = "aviso informativo sin vulnerabilidad; migrar a time despues de la entrega" },
+]
 
 [licenses]
 # Solo se permiten estas licencias.
