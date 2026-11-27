@@ -3,8 +3,8 @@ services:
     image: mariadb:11.4
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}
-      MARIADB_DATABASE: gestio
-      MARIADB_USER: gestio_app
+      MARIADB_DATABASE: gestion
+      MARIADB_USER: gabriel
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}
       TZ: UTC
     volumes:
@@ -23,7 +23,7 @@ services:
       mariadb:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql://gestio_app:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestio
+      DATABASE_URL: mysql://gabriel:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestion
       PUERTO_API: ${PUERTO_API:-8000}
       ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:-}
       ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:-}
@@ -44,7 +44,7 @@ services:
     environment:
       CARGO_TARGET_DIR: /target
       # Usuario root: las pruebas con #[sqlx::test] necesitan crear bases de datos.
-      DATABASE_URL: mysql://root:${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}@mariadb:3306/gestio
+      DATABASE_URL: mysql://root:${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}@mariadb:3306/gestion
     depends_on:
       mariadb:
         condition: service_healthy

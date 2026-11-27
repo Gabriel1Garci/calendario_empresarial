@@ -134,7 +134,7 @@ Expected: cada comando imprime su versión; `flutter doctor` muestra ✓ en Flut
   - `pub enum ErrorApi` con, como mínimo, las variantes `NoAutenticado` (401 `no_autenticado`), `Prohibido` (403 `prohibido`), `NoEncontrado` (404 `no_encontrado`), `Conflicto { codigo: &'static str, mensaje: String }` (409), `Validacion { codigo: &'static str, mensaje: String }` (400), `Bloqueado` (423 `usuario_bloqueado`), `DemasiadosIntentos` (429), `Interno(anyhow::Error)` (500 `interno`, **sin** detalles en la respuesta; el detalle va al log con `tracing`). Implementa `IntoResponse` con el JSON de Global Constraints.
   - `tests/comun/mod.rs`: `pub async fn app_de_prueba(pool: MySqlPool) -> Router` y `pub async fn pedir(app: &Router, metodo: &str, ruta: &str, cookie: Option<&str>, cuerpo: Option<serde_json::Value>) -> (StatusCode, HeaderMap, serde_json::Value)`. Agrega `X-Gestio: 1` en los métodos que modifican datos y `X-Forwarded-For: 10.0.0.1` siempre. Variante `pedir_desde(app, ip: &str, metodo, ruta, cookie, cuerpo)` para elegir la IP.
 
-- [ ] **Step 1: `docker-compose.yml` y `.env.example`.** Servicio `mariadb` con imagen `mariadb:11.4`, volumen con nombre `datos_mariadb`, puerto `127.0.0.1:3306:3306` (solo local), variables `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE=gestio`, `MARIADB_USER=gestio_app`, `MARIADB_PASSWORD`, `TZ=UTC`, y `healthcheck` con `healthcheck.sh --connect --innodb_initialized`. Servicio `api` (build `./api`) que depende de que `mariadb` esté sano, con `DATABASE_URL=mysql://gestio_app:${MARIADB_PASSWORD}@mariadb:3306/gestio`, sin puertos publicados hacia afuera. El servicio `web` se agrega en la Tarea 7. `.env.example` lista todas las variables con valores `cambiar_esto`.
+- [ ] **Step 1: `docker-compose.yml` y `.env.example`.** Servicio `mariadb` con imagen `mariadb:11.4`, volumen con nombre `datos_mariadb`, puerto `127.0.0.1:3306:3306` (solo local), variables `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE=gestion`, `MARIADB_USER=gabriel`, `MARIADB_PASSWORD`, `TZ=UTC`, y `healthcheck` con `healthcheck.sh --connect --innodb_initialized`. Servicio `api` (build `./api`) que depende de que `mariadb` esté sano, con `DATABASE_URL=mysql://gabriel:${MARIADB_PASSWORD}@mariadb:3306/gestion`, sin puertos publicados hacia afuera. El servicio `web` se agrega en la Tarea 7. `.env.example` lista todas las variables con valores `cambiar_esto`.
 
 - [ ] **Step 2: Escribir la prueba que falla** en `api/tests/salud.rs`:
 
@@ -148,7 +148,7 @@ async fn salud_responde_ok(pool: MySqlPool) {
 }
 ```
 
-Las pruebas usan `#[sqlx::test]`, que crea una base de datos temporal por prueba. Requiere `DATABASE_URL` con un usuario que pueda crear bases de datos: `mysql://root:<MARIADB_ROOT_PASSWORD>@127.0.0.1:3306/gestio`.
+Las pruebas usan `#[sqlx::test]`, que crea una base de datos temporal por prueba. Requiere `DATABASE_URL` con un usuario que pueda crear bases de datos: `mysql://root:<MARIADB_ROOT_PASSWORD>@127.0.0.1:3306/gestion`.
 
 - [ ] **Step 3: Ejecutar y ver que falla**
 
@@ -581,7 +581,7 @@ Expected: sin errores ni hallazgos; todas las pruebas pasan.
 - [ ] **Step 3: README, sección "Comandos"** con lo siguiente:
   - copiar `.env.example` a `.env` y completarlo;
   - `docker compose up -d mariadb`;
-  - pruebas de la API: `cd api; $env:DATABASE_URL="mysql://root:<clave>@127.0.0.1:3306/gestio"; cargo test`;
+  - pruebas de la API: `cd api; $env:DATABASE_URL="mysql://root:<clave>@127.0.0.1:3306/gestion"; cargo test`;
   - compilar la web: `cd app; flutter build web --release`;
   - levantar todo: `docker compose up -d --build`;
   - abrir `http://localhost:8080`.
