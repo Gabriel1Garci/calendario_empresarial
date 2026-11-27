@@ -59,3 +59,9 @@ pub async fn cerrar_otras(pool: &sqlx::MySqlPool, usuario_id: u64, token_actual:
         .await?;
     Ok(())
 }
+
+/// Cierra todas las sesiones de un usuario (al desactivarlo). Acepta una transacción para que vaya junto con la desactivación.
+pub async fn cerrar_todas<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, usuario_id: u64) -> Result<(), ErrorApi> {
+    sqlx::query("DELETE FROM sesiones WHERE usuario_id = ?").bind(usuario_id).execute(ejecutor).await?;
+    Ok(())
+}

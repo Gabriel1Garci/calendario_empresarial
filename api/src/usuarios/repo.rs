@@ -1,6 +1,8 @@
 //! Patrón Repositorio: único lugar con el SQL de la tabla `usuarios`; el resto del código pide datos por función.
 
 use crate::error::ErrorApi;
+use sqlx::mysql::MySqlDatabaseError;
+
 use crate::usuarios::modelo::{normalizar_correo, NuevoUsuario, Usuario};
 
 /// Busca por correo (el correo recibido ya debe venir normalizado).
@@ -44,8 +46,100 @@ pub async fn insertar<'e, E: sqlx::MySqlExecutor<'e>>(
     .bind(nuevo.salario_mensual)
     .bind(hash)
     .execute(ejecutor)
-    .await?;
+    .await
+    .map_err(traducir_error_de_unicidad)?;
     Ok(resultado.last_insert_id())
+}
+
+/// Traduce el error 1062 (clave única repetida) de MariaDB a 409, según la clave violada.
+/// Se confía en la base y no en una consulta previa porque entre "consultar si existe" e "insertar" otra
+/// petición podría colarse (condición de carrera); el UNIQUE es la única garantía real.
+fn traducir_error_de_unicidad(error: sqlx::Error) -> ErrorApi {
+    let Some(error_mysql) = error.as_database_error().and_then(|e| e.try_downcast_ref::<MySqlDatabaseError>()) else {
+        return ErrorApi::from(error);
+    };
+    if error_mysql.number() != 1062 {
+        return ErrorApi::from(error);
+    }
+    // El mensaje es "Duplicate entry '<valor>' for key '<clave>'" (o '<tabla>.<clave>'); se mira solo la parte
+    // posterior al último "for key" para que el valor repetido no confunda la búsqueda.
+    let clave = error_mysql.message().rsplit_once("for key").map(|(_, clave)| clave.to_string()).unwrap_or_default();
+    if clave.contains("correo") {
+        ErrorApi::Conflicto { codigo: "correo_duplicado", mensaje: "Ya existe un usuario con ese correo.".into() }
+    } else if clave.contains("cedula") {
+        ErrorApi::Conflicto { codigo: "cedula_duplicada", mensaje: "Ya existe un usuario con esa cédula.".into() }
+    } else {
+        ErrorApi::from(error)
+    }
+}
+
+/// Lista todos los usuarios ordenados por apellido y nombre.
+pub async fn listar(pool: &sqlx::MySqlPool) -> Result<Vec<Usuario>, ErrorApi> {
+    let usuarios = sqlx::query_as::<_, Usuario>("SELECT * FROM usuarios ORDER BY apellido, nombre")
+        .fetch_all(pool)
+        .await?;
+    Ok(usuarios)
+}
+
+/// Lee un usuario y bloquea su fila hasta el final de la transacción, para que dos ediciones simultáneas
+/// no se pisen. Solo tiene sentido dentro de una transacción.
+pub async fn buscar_por_id_para_actualizar(
+    conexion: &mut sqlx::MySqlConnection,
+    id: u64,
+) -> Result<Option<Usuario>, ErrorApi> {
+    let usuario = sqlx::query_as::<_, Usuario>("SELECT * FROM usuarios WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(usuario)
+}
+
+/// Ids de los administradores activos, bloqueando esas filas hasta el final de la transacción.
+/// El bloqueo hace que dos peticiones simultáneas no puedan quitar a la vez a los dos últimos admins.
+pub async fn bloquear_admins_activos(conexion: &mut sqlx::MySqlConnection) -> Result<Vec<u64>, ErrorApi> {
+    let filas: Vec<(u64,)> = sqlx::query_as("SELECT id FROM usuarios WHERE rol = 'admin' AND activo = TRUE FOR UPDATE")
+        .fetch_all(conexion)
+        .await?;
+    Ok(filas.into_iter().map(|(id,)| id).collect())
+}
+
+/// Guarda los campos editables del usuario (ya validados) y actualiza `actualizado_en`.
+pub async fn actualizar<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, usuario: &Usuario) -> Result<(), ErrorApi> {
+    sqlx::query(
+        "UPDATE usuarios SET nombre = ?, apellido = ?, cedula = ?, correo = ?, rol = ?, departamento_id = ?,          fecha_ingreso = ?, salario_mensual = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+    )
+    .bind(&usuario.nombre)
+    .bind(&usuario.apellido)
+    .bind(&usuario.cedula)
+    .bind(&usuario.correo)
+    .bind(usuario.rol)
+    .bind(usuario.departamento_id)
+    .bind(usuario.fecha_ingreso)
+    .bind(usuario.salario_mensual)
+    .bind(usuario.id)
+    .execute(ejecutor)
+    .await
+    .map_err(traducir_error_de_unicidad)?;
+    Ok(())
+}
+
+/// Activa o desactiva un usuario.
+pub async fn poner_activo<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, id: u64, activo: bool) -> Result<(), ErrorApi> {
+    sqlx::query("UPDATE usuarios SET activo = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?")
+        .bind(activo)
+        .bind(id)
+        .execute(ejecutor)
+        .await?;
+    Ok(())
+}
+
+/// Quita el bloqueo y reinicia el contador de intentos fallidos.
+pub async fn desbloquear<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, id: u64) -> Result<(), ErrorApi> {
+    sqlx::query("UPDATE usuarios SET bloqueado = FALSE, intentos_fallidos = 0, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?")
+        .bind(id)
+        .execute(ejecutor)
+        .await?;
+    Ok(())
 }
 
 /// Indica si ya existe al menos un administrador activo.

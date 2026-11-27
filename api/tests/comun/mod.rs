@@ -25,12 +25,12 @@ pub async fn app_de_prueba(pool: MySqlPool) -> Router {
     construir_app(EstadoApp { pool, cookie_segura: false, limitador })
 }
 
-/// Crea un usuario real en la base (cédula derivada del correo para que sea única) y devuelve su id.
+/// Crea un usuario real en la base (cédula derivada de la parte local del correo; máximo 20 caracteres) y devuelve su id.
 pub async fn crear_usuario(pool: &MySqlPool, correo: &str, contrasena: &str, rol: Rol, debe_cambiar: bool) -> u64 {
     let nuevo = NuevoUsuario {
         nombre: "Ana".into(),
         apellido: "Prueba".into(),
-        cedula: format!("CED-{correo}"),
+        cedula: format!("CED-{}", correo.split('@').next().unwrap_or(correo)),
         correo: correo.into(),
         rol,
         departamento_id: None,

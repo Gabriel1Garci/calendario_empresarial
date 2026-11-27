@@ -1,0 +1,271 @@
+//! Patrón Capa de servicio: aquí viven las reglas de la gestión de usuarios (validaciones, transacciones,
+//! auditoría y la regla del último administrador). Las rutas llaman a este módulo y este módulo llama al repositorio.
+
+use rust_decimal::Decimal;
+use serde_json::{json, Map, Value};
+
+use crate::auditoria::{self, EventoAuditoria};
+use crate::auth::contrasena::{hashear, validar_politica};
+use crate::auth::sesion;
+use crate::error::ErrorApi;
+use crate::estado::EstadoApp;
+use crate::roles::Rol;
+use crate::usuarios::modelo::{normalizar_correo, CambiosUsuario, NuevoUsuario, Usuario, UsuarioPublico};
+use crate::usuarios::repo;
+
+/// Arma un error 400 con código específico.
+fn invalido(codigo: &'static str, mensaje: &str) -> ErrorApi {
+    ErrorApi::Validacion { codigo, mensaje: mensaje.into() }
+}
+
+/// Valida un texto de 1 a `maximo` caracteres tras `trim` y lo devuelve ya recortado.
+fn validar_texto(texto: &str, maximo: usize, codigo: &'static str, mensaje: &str) -> Result<String, ErrorApi> {
+    let recortado = texto.trim();
+    let largo = recortado.chars().count();
+    if largo == 0 || largo > maximo {
+        return Err(invalido(codigo, mensaje));
+    }
+    Ok(recortado.to_string())
+}
+
+/// Nombre: 1 a 80 caracteres.
+fn validar_nombre(nombre: &str) -> Result<String, ErrorApi> {
+    validar_texto(nombre, 80, "nombre_invalido", "El nombre debe tener entre 1 y 80 caracteres.")
+}
+
+/// Apellido: 1 a 80 caracteres.
+fn validar_apellido(apellido: &str) -> Result<String, ErrorApi> {
+    validar_texto(apellido, 80, "apellido_invalido", "El apellido debe tener entre 1 y 80 caracteres.")
+}
+
+/// Cédula: 1 a 20 caracteres.
+fn validar_cedula(cedula: &str) -> Result<String, ErrorApi> {
+    validar_texto(cedula, 20, "cedula_invalida", "La cédula debe tener entre 1 y 20 caracteres.")
+}
+
+/// Correo: se normaliza, debe tener un solo `@` con un punto después y máximo 160 caracteres.
+fn validar_correo(correo: &str) -> Result<String, ErrorApi> {
+    let normalizado = normalizar_correo(correo);
+    let error = || invalido("correo_invalido", "El correo no es válido.");
+    if normalizado.chars().count() > 160 || normalizado.matches('@').count() != 1 {
+        return Err(error());
+    }
+    let (local, dominio) = normalizado.split_once('@').ok_or_else(error)?;
+    if local.is_empty() || !dominio.contains('.') {
+        return Err(error());
+    }
+    Ok(normalizado)
+}
+
+/// Salario: no negativo, máximo 2 decimales y que quepa en DECIMAL(12,2) (10 dígitos enteros).
+fn validar_salario(salario: Decimal) -> Result<Decimal, ErrorApi> {
+    let limite = Decimal::new(10_000_000_000, 0);
+    if salario < Decimal::ZERO || salario >= limite || salario.normalize().scale() > 2 {
+        return Err(invalido("salario_invalido", "El salario debe ser positivo, con máximo 2 decimales."));
+    }
+    Ok(salario)
+}
+
+/// Valida un `NuevoUsuario` completo y lo devuelve con los textos recortados y el correo normalizado.
+fn validar_nuevo(mut nuevo: NuevoUsuario) -> Result<NuevoUsuario, ErrorApi> {
+    nuevo.nombre = validar_nombre(&nuevo.nombre)?;
+    nuevo.apellido = validar_apellido(&nuevo.apellido)?;
+    nuevo.cedula = validar_cedula(&nuevo.cedula)?;
+    nuevo.correo = validar_correo(&nuevo.correo)?;
+    nuevo.salario_mensual = nuevo.salario_mensual.map(validar_salario).transpose()?;
+    validar_politica(&nuevo.contrasena_inicial)?;
+    Ok(nuevo)
+}
+
+/// Aplica sobre el usuario solo los campos presentes de `cambios`, validando cada uno.
+fn aplicar_cambios(usuario: &mut Usuario, cambios: CambiosUsuario) -> Result<(), ErrorApi> {
+    if let Some(nombre) = cambios.nombre {
+        usuario.nombre = validar_nombre(&nombre)?;
+    }
+    if let Some(apellido) = cambios.apellido {
+        usuario.apellido = validar_apellido(&apellido)?;
+    }
+    if let Some(cedula) = cambios.cedula {
+        usuario.cedula = validar_cedula(&cedula)?;
+    }
+    if let Some(correo) = cambios.correo {
+        usuario.correo = validar_correo(&correo)?;
+    }
+    if let Some(rol) = cambios.rol {
+        usuario.rol = rol;
+    }
+    if let Some(departamento_id) = cambios.departamento_id {
+        usuario.departamento_id = Some(departamento_id);
+    }
+    if let Some(fecha_ingreso) = cambios.fecha_ingreso {
+        usuario.fecha_ingreso = Some(fecha_ingreso);
+    }
+    if let Some(salario) = cambios.salario_mensual {
+        usuario.salario_mensual = Some(validar_salario(salario)?);
+    }
+    Ok(())
+}
+
+/// Regla del último admin: si el usuario es un admin activo que dejaría de serlo, debe haber otro admin activo.
+/// Se bloquean las filas de los admins activos (`FOR UPDATE`) para que dos peticiones simultáneas no puedan
+/// quitar a la vez a los dos últimos: la segunda espera, y al continuar ya ve solo uno.
+async fn exigir_otro_admin_activo(conexion: &mut sqlx::MySqlConnection, usuario: &Usuario) -> Result<(), ErrorApi> {
+    if usuario.rol != Rol::Admin || !usuario.activo {
+        return Ok(());
+    }
+    let admins = repo::bloquear_admins_activos(conexion).await?;
+    if admins.iter().any(|&id| id != usuario.id) {
+        Ok(())
+    } else {
+        Err(ErrorApi::Conflicto {
+            codigo: "ultimo_admin",
+            mensaje: "Debe quedar al menos un administrador activo.".into(),
+        })
+    }
+}
+
+/// Convierte un usuario en JSON para auditar (sin el hash, porque pasa por `UsuarioPublico`).
+fn a_json(usuario: &Usuario) -> Value {
+    serde_json::to_value(UsuarioPublico::from(usuario.clone())).unwrap_or(Value::Null)
+}
+
+/// Compara dos JSON objeto y devuelve (valores anteriores, valores nuevos) solo de las claves que difieren.
+fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<String, Value>) {
+    let (mut antes, mut despues) = (Map::new(), Map::new());
+    if let (Some(viejo), Some(actual)) = (anterior.as_object(), nuevo.as_object()) {
+        for (clave, valor_nuevo) in actual {
+            let valor_viejo = viejo.get(clave).unwrap_or(&Value::Null);
+            if valor_viejo != valor_nuevo {
+                antes.insert(clave.clone(), valor_viejo.clone());
+                despues.insert(clave.clone(), valor_nuevo.clone());
+            }
+        }
+    }
+    (antes, despues)
+}
+
+/// Lista todos los usuarios ordenados por apellido y nombre.
+pub async fn listar(estado: &EstadoApp) -> Result<Vec<UsuarioPublico>, ErrorApi> {
+    let usuarios = repo::listar(&estado.pool).await?;
+    Ok(usuarios.into_iter().map(UsuarioPublico::from).collect())
+}
+
+/// Crea un usuario con contraseña inicial (queda obligado a cambiarla) y audita `usuario_creado`.
+pub async fn crear(
+    estado: &EstadoApp,
+    actor_id: u64,
+    ip: Option<String>,
+    nuevo: NuevoUsuario,
+) -> Result<UsuarioPublico, ErrorApi> {
+    let nuevo = validar_nuevo(nuevo)?;
+    let hash = hashear(&nuevo.contrasena_inicial)?;
+    let mut transaccion = estado.pool.begin().await?;
+    let id = repo::insertar(&mut *transaccion, &nuevo, &hash).await?;
+    let creado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let publico = UsuarioPublico::from(creado);
+    let valor_nuevo = serde_json::to_value(&publico).ok();
+    registrar_evento(&mut transaccion, actor_id, ip, "usuario_creado", id, None, valor_nuevo).await?;
+    transaccion.commit().await?;
+    Ok(publico)
+}
+
+/// Edita los campos presentes y audita `usuario_editado` con solo lo que cambió (sin evento si nada cambió).
+pub async fn editar(
+    estado: &EstadoApp,
+    actor_id: u64,
+    ip: Option<String>,
+    id: u64,
+    cambios: CambiosUsuario,
+) -> Result<UsuarioPublico, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let mut modificado = actual.clone();
+    aplicar_cambios(&mut modificado, cambios)?;
+    if actual.rol == Rol::Admin && modificado.rol != Rol::Admin {
+        exigir_otro_admin_activo(&mut transaccion, &actual).await?;
+    }
+    repo::actualizar(&mut *transaccion, &modificado).await?;
+    // Se relee la fila para comparar contra lo que realmente guardó la base (por ejemplo el escalado del salario).
+    let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let (antes, despues) = diferencias(&a_json(&actual), &a_json(&guardado));
+    if !antes.is_empty() {
+        let (antes, despues) = (Some(Value::Object(antes)), Some(Value::Object(despues)));
+        registrar_evento(&mut transaccion, actor_id, ip, "usuario_editado", id, antes, despues).await?;
+    }
+    transaccion.commit().await?;
+    Ok(UsuarioPublico::from(guardado))
+}
+
+/// Desactiva al usuario, cierra todas sus sesiones y audita `usuario_desactivado`, todo en una transacción.
+pub async fn desactivar(
+    estado: &EstadoApp,
+    actor_id: u64,
+    ip: Option<String>,
+    id: u64,
+) -> Result<UsuarioPublico, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    exigir_otro_admin_activo(&mut transaccion, &actual).await?;
+    repo::poner_activo(&mut *transaccion, id, false).await?;
+    sesion::cerrar_todas(&mut *transaccion, id).await?;
+    let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": false})));
+    registrar_evento(&mut transaccion, actor_id, ip, "usuario_desactivado", id, antes, despues).await?;
+    let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    transaccion.commit().await?;
+    Ok(UsuarioPublico::from(guardado))
+}
+
+/// Reactiva al usuario y audita `usuario_activado`.
+pub async fn activar(estado: &EstadoApp, actor_id: u64, ip: Option<String>, id: u64) -> Result<UsuarioPublico, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    repo::poner_activo(&mut *transaccion, id, true).await?;
+    let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": true})));
+    registrar_evento(&mut transaccion, actor_id, ip, "usuario_activado", id, antes, despues).await?;
+    let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    transaccion.commit().await?;
+    Ok(UsuarioPublico::from(guardado))
+}
+
+/// Quita el bloqueo, reinicia los intentos fallidos y audita `usuario_desbloqueado`.
+pub async fn desbloquear(
+    estado: &EstadoApp,
+    actor_id: u64,
+    ip: Option<String>,
+    id: u64,
+) -> Result<UsuarioPublico, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    repo::desbloquear(&mut *transaccion, id).await?;
+    let (antes, despues) = (Some(json!({"bloqueado": actual.bloqueado})), Some(json!({"bloqueado": false})));
+    registrar_evento(&mut transaccion, actor_id, ip, "usuario_desbloqueado", id, antes, despues).await?;
+    let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    transaccion.commit().await?;
+    Ok(UsuarioPublico::from(guardado))
+}
+
+/// Registra un evento de auditoría sobre un usuario, hecho por el admin `actor_id`, dentro de la transacción.
+async fn registrar_evento(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    accion: &str,
+    usuario_afectado: u64,
+    valor_anterior: Option<Value>,
+    valor_nuevo: Option<Value>,
+) -> Result<(), ErrorApi> {
+    auditoria::registrar(
+        conexion,
+        EventoAuditoria {
+            usuario_id: Some(actor_id),
+            en_nombre_de: None,
+            accion,
+            entidad: "usuario",
+            entidad_id: Some(usuario_afectado.to_string()),
+            valor_anterior,
+            valor_nuevo,
+            ip,
+        },
+    )
+    .await
+}

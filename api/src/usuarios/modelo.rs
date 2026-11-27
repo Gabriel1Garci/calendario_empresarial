@@ -1,5 +1,5 @@
 //! Patrón DTO vs modelo de base: `Usuario` es la fila completa de la base (incluye el hash, nunca sale de la API),
-//! `UsuarioPublico` es lo que se envía al cliente y `NuevoUsuario` es lo que se recibe para crear uno.
+//! `UsuarioPublico` es lo que se envía al cliente `NuevoUsuario` es lo que se recibe para crear uno y `CambiosUsuario` para editarlo.
 
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
@@ -79,6 +79,19 @@ pub struct NuevoUsuario {
     pub fecha_ingreso: Option<NaiveDate>,
     pub salario_mensual: Option<Decimal>,
     pub contrasena_inicial: String,
+}
+
+/// Cambios para editar un usuario: solo se modifican los campos presentes (`Some`).
+#[derive(Deserialize)]
+pub struct CambiosUsuario {
+    pub nombre: Option<String>,
+    pub apellido: Option<String>,
+    pub cedula: Option<String>,
+    pub correo: Option<String>,
+    pub rol: Option<Rol>,
+    pub departamento_id: Option<u64>,
+    pub fecha_ingreso: Option<NaiveDate>,
+    pub salario_mensual: Option<Decimal>,
 }
 
 /// Deja el correo en su forma canónica (sin espacios y en minúsculas) para que "Ana@X.com " y "ana@x.com"
