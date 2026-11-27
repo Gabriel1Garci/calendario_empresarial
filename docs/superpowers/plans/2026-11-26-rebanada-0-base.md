@@ -110,13 +110,13 @@ app/                             proyecto Flutter (solo web)
 
 **Files:** ninguno.
 
-- [ ] **Step 1: Instalar** Git, Docker Desktop, Visual Studio Build Tools con "Desarrollo de escritorio con C++", Rust con `rustup` (toolchain `stable-x86_64-pc-windows-msvc`), Flutter SDK estable (agregar `flutter\bin` al PATH), Chrome, y luego `cargo install --locked cargo-deny`.
-- [ ] **Step 2: Verificar** en una terminal nueva:
+- [x] **Step 1: Instalar** Git, Docker Desktop, Visual Studio Build Tools con "Desarrollo de escritorio con C++", Rust con `rustup` (toolchain `stable-x86_64-pc-windows-msvc`), Flutter SDK estable (agregar `flutter\bin` al PATH), Chrome, y luego `cargo install --locked cargo-deny`.
+- [x] **Step 2: Verificar** en una terminal nueva:
 
 Run: `rustc --version; cargo --version; cargo deny --version; flutter --version; docker --version; docker compose version; flutter doctor`
 Expected: cada comando imprime su versión; `flutter doctor` muestra ✓ en Flutter y Chrome (Android y Visual Studio para Windows pueden quedar en ✗: no se usan).
 
-- [ ] **Step 3: Rama:** la rama `rebanada-0-base` ya existe (se creó con el commit de la planificación). Run: `git checkout rebanada-0-base`.
+- [x] **Step 3: Rama:** la rama `rebanada-0-base` ya existe (se creó con el commit de la planificación). Run: `git checkout rebanada-0-base`.
 
 ---
 
@@ -134,9 +134,9 @@ Expected: cada comando imprime su versión; `flutter doctor` muestra ✓ en Flut
   - `pub enum ErrorApi` con, como mínimo, las variantes `NoAutenticado` (401 `no_autenticado`), `Prohibido` (403 `prohibido`), `NoEncontrado` (404 `no_encontrado`), `Conflicto { codigo: &'static str, mensaje: String }` (409), `Validacion { codigo: &'static str, mensaje: String }` (400), `Bloqueado` (423 `usuario_bloqueado`), `DemasiadosIntentos` (429), `Interno(anyhow::Error)` (500 `interno`, **sin** detalles en la respuesta; el detalle va al log con `tracing`). Implementa `IntoResponse` con el JSON de Global Constraints.
   - `tests/comun/mod.rs`: `pub async fn app_de_prueba(pool: MySqlPool) -> Router` y `pub async fn pedir(app: &Router, metodo: &str, ruta: &str, cookie: Option<&str>, cuerpo: Option<serde_json::Value>) -> (StatusCode, HeaderMap, serde_json::Value)`. Agrega `X-Gestio: 1` en los métodos que modifican datos y `X-Forwarded-For: 10.0.0.1` siempre. Variante `pedir_desde(app, ip: &str, metodo, ruta, cookie, cuerpo)` para elegir la IP.
 
-- [ ] **Step 1: `docker-compose.yml` y `.env.example`.** Servicio `mariadb` con imagen `mariadb:11.4`, volumen con nombre `datos_mariadb`, puerto `127.0.0.1:3306:3306` (solo local), variables `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE=gestion`, `MARIADB_USER=gabriel`, `MARIADB_PASSWORD`, `TZ=UTC`, y `healthcheck` con `healthcheck.sh --connect --innodb_initialized`. Servicio `api` (build `./api`) que depende de que `mariadb` esté sano, con `DATABASE_URL=mysql://gabriel:${MARIADB_PASSWORD}@mariadb:3306/gestion`, sin puertos publicados hacia afuera. El servicio `web` se agrega en la Tarea 7. `.env.example` lista todas las variables con valores `cambiar_esto`.
+- [x] **Step 1: `docker-compose.yml` y `.env.example`.** Servicio `mariadb` con imagen `mariadb:11.4`, volumen con nombre `datos_mariadb`, puerto `127.0.0.1:3306:3306` (solo local), variables `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE=gestion`, `MARIADB_USER=gabriel`, `MARIADB_PASSWORD`, `TZ=UTC`, y `healthcheck` con `healthcheck.sh --connect --innodb_initialized`. Servicio `api` (build `./api`) que depende de que `mariadb` esté sano, con `DATABASE_URL=mysql://gabriel:${MARIADB_PASSWORD}@mariadb:3306/gestion`, sin puertos publicados hacia afuera. El servicio `web` se agrega en la Tarea 7. `.env.example` lista todas las variables con valores `cambiar_esto`.
 
-- [ ] **Step 2: Escribir la prueba que falla** en `api/tests/salud.rs`:
+- [x] **Step 2: Escribir la prueba que falla** en `api/tests/salud.rs`:
 
 ```rust
 #[sqlx::test]
@@ -150,19 +150,19 @@ async fn salud_responde_ok(pool: MySqlPool) {
 
 Las pruebas usan `#[sqlx::test]`, que crea una base de datos temporal por prueba. Requiere `DATABASE_URL` con un usuario que pueda crear bases de datos: `mysql://root:<MARIADB_ROOT_PASSWORD>@127.0.0.1:3306/gestion`.
 
-- [ ] **Step 3: Ejecutar y ver que falla**
+- [x] **Step 3: Ejecutar y ver que falla**
 
 Run: `docker compose up -d mariadb; cd api; cargo test --test salud`
 Expected: FAIL (no compila: `construir_app` no existe).
 
-- [ ] **Step 4: Implementar** `Cargo.toml` (dependencias: axum, tokio con `full`, sqlx con `runtime-tokio`, `tls-rustls`, `mysql`, `chrono`, `rust_decimal`, `migrate` y `macros`; serde, serde_json, anyhow, thiserror, tracing, tracing-subscriber, chrono; dev: tower con `util`, http-body-util), `config.rs`, `estado.rs`, `error.rs`, `app.rs`, `lib.rs` y `main.rs` (lee la config, crea el pool, corre `sqlx::migrate!("./migrations")`, escucha en `0.0.0.0:PUERTO_API`). `Dockerfile` multi-etapa: etapa `rust:<versión estable>-slim-bookworm` que compila en release; etapa final `debian:bookworm-slim` con `ca-certificates`, usuario sin privilegios, solo el binario y `migrations/`.
+- [x] **Step 4: Implementar** `Cargo.toml` (dependencias: axum, tokio con `full`, sqlx con `runtime-tokio`, `tls-rustls`, `mysql`, `chrono`, `rust_decimal`, `migrate` y `macros`; serde, serde_json, anyhow, thiserror, tracing, tracing-subscriber, chrono; dev: tower con `util`, http-body-util), `config.rs`, `estado.rs`, `error.rs`, `app.rs`, `lib.rs` y `main.rs` (lee la config, crea el pool, corre `sqlx::migrate!("./migrations")`, escucha en `0.0.0.0:PUERTO_API`). `Dockerfile` multi-etapa: etapa `rust:<versión estable>-slim-bookworm` que compila en release; etapa final `debian:bookworm-slim` con `ca-certificates`, usuario sin privilegios, solo el binario y `migrations/`.
 
-- [ ] **Step 5: Ejecutar y ver que pasa**
+- [x] **Step 5: Ejecutar y ver que pasa**
 
 Run: `cargo test --test salud`
 Expected: PASS. Además, `docker compose up -d --build api` y `docker compose ps` muestran `api` corriendo.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add docker-compose.yml .env.example api/
@@ -187,7 +187,7 @@ git commit -m "feat(base): esqueleto de la api, mariadb y docker compose"
   - `pub struct EventoAuditoria<'a> { pub usuario_id: Option<u64>, pub en_nombre_de: Option<u64>, pub accion: &'a str, pub entidad: &'a str, pub entidad_id: Option<String>, pub valor_anterior: Option<serde_json::Value>, pub valor_nuevo: Option<serde_json::Value>, pub ip: Option<String> }` y `pub async fn registrar<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, evento: EventoAuditoria<'_>) -> Result<(), ErrorApi>`. Se puede llamar con el pool o dentro de una transacción, para que la acción y su auditoría se guarden juntas.
   - Nombres de acción usados en esta rebanada: `login_exitoso`, `login_fallido`, `usuario_bloqueado`, `logout`, `contrasena_cambiada`, `usuario_creado`, `usuario_editado`, `usuario_desactivado`, `usuario_activado`, `usuario_desbloqueado`, `admin_inicial_creado`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan** en `api/tests/auditoria.rs`:
+- [x] **Step 1: Escribir las pruebas que fallan** en `api/tests/auditoria.rs`:
 
 ```rust
 #[sqlx::test(migrations = "./migrations")]
@@ -207,19 +207,19 @@ async fn la_auditoria_no_se_puede_modificar_ni_borrar(pool: MySqlPool) {
 }
 ```
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cargo test --test auditoria`
 Expected: FAIL (no compila: no existen `auditoria` ni la migración).
 
-- [ ] **Step 3: Implementar** la migración (motor InnoDB, `utf8mb4`), `roles.rs` y `auditoria.rs` (un `INSERT` parametrizado; `creado_en` con `UTC_TIMESTAMP(3)`).
+- [x] **Step 3: Implementar** la migración (motor InnoDB, `utf8mb4`), `roles.rs` y `auditoria.rs` (un `INSERT` parametrizado; `creado_en` con `UTC_TIMESTAMP(3)`).
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `cargo test --test auditoria`
 Expected: PASS (2 pruebas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/migrations api/src/auditoria.rs api/src/roles.rs api/src/lib.rs api/tests/auditoria.rs
@@ -242,7 +242,7 @@ git commit -m "feat(base): migración inicial y auditoría inmutable"
   - `pub fn generar_token() -> String` (32 bytes aleatorios de `OsRng`, codificados en base64 url-safe sin relleno → 43 caracteres).
   - `pub fn hash_token(token: &str) -> String` (SHA-256 en hexadecimal minúscula → 64 caracteres). Agrega los crates `sha2`, `base64` y `rand_core` (con `getrandom`) fijados con `=`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan:**
+- [x] **Step 1: Escribir las pruebas que fallan:**
 
 ```rust
 #[test] fn hash_y_verificacion() {
@@ -265,19 +265,19 @@ git commit -m "feat(base): migración inicial y auditoría inmutable"
 }
 ```
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cargo test --lib auth::`
 Expected: FAIL (no compila).
 
-- [ ] **Step 3: Implementar** las cinco funciones con las firmas de arriba.
+- [x] **Step 3: Implementar** las cinco funciones con las firmas de arriba.
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `cargo test --lib auth::`
 Expected: PASS (3 pruebas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/src/auth api/Cargo.toml api/Cargo.lock
@@ -312,7 +312,7 @@ git commit -m "feat(auth): hash Argon2id, política de contraseña y tokens de s
 
 Comportamiento del login, en este orden: limitador por IP → normalizar correo → buscar → si no existe: auditar `login_fallido` (usuario NULL, `valor_nuevo = {"correo": ...}`) y 401 → si está bloqueado: 423 → si inactivo: 401 → verificar contraseña → si falla: `UPDATE usuarios SET intentos_fallidos = intentos_fallidos + 1, bloqueado = (intentos_fallidos + 1 >= 5) WHERE id = ?`, auditar `login_fallido` y, si quedó bloqueado, también `usuario_bloqueado`; responder 423 si quedó bloqueado o 401 si no → si acierta: `intentos_fallidos = 0`, crear la sesión, auditar `login_exitoso` y poner la cookie (`Secure` según `estado.cookie_segura`).
 
-- [ ] **Step 1: Escribir las pruebas que fallan** en `api/tests/auth.rs`. Agrega a `comun` el helper `crear_usuario(pool, correo, contrasena, rol, debe_cambiar: bool) -> u64` y `login(app, correo, contrasena) -> (StatusCode, Option<String> /*cookie*/)`. Las pruebas:
+- [x] **Step 1: Escribir las pruebas que fallan** en `api/tests/auth.rs`. Agrega a `comun` el helper `crear_usuario(pool, correo, contrasena, rol, debe_cambiar: bool) -> u64` y `login(app, correo, contrasena) -> (StatusCode, Option<String> /*cookie*/)`. Las pruebas:
 
 ```rust
 login_correcto_pone_cookie_segura            // 200; Set-Cookie contiene "gl_sesion=", "HttpOnly", "SameSite=Strict", "Path=/"
@@ -334,19 +334,19 @@ admin_inicial_se_crea_una_sola_vez           // llamar crear_admin_inicial dos v
 
 (`crear_admin_inicial(pool, &config)` se expone desde `lib.rs` para poder probarlo.)
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cargo test --test auth`
 Expected: FAIL (no compila).
 
-- [ ] **Step 3: Implementar** limitador, repositorio de usuarios, sesión y extractor, middleware, rutas y admin inicial, con las interfaces y el orden de arriba.
+- [x] **Step 3: Implementar** limitador, repositorio de usuarios, sesión y extractor, middleware, rutas y admin inicial, con las interfaces y el orden de arriba.
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `cargo test --test auth`
 Expected: PASS (15 pruebas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/
@@ -377,7 +377,7 @@ git commit -m "feat(auth): login con sesión en cookie, bloqueo, límite por IP,
   - Último admin: desactivar al último Admin activo, o cambiarle el rol → 409 `ultimo_admin` ("Debe quedar al menos un administrador activo.").
   - Auditoría: `usuario_creado` (`valor_nuevo` = `UsuarioPublico`), `usuario_editado` (`valor_anterior` y `valor_nuevo` con **solo los campos que cambiaron**), `usuario_desactivado`, `usuario_activado`, `usuario_desbloqueado`. Cada acción y su auditoría van en la misma transacción.
 
-- [ ] **Step 1: Escribir las pruebas que fallan** en `api/tests/usuarios.rs`:
+- [x] **Step 1: Escribir las pruebas que fallan** en `api/tests/usuarios.rs`:
 
 ```rust
 solo_admin_puede_listar                       // colaborador → 403; admin → 200
@@ -394,19 +394,19 @@ usuario_inexistente_da_404
 
 Los helpers de `comun` crean al admin de prueba con `debe_cambiar = false`.
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cargo test --test usuarios`
 Expected: FAIL.
 
-- [ ] **Step 3: Implementar** las rutas y el repositorio.
+- [x] **Step 3: Implementar** las rutas y el repositorio.
 
-- [ ] **Step 4: Ejecutar todas las pruebas de la API**
+- [x] **Step 4: Ejecutar todas las pruebas de la API**
 
 Run: `cargo test`
 Expected: PASS (todas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/
