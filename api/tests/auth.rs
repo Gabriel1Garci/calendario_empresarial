@@ -312,6 +312,8 @@ async fn cambiar_contrasena_libera_el_acceso(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::OK);
     let (estado, _) = intentar_login(&app, "admin@empresa.com", CONTRASENA_NUEVA).await;
     assert_eq!(estado, StatusCode::OK);
+    let (estado, _) = intentar_login(&app, "admin@empresa.com", CONTRASENA).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
     let (accion, valor_anterior, valor_nuevo): (String, Option<String>, Option<String>) = sqlx::query_as(
         "SELECT accion, CAST(valor_anterior AS CHAR), CAST(valor_nuevo AS CHAR) FROM auditoria WHERE accion = 'contrasena_cambiada'",
     )
@@ -365,4 +367,13 @@ async fn cambiar_cierra_las_otras_sesiones(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
     let (estado, _, _) = pedir(&app, "GET", "/api/auth/yo", cookie_a.as_deref(), None).await;
     assert_eq!(estado, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn logout_sigue_permitido_con_cambio_pendiente(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (estado, _, _) = pedir(&app, "POST", "/api/auth/logout", cookie.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
 }

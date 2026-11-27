@@ -141,7 +141,7 @@ pub async fn guardar_contrasena<'e, E: sqlx::MySqlExecutor<'e>>(
     hash: &str,
 ) -> Result<(), ErrorApi> {
     sqlx::query(
-        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = FALSE, actualizado_en = UTC_TIMESTAMP(3)          WHERE id = ?",
+        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = FALSE, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
     )
     .bind(hash)
     .bind(id)
