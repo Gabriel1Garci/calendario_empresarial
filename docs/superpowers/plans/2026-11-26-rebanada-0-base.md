@@ -427,7 +427,7 @@ git commit -m "feat(usuarios): gestión de usuarios por el Admin con auditoría"
   - `POST /api/auth/cambiar-contrasena` `{actual, nueva}` → 204. Errores: 400 `contrasena_actual_incorrecta`, 400 `contrasena_debil`, 400 `contrasena_igual` ("La nueva contraseña debe ser distinta de la actual."). Pone `debe_cambiar_contrasena = false`, cierra las **otras** sesiones del usuario y audita `contrasena_cambiada` (sin guardar ninguna contraseña).
   - Middleware `exigir_cambio`: si `UsuarioActual.usuario.debe_cambiar_contrasena` es verdadero, toda ruta `/api/*` excepto `/api/auth/yo`, `/api/auth/logout`, `/api/auth/cambiar-contrasena` y `/api/salud` → 403 `debe_cambiar_contrasena`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan:**
+- [x] **Step 1: Escribir las pruebas que fallan:**
 
 ```rust
 con_debe_cambiar_otras_rutas_dan_403          // admin con debe_cambiar=true: GET /api/usuarios → 403 "debe_cambiar_contrasena"; /api/auth/yo → 200
@@ -439,19 +439,19 @@ cambiar_cierra_las_otras_sesiones             // dos logins (cookies A y B); cam
 ```
 
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cargo test --test auth cambiar`
 Expected: FAIL.
 
-- [ ] **Step 3: Implementar** la ruta y el middleware.
+- [x] **Step 3: Implementar** la ruta y el middleware.
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `cargo test --test auth`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/
