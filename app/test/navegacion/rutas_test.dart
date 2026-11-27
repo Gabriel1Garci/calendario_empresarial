@@ -83,4 +83,32 @@ void main() {
     expect(find.text('Las contraseñas no coinciden.'), findsOneWidget);
     expect(peticionesPost, 0);
   });
+
+  testWidgets('un 401 fuera de login borra la sesión y vuelve al login', (tester) async {
+    // Se sustituye solo la red: así se usa el ClienteApi real y su cableado del 401.
+    final red = MockClient((peticion) async {
+      if (peticion.url.path == '/api/auth/yo') {
+        return http.Response(
+          _usuarioJson(rol: 'colaborador', debeCambiar: false),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response('{"error":"no_autenticado","mensaje":"Debe iniciar sesión."}', 401);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [httpClienteProvider.overrideWithValue(red)],
+        child: const AplicacionGestio(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hola, Ana'), findsOneWidget);
+
+    final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+    await expectLater(contenedor.read(clienteApiProvider).get('/usuarios'), throwsA(isA<ErrorApi>()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Iniciar sesión'), findsWidgets);
+  });
 }

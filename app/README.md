@@ -1,17 +1,9 @@
-# app
+# Gestio Libre (app web)
 
-A new Flutter project.
+Aplicación Flutter web de Gestio Libre. Habla con la API por la ruta relativa `/api`.
 
-## Getting Started
+Compilar (nginx sirve `build/web`; el flag evita cargar CanvasKit desde un CDN, que la CSP bloquea):
 
-This project is a starting point for a Flutter application.
+    flutter build web --release --no-web-resources-cdn
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Pruebas: `flutter test`.

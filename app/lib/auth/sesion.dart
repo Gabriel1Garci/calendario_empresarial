@@ -3,6 +3,7 @@
 // `clienteApiProvider` es el punto único donde se crea (o se sustituye en pruebas) el cliente HTTP.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../api/cliente_api.dart';
 
@@ -34,10 +35,15 @@ class UsuarioSesion {
       );
 }
 
+/// Cliente HTTP de bajo nivel. Existe aparte para que una prueba pueda simular la red
+/// y aun así usar el `ClienteApi` real, con su cableado del 401 hacia la sesión.
+final httpClienteProvider = Provider<http.Client>((ref) => http.Client());
+
 /// Cliente HTTP compartido. Si la API dice 401, la sesión se borra y el guardia
 /// de navegación manda al login. Las pruebas lo reemplazan con un cliente simulado.
 final clienteApiProvider = Provider<ClienteApi>((ref) {
   return ClienteApi(
+    cliente: ref.watch(httpClienteProvider),
     alNoAutenticado: () => ref.read(sesionProvider.notifier).sesionVencida(),
   );
 });

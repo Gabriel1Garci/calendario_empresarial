@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api/cliente_api.dart';
 import 'sesion.dart';
 
+const _mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
+
 class PantallaCambiarContrasena extends ConsumerStatefulWidget {
   const PantallaCambiarContrasena({super.key});
 
@@ -45,6 +47,9 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
           );
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _mensajeError = error.mensaje);
+    } catch (_) {
+      // Red caída, API apagada, respuesta ilegible: cualquier otro fallo se muestra igual.
+      if (mounted) setState(() => _mensajeError = _mensajeSinConexion);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -94,7 +99,7 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
                       controller: _controladorRepetida,
                       obscureText: true,
                       decoration: const InputDecoration(labelText: 'Repite la nueva contraseña'),
-                      onSubmitted: (_) => _cambiarContrasena(),
+                      onSubmitted: (_) => _enviando ? null : _cambiarContrasena(),
                     ),
                     if (_mensajeError != null) ...[
                       const SizedBox(height: 16),
