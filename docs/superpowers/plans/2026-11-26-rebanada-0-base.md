@@ -536,7 +536,7 @@ git commit -m "feat(web): app Flutter con login, cambio de contraseña y nginx"
   - `BarraSuperior`: logo y texto "Gestio Libre" a la izquierda; menú según el rol (en esta rebanada solo "Inicio" para todos y "Usuarios" para `admin`; las rebanadas siguientes agregan entradas a una lista `entradasMenu(String rol)`); a la derecha, nombre del usuario y "Cerrar sesión".
   - Pantalla de usuarios: tabla con las columnas Nombre, Correo, Cédula, Rol, Estado ("Activo" / "Inactivo" / "Bloqueado") y Acciones (Editar, Desactivar o Activar, Desbloquear solo si está bloqueado); botón "Nuevo usuario" que abre `FormularioUsuario` en un diálogo. Campos: nombre, apellido, cédula, correo, rol (lista con los 5 roles en español), fecha de ingreso, salario mensual y contraseña inicial (solo al crear). Departamento queda oculto hasta la rebanada 1. Los errores 400 y 409 se muestran con el `mensaje` de la API junto al formulario.
 
-- [ ] **Step 1: Escribir las pruebas que fallan:**
+- [x] **Step 1: Escribir las pruebas que fallan:**
 
 ```dart
 testWidgets('admin ve la tabla de usuarios con su estado', ...);   // GET /api/usuarios → 2 usuarios, uno bloqueado → "Bloqueado" y botón "Desbloquear" visibles una vez
@@ -545,19 +545,19 @@ testWidgets('crear usuario con correo repetido muestra el mensaje 409', ...); //
 testWidgets('desbloquear llama a la API y refresca la tabla', ...); // POST /api/usuarios/2/desbloquear y luego un nuevo GET
 ```
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `flutter test test/usuarios`
 Expected: FAIL.
 
-- [ ] **Step 3: Implementar.**
+- [x] **Step 3: Implementar.**
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `flutter test`
 Expected: PASS (todas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/
