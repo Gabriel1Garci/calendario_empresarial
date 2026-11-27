@@ -34,6 +34,7 @@
 - **CSRF:** toda petición `POST`/`PUT`/`PATCH`/`DELETE` a `/api` debe traer el encabezado `X-Gestio: 1`; sin él → 403 `csrf`.
 - **Límite de login por IP:** máximo **10** intentos por minuto por IP → 429 `demasiados_intentos`. La IP sale de `X-Forwarded-For`, que pone nginx.
 - **Roles** (valores exactos en la base de datos y en JSON): `colaborador`, `supervisor`, `rrhh`, `gerencia`, `admin`.
+- **Rust se compila y prueba DENTRO de Docker** (Smart App Control de Windows bloquea las macros de Rust): todo comando `cargo …` de este plan se ejecuta como `docker compose run --rm rust cargo …` desde la raíz del repo (servicio `rust`, perfil `herramientas`; ya trae `DATABASE_URL` con root hacia `mariadb`). MariaDB debe estar arriba: `docker compose up -d mariadb`.
 - **Ramas:** todo el trabajo en `rebanada-0-base`; un commit por tarea; al final, pull request a `main` que cierra la issue de la rebanada 0.
 
 ## Review Focus
