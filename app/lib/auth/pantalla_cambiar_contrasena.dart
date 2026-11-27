@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../tema/logo_gestio.dart';
 import 'sesion.dart';
 
 const _mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
@@ -71,6 +72,8 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const LogoGestio(),
+                    const SizedBox(height: 16),
                     Text(
                       'Cambia tu contraseña',
                       textAlign: TextAlign.center,

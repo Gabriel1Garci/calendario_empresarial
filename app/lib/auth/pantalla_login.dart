@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../tema/logo_gestio.dart';
 import 'sesion.dart';
 
 const _mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
@@ -64,14 +65,7 @@ class _EstadoPantallaLogin extends ConsumerState<PantallaLogin> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Gestio Libre',
-                    textAlign: TextAlign.center,
-                    style: tema.textTheme.headlineMedium?.copyWith(
-                      color: tema.colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  const LogoGestio(),
                   const SizedBox(height: 24),
                   TextField(
                     controller: _controladorCorreo,

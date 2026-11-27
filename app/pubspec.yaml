@@ -58,6 +58,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/imagenes/logo_gestio_libre.png
+
   fonts:
     - family: PlusJakartaSans
       fonts:

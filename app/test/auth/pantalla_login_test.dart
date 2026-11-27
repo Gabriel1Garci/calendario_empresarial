@@ -63,4 +63,14 @@ void main() {
     expect(peticionDeLogin!.headers['X-Gestio'], '1');
     expect(jsonDecode(peticionDeLogin!.body)['correo'], 'ana@empresa.com');
   });
+
+  testWidgets('login muestra el logo de Gestio Libre', (tester) async {
+    final cliente = MockClient((peticion) async => http.Response(_errorCredenciales, 401));
+    await _abrirAplicacion(tester, cliente);
+
+    final logo = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.semanticLabel == 'Gestio Libre',
+    );
+    expect(logo, findsOneWidget);
+  });
 }
