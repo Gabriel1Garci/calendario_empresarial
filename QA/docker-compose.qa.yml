@@ -1,0 +1,10 @@
+# Ajustes para la pila aislada de QA (proyecto "gestio-qa"). Se suma a docker-compose.yml.
+# "!override" REEMPLAZA los puertos del archivo base (sin esto se sumarían y chocarían
+# con la pila real de la persona dueña, que usa 8080 y 3306).
+services:
+  mariadb:
+    ports: !override
+      - "127.0.0.1:3307:3306"
+  web:
+    ports: !override
+      - "127.0.0.1:8081:80"
