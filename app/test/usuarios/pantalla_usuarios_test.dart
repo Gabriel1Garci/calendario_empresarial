@@ -32,6 +32,19 @@ Map<String, dynamic> _usuario(int id, String nombre,
       'activo': activo,
     };
 
+/// Envuelve una lista de usuarios en el formato paginado de `GET /api/usuarios`.
+String _pagina(List<Map<String, dynamic>> usuarios, {int pagina = 1, int porPagina = 20, int? total}) {
+  final totalReal = total ?? usuarios.length;
+  final totalPaginas = totalReal == 0 ? 1 : ((totalReal + porPagina - 1) ~/ porPagina);
+  return jsonEncode({
+    'usuarios': usuarios,
+    'pagina': pagina,
+    'por_pagina': porPagina,
+    'total': totalReal,
+    'total_paginas': totalPaginas,
+  });
+}
+
 /// Cliente simulado: responde `/auth/yo` con la sesión indicada y delega el resto en `alResponder`.
 /// Cada petición queda anotada en `registro` como "METODO /ruta".
 MockClient _cliente(String rol, List<String> registro,
@@ -41,7 +54,7 @@ MockClient _cliente(String rol, List<String> registro,
     if (peticion.url.path == '/api/auth/yo') {
       return http.Response(jsonEncode(_usuario(1, 'Ana', rol: rol)), 200, headers: _cabeceras);
     }
-    return alResponder?.call(peticion) ?? http.Response('[]', 200, headers: _cabeceras);
+    return alResponder?.call(peticion) ?? http.Response(_pagina([]), 200, headers: _cabeceras);
   });
 }
 
@@ -64,7 +77,7 @@ void main() {
     final registro = <String>[];
     final red = _cliente('admin', registro, alResponder: (_) {
       return http.Response(
-        jsonEncode([_usuario(2, 'Luis', bloqueado: true), _usuario(3, 'Marta', activo: false)]),
+        _pagina([_usuario(2, 'Luis', bloqueado: true), _usuario(3, 'Marta', activo: false)]),
         200,
         headers: _cabeceras,
       );
@@ -100,7 +113,7 @@ void main() {
           headers: _cabeceras,
         );
       }
-      return http.Response('[]', 200, headers: _cabeceras);
+      return http.Response(_pagina([]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -131,7 +144,7 @@ void main() {
       if (peticion.method == 'POST') {
         return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
       }
-      return http.Response(jsonEncode([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
+      return http.Response(_pagina([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -154,7 +167,7 @@ void main() {
         puts.add(peticion);
         return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
       }
-      return http.Response(jsonEncode([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -198,7 +211,7 @@ void main() {
     ];
 
     http.Response responderLista(http.Request peticion) =>
-        http.Response(jsonEncode(lista), 200, headers: _cabeceras);
+        http.Response(_pagina(lista), 200, headers: _cabeceras);
 
     testWidgets('rrhh ve la lista solo de lectura y el botón solo donde puede', (tester) async {
       await _abrir(tester, _cliente('rrhh', [], alResponder: responderLista));
@@ -336,7 +349,7 @@ void main() {
         return http.Response(jsonEncode(_usuario(1, 'Ana', rol: 'admin')), 200, headers: _cabeceras);
       }
       if (peticion.method == 'POST') throw http.ClientException('sin red');
-      return http.Response('[]', 200, headers: _cabeceras);
+      return http.Response(_pagina([]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -365,7 +378,7 @@ void main() {
         return http.Response(jsonEncode(_usuario(1, 'Ana', rol: 'admin')), 200, headers: _cabeceras);
       }
       if (peticion.method == 'POST') throw http.ClientException('sin red');
-      return http.Response(jsonEncode([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
+      return http.Response(_pagina([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -396,7 +409,7 @@ void main() {
 
   testWidgets('al cerrar sesión la lista de usuarios no queda guardada', (tester) async {
     final red = _cliente('admin', [], alResponder: (_) {
-      return http.Response(jsonEncode([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -416,7 +429,7 @@ void main() {
       if (peticion.method == 'PUT') {
         return http.Response(jsonEncode(_usuario(1, 'Ana')), 200, headers: _cabeceras);
       }
-      return http.Response(jsonEncode([_usuario(1, 'Ana', rol: 'admin')]), 200, headers: _cabeceras);
+      return http.Response(_pagina([_usuario(1, 'Ana', rol: 'admin')]), 200, headers: _cabeceras);
     });
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -431,5 +444,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(registro, contains('GET /api/auth/yo'));
+  });
+
+  testWidgets('desactivar se muestra en un recuadro y la tarjeta se ajusta al ancho de la tabla', (tester) async {
+    tester.view.physicalSize = const Size(1600, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final red = _cliente('admin', [], alResponder: (_) {
+      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [httpClienteProvider.overrideWithValue(red)],
+        child: const AplicacionGestio(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(OutlinedButton, 'Editar'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Desactivar'), findsOneWidget);
+    final anchoTarjeta = tester.getSize(find.byType(Card)).width;
+    expect(anchoTarjeta, lessThan(1500));
+  });
+
+  testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {
+    final consultas = <String>[];
+    final red = _cliente('admin', [], alResponder: (peticion) {
+      consultas.add(peticion.url.query);
+      final pagina = int.parse(peticion.url.queryParameters['pagina'] ?? '1');
+      final lista = pagina == 1 ? [_usuario(2, 'Luis')] : [_usuario(3, 'Marta')];
+      return http.Response(_pagina(lista, pagina: pagina, porPagina: 20, total: 25), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luis Prueba'), findsOneWidget);
+    expect(find.text('Página 1 de 2'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Siguiente'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Marta Prueba'), findsOneWidget);
+    expect(find.text('Página 2 de 2'), findsOneWidget);
+    expect(consultas, contains('pagina=2&por_pagina=20'));
+
+    await tester.tap(find.widgetWithText(TextButton, 'Anterior'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luis Prueba'), findsOneWidget);
+    expect(find.text('Página 1 de 2'), findsOneWidget);
   });
 }

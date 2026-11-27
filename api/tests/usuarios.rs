@@ -54,7 +54,41 @@ async fn solo_admin_puede_listar(pool: MySqlPool) {
     let (_, cookie_admin) = admin_con_sesion(&pool, &app).await;
     let (estado, _, json) = pedir(&app, "GET", "/api/usuarios", Some(&cookie_admin), None).await;
     assert_eq!(estado, StatusCode::OK);
-    assert_eq!(json.as_array().unwrap().len(), 2);
+    assert_eq!(json["usuarios"].as_array().unwrap().len(), 2);
+    assert_eq!(json["total"], 2);
+    assert_eq!(json["pagina"], 1);
+    assert_eq!(json["total_paginas"], 1);
+}
+
+#[sqlx::test]
+async fn listar_paginado_respeta_pagina_y_limite(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    for i in 1..=5 {
+        crear_usuario(&pool, &format!("u{i}@empresa.com"), CONTRASENA, Rol::Colaborador, false).await;
+    }
+
+    let (estado, _, p1) = pedir(&app, "GET", "/api/usuarios?pagina=1&por_pagina=2", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(p1["usuarios"].as_array().unwrap().len(), 2);
+    assert_eq!(p1["pagina"], 1);
+    assert_eq!(p1["por_pagina"], 2);
+    assert_eq!(p1["total"], 6);
+    assert_eq!(p1["total_paginas"], 3);
+
+    let (estado, _, p2) = pedir(&app, "GET", "/api/usuarios?pagina=2&por_pagina=2", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(p2["usuarios"].as_array().unwrap().len(), 2);
+    assert_eq!(p2["pagina"], 2);
+    assert_ne!(p1["usuarios"][0]["id"], p2["usuarios"][0]["id"]);
+
+    let (estado, _, err) = pedir(&app, "GET", "/api/usuarios?pagina=0", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "pagina_invalida");
+
+    let (estado, _, err) = pedir(&app, "GET", "/api/usuarios?por_pagina=101", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "por_pagina_invalido");
 }
 
 #[sqlx::test]
@@ -156,7 +190,7 @@ async fn desactivar_cierra_sus_sesiones(pool: MySqlPool) {
     let (_, cookie_admin) = admin_con_sesion(&pool, &app).await;
     let (_, cookie_ana) = login(&app, "ana@empresa.com", CONTRASENA).await;
     let (_, _, lista) = pedir(&app, "GET", "/api/usuarios", Some(&cookie_admin), None).await;
-    let id_ana = lista.as_array().unwrap().iter().find(|u| u["correo"] == "ana@empresa.com").unwrap()["id"].clone();
+    let id_ana = lista["usuarios"].as_array().unwrap().iter().find(|u| u["correo"] == "ana@empresa.com").unwrap()["id"].clone();
 
     let (estado, _, json) =
         pedir(&app, "POST", &format!("/api/usuarios/{id_ana}/desactivar"), Some(&cookie_admin), None).await;
