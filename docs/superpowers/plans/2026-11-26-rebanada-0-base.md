@@ -481,7 +481,7 @@ git commit -m "feat(auth): cambio de contraseña obligatorio en el primer ingres
   - Textos de la pantalla de login: título "Gestio Libre", campos "Correo" y "Contraseña", botón "Iniciar sesión". El error se muestra con el `mensaje` que manda la API. Pantalla de cambio: "Cambia tu contraseña", campos "Contraseña actual", "Nueva contraseña" y "Repite la nueva contraseña". Si no coinciden, "Las contraseñas no coinciden.", sin llamar a la API. Ayuda: "Mínimo 10 caracteres."
   - Inicio: "Hola, {nombre}" y el rol en español (`colaborador` → "Colaborador", `supervisor` → "Supervisor", `rrhh` → "Recursos Humanos", `gerencia` → "Gerencia", `admin` → "Administrador").
 
-- [ ] **Step 1: Escribir las pruebas que fallan** (con `http/testing.dart` `MockClient` inyectado en `clienteApiProvider` mediante `ProviderScope(overrides: ...)`):
+- [x] **Step 1: Escribir las pruebas que fallan** (con `http/testing.dart` `MockClient` inyectado en `clienteApiProvider` mediante `ProviderScope(overrides: ...)`):
 
 ```dart
 testWidgets('login muestra el mensaje de error de la API', ...);
@@ -495,24 +495,24 @@ testWidgets('colaborador no puede abrir /usuarios', ...);   // rol colaborador, 
 testWidgets('cambio con contraseñas distintas no llama a la API', ...); // "Las contraseñas no coinciden." y 0 peticiones POST
 ```
 
-- [ ] **Step 2: Ejecutar y ver que fallan**
+- [x] **Step 2: Ejecutar y ver que fallan**
 
 Run: `cd app; flutter test`
 Expected: FAIL.
 
-- [ ] **Step 3: Implementar** con las interfaces de arriba. Dependencias en `pubspec.yaml`, con versión exacta: `flutter_riverpod`, `go_router`, `http`.
+- [x] **Step 3: Implementar** con las interfaces de arriba. Dependencias en `pubspec.yaml`, con versión exacta: `flutter_riverpod`, `go_router`, `http`.
 
-- [ ] **Step 4: Ejecutar y ver que pasan**
+- [x] **Step 4: Ejecutar y ver que pasan**
 
 Run: `flutter test`
 Expected: PASS (6 pruebas).
 
-- [ ] **Step 5: Probar de punta a punta**
+- [x] **Step 5: Probar de punta a punta**
 
 Run: `cd app; flutter build web --release; cd ..; docker compose up -d --build`
 Expected: en `http://localhost:8080` aparece el login. Con el admin inicial del `.env`, se pide cambiar la contraseña y después se ve "Hola, Administrador". En las herramientas del navegador, la cookie `gl_sesion` aparece como `HttpOnly`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/ infra/ docker-compose.yml
