@@ -89,6 +89,27 @@ export class PantallaUsuarios {
     await this.fila(correo).getByRole('button', { name: 'Desbloquear' }).click();
   }
 
+  /** RRHH y Admin: abre el diálogo de la fila, escribe la contraseña dos veces y guarda. */
+  async asignarContrasenaTemporal(correo: string, contrasena: string) {
+    await this.fila(correo).getByRole('button', { name: 'Contraseña temporal' }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await escribirEnCampo(this.pagina, 'Contraseña temporal', contrasena, dialogo);
+    await escribirEnCampo(this.pagina, 'Repite la contraseña', contrasena, dialogo);
+    await dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(texto(this.pagina, 'Contraseña temporal asignada. Deberá cambiarla al entrar.')).toBeVisible();
+  }
+
+  /** Vista de RRHH: la tabla carga, sin botón de alta ni acciones de gestión. */
+  async esperarSoloLectura(correoConBoton: string, correoSinBoton: string) {
+    await expect(this.fila(correoConBoton)).toBeVisible();
+    await expect(this.pagina.getByRole('button', { name: 'Nuevo usuario' })).toHaveCount(0);
+    for (const accion of ['Editar', 'Desactivar', 'Activar', 'Desbloquear']) {
+      await expect(this.pagina.getByRole('button', { name: accion, exact: true })).toHaveCount(0);
+    }
+    await expect(this.fila(correoConBoton).getByRole('button', { name: 'Contraseña temporal' })).toBeVisible();
+    await expect(this.fila(correoSinBoton).getByRole('button', { name: 'Contraseña temporal' })).toHaveCount(0);
+  }
+
   async desactivar(correo: string) {
     await this.fila(correo).getByRole('button', { name: 'Desactivar' }).click();
     await this.pagina.getByRole('alertdialog').getByRole('button', { name: 'Desactivar' }).click();

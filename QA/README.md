@@ -5,7 +5,7 @@ Pruebas con [Playwright](https://playwright.dev) que recorren la aplicación rea
 ## Qué cubren
 
 - `pruebas/01-salud-y-seguridad.spec.ts`: la web responde 200 con CSP, `X-Content-Type-Options` y `Referrer-Policy`; `/api/salud`; un login sin `X-Gestio` se rechaza (403 `csrf`); una ruta interna como `/usuarios` entrega la app.
-- `pruebas/02-recorrido-admin-colaborador.spec.ts`: el admin inicial entra y cambia su contraseña, la cookie `gl_sesion` es `httpOnly`, crea un colaborador; el colaborador entra en otra ventana, cambia su contraseña y no ve el menú Usuarios; falla 5 veces y queda bloqueado; el admin lo desbloquea y luego lo desactiva (su sesión se cierra); la auditoría registró todas esas acciones.
+- `pruebas/02-recorrido-admin-colaborador.spec.ts`: el admin inicial entra y cambia su contraseña, la cookie `gl_sesion` es `httpOnly`, el admin falla 6 veces y nunca se bloquea, crea un colaborador; el colaborador entra en otra ventana, cambia su contraseña y no ve el menú Usuarios; falla 5 veces y queda bloqueado; el admin lo desbloquea; el admin crea una persona de RRHH que ve Usuarios de solo lectura y asigna una contraseña temporal al colaborador; el admin se la asigna a RRHH; al final el admin desactiva al colaborador (su sesión se cierra); la auditoría registró todas esas acciones.
 - `pruebas/03-consola-sin-errores-csp.spec.ts`: la consola del navegador no muestra violaciones de CSP ni excepciones.
 
 ## Requisitos
@@ -28,7 +28,7 @@ El script compila la web, genera credenciales, levanta la pila de QA, corre las 
 
 ## Pila aislada y credenciales
 
-Las pruebas nunca usan los datos reales. `correr.ps1` levanta un proyecto de Docker aparte (`gestio-qa`) con web en el puerto 8081 y MariaDB en el 3307, con sus propios volúmenes (`QA/docker-compose.qa.yml` reemplaza los puertos del compose normal). No lee el `.env` real: en cada corrida genera contraseñas al azar en `QA/.env.qa` (ignorado por git; `QA/.env.qa.example` solo muestra el formato) y al final borra la base de QA con `down -v`.
+Las pruebas nunca usan los datos reales. `correr.ps1` levanta un proyecto de Docker aparte (`gestio-qa`) con web en el puerto 8081 y MariaDB en el 3307, con sus propios volúmenes (`QA/docker-compose.qa.yml` reemplaza los puertos del compose normal). No lee el `.env` real: en cada corrida genera contraseñas al azar en `QA/.env.qa` (ignorado por git; `QA/.env.qa.example` solo muestra el formato) y al final borra la base de QA con `down -v`. Como todas las pruebas salen de una sola IP, sube el límite de logins por minuto con `LIMITE_LOGIN_POR_MINUTO=200` (en producción es 10).
 
 ## Reporte
 

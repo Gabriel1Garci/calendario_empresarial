@@ -21,4 +21,18 @@ export const colaborador = {
   correo: 'carla.prueba@gestio.test',
   contrasenaInicial: 'Inicial12345',
   contrasenaNueva: 'Definitiva12345',
+  /** La que RRHH le asigna cuando la olvida. */
+  contrasenaTemporal: 'TemporalColab12345',
+};
+
+/** Datos fijos de la persona de RRHH de prueba (solo existe en la base de datos de QA). */
+export const rrhh = {
+  nombre: 'Rosa',
+  apellido: 'Recursos',
+  cedula: '8-765-4321',
+  correo: 'rosa.recursos@gestio.test',
+  contrasenaInicial: 'InicialRrhh12345',
+  contrasenaNueva: 'DefinitivaRrhh12345',
+  /** La que el Admin le asigna cuando la olvida. */
+  contrasenaTemporal: 'TemporalRrhh12345',
 };

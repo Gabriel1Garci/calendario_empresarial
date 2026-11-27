@@ -4,9 +4,12 @@
 
 import { type Locator, type Page } from '@playwright/test';
 
-/** Escribe `texto` en el campo con esa etiqueta, reemplazando lo que hubiera, y verifica el resultado. */
-export async function escribirEnCampo(pagina: Page, etiqueta: string, texto: string): Promise<void> {
-  await pagina.getByLabel(etiqueta, { exact: true }).click();
+/**
+ * Escribe `texto` en el campo con esa etiqueta, reemplazando lo que hubiera, y verifica el resultado.
+ * `dentroDe` limita la búsqueda (por ejemplo a un diálogo) cuando otro elemento comparte la etiqueta.
+ */
+export async function escribirEnCampo(pagina: Page, etiqueta: string, texto: string, dentroDe?: Locator): Promise<void> {
+  await (dentroDe ?? pagina).getByLabel(etiqueta, { exact: true }).click();
   // Sin esperar a que el foco sea de ESE campo, Flutter pierde las primeras letras tecleadas.
   await pagina.waitForFunction(
     (nombre) => document.activeElement instanceof HTMLInputElement && document.activeElement.getAttribute('aria-label') === nombre,
