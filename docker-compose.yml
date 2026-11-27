@@ -30,6 +30,18 @@ services:
       COOKIE_SEGURA: ${COOKIE_SEGURA:-true}
     # Sin "ports": la api no se publica hacia afuera.
 
+  # Servidor web: sirve la app Flutter ya compilada (./app/build/web) y reenvía /api/ a la api.
+  # Antes de levantarlo: cd app && flutter build web --release --no-web-resources-cdn
+  web:
+    image: nginx:1.27-alpine
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8080:80" # solo accesible desde este equipo
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./app/build/web:/usr/share/nginx/html:ro
+
   # Herramienta para compilar y probar Rust dentro de Docker: en Windows, Smart App Control
   # bloquea las macros de Rust. No arranca con "docker compose up". Uso:
   #   docker compose run --rm rust cargo test
