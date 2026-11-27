@@ -1,4 +1,4 @@
-//! Capa de servicio: la lógica del login (límite, bloqueo, auditoría) separada del handler HTTP,
+//! Patrón Capa de servicio: la lógica del login (límite, bloqueo, auditoría) separada del handler HTTP,
 //! que así queda delgado. Habla con los repositorios de usuarios y sesiones.
 
 use serde_json::json;
@@ -10,6 +10,11 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::usuarios::modelo::{normalizar_correo, Usuario};
 use crate::usuarios::repo;
+
+/// Hash Argon2id válido de una contraseña que nadie usa. Cuando el correo no existe o el usuario está inactivo
+/// se verifica contra este hash para que esas rutas tarden lo mismo que una contraseña mala real; si no,
+/// la diferencia de tiempo (Argon2 tarda decenas de ms) permitiría descubrir qué correos existen.
+const HASH_FICTICIO: &str = "$argon2id$v=19$m=19456,t=2,p=1$LJEXxej272b0tw5u1ISWNA$oDGy4zprd/zUFziY2BMv87uSwj2MFWhqn7lQXrOOrmk";
 
 /// Valida las credenciales y abre una sesión; devuelve el usuario y el token en claro.
 /// Orden: límite por IP, correo, bloqueo, estado activo, contraseña.
@@ -26,6 +31,7 @@ pub async fn iniciar_sesion(
     }
     let correo = normalizar_correo(correo);
     let Some(usuario) = repo::buscar_por_correo(&estado.pool, &correo).await? else {
+        verificar(contrasena, HASH_FICTICIO);
         auditar(estado, None, "login_fallido", Some(json!({"correo": correo})), &ip).await?;
         return Err(ErrorApi::CredencialesInvalidas);
     };
@@ -33,6 +39,7 @@ pub async fn iniciar_sesion(
         return Err(ErrorApi::Bloqueado);
     }
     if !usuario.activo {
+        verificar(contrasena, HASH_FICTICIO);
         return Err(ErrorApi::CredencialesInvalidas);
     }
     if !verificar(contrasena, &usuario.hash_contrasena) {

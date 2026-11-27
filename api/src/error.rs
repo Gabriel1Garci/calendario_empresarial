@@ -1,5 +1,6 @@
 //! Patrón Error centralizado: un solo tipo `ErrorApi` que se convierte a respuesta HTTP JSON con `IntoResponse`.
 
+use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -67,6 +68,13 @@ impl IntoResponse for ErrorApi {
         }
         let (estado, codigo, mensaje) = self.partes();
         (estado, Json(serde_json::json!({"error": codigo, "mensaje": mensaje}))).into_response()
+    }
+}
+
+impl From<JsonRejection> for ErrorApi {
+    /// Cuerpo mal formado, campos faltantes o sin Content-Type: se responde en el formato JSON del proyecto.
+    fn from(_: JsonRejection) -> Self {
+        ErrorApi::Validacion { codigo: "cuerpo_invalido", mensaje: "El cuerpo de la petición no es válido.".into() }
     }
 }
 

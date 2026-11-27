@@ -1,5 +1,6 @@
-//! Arranque del sistema: crea el primer administrador desde las variables de entorno, para poder entrar
-//! la primera vez. Solo actúa si todavía no existe ningún administrador activo.
+//! Patrón Semilla al arrancar (inicialización idempotente): crea el primer administrador desde las variables
+//! de entorno para poder entrar la primera vez. Si ya hay un admin activo, o su cédula o correo están ocupados,
+//! no hace nada, así que se puede ejecutar en cada arranque sin riesgo.
 
 use serde_json::json;
 
@@ -10,6 +11,9 @@ use crate::error::ErrorApi;
 use crate::roles::Rol;
 use crate::usuarios::modelo::{normalizar_correo, NuevoUsuario};
 use crate::usuarios::repo;
+
+/// Cédula fija del administrador inicial.
+const CEDULA_ADMIN_INICIAL: &str = "ADMIN-0";
 
 /// Crea el administrador inicial si hace falta. Una contraseña débil no tumba el servidor: se avisa en el log
 /// (sin mostrar la contraseña) y no se crea nadie.
@@ -25,10 +29,16 @@ pub async fn crear_admin_inicial(pool: &sqlx::MySqlPool, config: &Config) -> Res
         return Ok(());
     }
     let correo = normalizar_correo(correo);
+    // Si la cédula o el correo ya existen (por ejemplo un admin desactivado), insertar chocaría con UNIQUE y
+    // el servidor fallaría en cada arranque: mejor avisar y seguir.
+    if repo::existe_cedula_o_correo(pool, CEDULA_ADMIN_INICIAL, &correo).await? {
+        tracing::warn!("no se crea el admin inicial: ya existe un usuario con la cédula {CEDULA_ADMIN_INICIAL} o con el correo {correo}");
+        return Ok(());
+    }
     let nuevo = NuevoUsuario {
         nombre: "Administrador".into(),
         apellido: "Inicial".into(),
-        cedula: "ADMIN-0".into(),
+        cedula: CEDULA_ADMIN_INICIAL.into(),
         correo: correo.clone(),
         rol: Rol::Admin,
         departamento_id: None,

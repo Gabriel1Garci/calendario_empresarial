@@ -1,4 +1,4 @@
-//! Patrón Repository: único lugar con el SQL de la tabla `usuarios`; el resto del código pide datos por función.
+//! Patrón Repositorio: único lugar con el SQL de la tabla `usuarios`; el resto del código pide datos por función.
 
 use crate::error::ErrorApi;
 use crate::usuarios::modelo::{normalizar_correo, NuevoUsuario, Usuario};
@@ -51,6 +51,16 @@ pub async fn insertar<'e, E: sqlx::MySqlExecutor<'e>>(
 /// Indica si ya existe al menos un administrador activo.
 pub async fn existe_admin_activo(pool: &sqlx::MySqlPool) -> Result<bool, ErrorApi> {
     let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios WHERE rol = 'admin' AND activo = TRUE")
+        .fetch_one(pool)
+        .await?;
+    Ok(cantidad > 0)
+}
+
+/// Indica si ya hay un usuario (activo o no) con esa cédula o ese correo.
+pub async fn existe_cedula_o_correo(pool: &sqlx::MySqlPool, cedula: &str, correo: &str) -> Result<bool, ErrorApi> {
+    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios WHERE cedula = ? OR correo = ?")
+        .bind(cedula)
+        .bind(correo)
         .fetch_one(pool)
         .await?;
     Ok(cantidad > 0)

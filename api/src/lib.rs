@@ -6,6 +6,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod estado;
+pub mod extractores;
 pub mod roles;
 pub mod usuarios;
 

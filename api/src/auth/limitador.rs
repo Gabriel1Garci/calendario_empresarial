@@ -1,4 +1,4 @@
-//! Patrón Rate limiter de ventana fija: cuenta las peticiones de cada clave (la IP) dentro de una ventana
+//! Patrón Limitador de tasa (rate limiter) de ventana fija: cuenta las peticiones de cada clave (la IP) dentro de una ventana
 //! de tiempo y rechaza las que superan el máximo. Vive en memoria, así que se reinicia con el servidor.
 
 use std::collections::HashMap;

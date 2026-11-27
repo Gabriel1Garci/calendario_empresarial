@@ -1,4 +1,4 @@
-//! Patrón Repository para la tabla `sesiones`: crear, validar y cerrar sesiones.
+//! Patrón Repositorio para la tabla `sesiones`: crear, validar y cerrar sesiones.
 //! El cliente guarda el token en claro (cookie); aquí solo se persiste su hash SHA-256.
 
 use crate::auth::token::{generar_token, hash_token};

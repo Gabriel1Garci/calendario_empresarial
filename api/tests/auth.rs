@@ -231,3 +231,40 @@ async fn admin_inicial_se_crea_una_sola_vez(pool: MySqlPool) {
     assert_eq!(correo, "admin@empresa.com");
     assert!(debe_cambiar);
 }
+
+#[sqlx::test]
+async fn admin_inicial_con_cedula_ocupada_no_falla_ni_inserta(pool: MySqlPool) {
+    let id = crear_usuario(&pool, "v@e.com", CONTRASENA, Rol::Admin, false).await;
+    sqlx::query("UPDATE usuarios SET cedula = 'ADMIN-0', activo = FALSE WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let config = Config {
+        url_base_datos: String::new(),
+        puerto: 8000,
+        admin_inicial_correo: Some("nuevo@empresa.com".into()),
+        admin_inicial_contrasena: Some(CONTRASENA.into()),
+        cookie_segura: false,
+    };
+    crear_admin_inicial(&pool, &config).await.unwrap();
+    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios").fetch_one(&pool).await.unwrap();
+    assert_eq!(cantidad, 1);
+}
+
+#[sqlx::test]
+async fn cuerpo_json_invalido_da_400_en_json(pool: MySqlPool) {
+    let app = app_de_prueba(pool).await;
+    let peticion = axum::http::Request::builder()
+        .method("POST")
+        .uri("/api/auth/login")
+        .header("X-Gestio", "1")
+        .header("Content-Type", "application/json")
+        .body(axum::body::Body::from("{esto no es json"))
+        .unwrap();
+    let respuesta = tower::ServiceExt::oneshot(app.clone(), peticion).await.unwrap();
+    assert_eq!(respuesta.status(), StatusCode::BAD_REQUEST);
+    let bytes = http_body_util::BodyExt::collect(respuesta.into_body()).await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).expect("el error debe ser JSON");
+    assert_eq!(json["error"], "cuerpo_invalido");
+}

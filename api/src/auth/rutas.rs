@@ -1,4 +1,4 @@
-//! Controladores delgados: cada handler traduce HTTP a una llamada del servicio y de vuelta a HTTP.
+//! Patrón Controlador (controladores delgados): cada handler traduce HTTP a una llamada del servicio y de vuelta a HTTP.
 //! La cookie de sesión se arma aquí porque es un detalle del protocolo web.
 
 use axum::extract::State;
@@ -13,6 +13,7 @@ use crate::auth::middleware::{ip_cliente, UsuarioActual, NOMBRE_COOKIE};
 use crate::auth::servicio;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
+use crate::extractores::CuerpoJson;
 use crate::usuarios::modelo::UsuarioPublico;
 
 /// Rutas de autenticación, listas para unir al router principal.
@@ -34,7 +35,7 @@ struct SolicitudLogin {
 async fn login(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
-    Json(solicitud): Json<SolicitudLogin>,
+    CuerpoJson(solicitud): CuerpoJson<SolicitudLogin>,
 ) -> Result<Response, ErrorApi> {
     let ip = ip_cliente(&cabeceras);
     let (usuario, token) = servicio::iniciar_sesion(&estado, ip, &solicitud.correo, &solicitud.contrasena).await?;
