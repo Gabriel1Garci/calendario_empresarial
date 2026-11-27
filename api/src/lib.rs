@@ -7,3 +7,6 @@ pub mod config;
 pub mod error;
 pub mod estado;
 pub mod roles;
+pub mod usuarios;
+
+pub use usuarios::admin_inicial::crear_admin_inicial;

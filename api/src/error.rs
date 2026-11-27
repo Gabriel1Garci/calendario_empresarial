@@ -9,6 +9,10 @@ use axum::Json;
 pub enum ErrorApi {
     #[error("no autenticado")]
     NoAutenticado,
+    #[error("credenciales inválidas")]
+    CredencialesInvalidas,
+    #[error("csrf")]
+    Csrf,
     #[error("prohibido")]
     Prohibido,
     #[error("no encontrado")]
@@ -30,11 +34,21 @@ impl ErrorApi {
     fn partes(&self) -> (StatusCode, &'static str, String) {
         match self {
             ErrorApi::NoAutenticado => (StatusCode::UNAUTHORIZED, "no_autenticado", "Debe iniciar sesión.".into()),
+            ErrorApi::CredencialesInvalidas => (
+                StatusCode::UNAUTHORIZED,
+                "credenciales_invalidas",
+                "Correo o contraseña incorrectos.".into(),
+            ),
+            ErrorApi::Csrf => (StatusCode::FORBIDDEN, "csrf", "Petición rechazada por seguridad (falta X-Gestio).".into()),
             ErrorApi::Prohibido => (StatusCode::FORBIDDEN, "prohibido", "No tiene permiso para hacer esto.".into()),
             ErrorApi::NoEncontrado => (StatusCode::NOT_FOUND, "no_encontrado", "No se encontró lo que busca.".into()),
             ErrorApi::Conflicto { codigo, mensaje } => (StatusCode::CONFLICT, codigo, mensaje.clone()),
             ErrorApi::Validacion { codigo, mensaje } => (StatusCode::BAD_REQUEST, codigo, mensaje.clone()),
-            ErrorApi::Bloqueado => (StatusCode::LOCKED, "usuario_bloqueado", "El usuario está bloqueado.".into()),
+            ErrorApi::Bloqueado => (
+                StatusCode::LOCKED,
+                "usuario_bloqueado",
+                "Tu usuario está bloqueado. Pide al administrador que lo desbloquee.".into(),
+            ),
             ErrorApi::DemasiadosIntentos => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "demasiados_intentos",

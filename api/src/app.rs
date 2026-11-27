@@ -1,13 +1,19 @@
 //! Patrón Composición del router: aquí se arma el `Router` de axum con todas las rutas y su estado.
 
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::{middleware, Json, Router};
 
+use crate::auth::middleware::csrf;
+use crate::auth::rutas;
 use crate::estado::EstadoApp;
 
 /// Construye el router de la API con el estado inyectado.
 pub fn construir_app(estado: EstadoApp) -> Router {
-    Router::new().route("/api/salud", get(salud)).with_state(estado)
+    Router::new()
+        .route("/api/salud", get(salud))
+        .merge(rutas::rutas())
+        .layer(middleware::from_fn(csrf))
+        .with_state(estado)
 }
 
 /// Responde que la API está viva.
