@@ -170,19 +170,26 @@ Reglas:
 - **Ajustes manuales** de saldo por RRHH (ej.: saldo inicial de un empleado antiguo), con **motivo obligatorio** y auditoría. Entra en esta entrega porque sin esto no se pueden cargar empleados existentes. [Propuesta]
 - El colaborador ve: **disponibles**, **acumulados** (total ganado), **tomados** y **en trámite**.
 
-### 6.6 Planilla quincenal [Decidido; fórmulas A confirmar]
+### 6.6 Planilla quincenal [Decidido; ISR A confirmar]
 
 Quincenas: **1–15** y **16–fin de mes**.
 
 **Flujo:** RRHH genera la pre-planilla de una quincena (borrador que se puede recalcular cuantas veces quiera) → la revisa → la **cierra**. Una quincena cerrada **no cambia más**: guarda una copia de todos los valores usados. Al cerrarse, cada colaborador puede ver y **descargar su recibo en PDF**. Solo entran los registros **aprobados, confirmados o validados** antes del cierre.
 
-**Valores base** [A confirmar; configurables]:
-- `valor_día = salario_mensual / 30`
-- `valor_hora = salario_mensual / 30 / horas_de_la_jornada`, donde las horas de la jornada son **8** si es diurna, **7.5** si es mixta y **7** si es nocturna. Así, por la equivalencia del art. 31, 7 h nocturnas o 7.5 h mixtas se pagan igual que 8 h diurnas.
+**Días trabajados** [Decidido por Gabriel, 2026-11-26]: no se trabajan los 30 días del mes. Según el horario base del departamento, cada semana tiene 1 o 2 días libres:
+
+| Días libres por semana (según el horario base) | Días trabajados al mes | Días trabajados por quincena |
+|---|---|---|
+| 1 (trabaja 6 días) | 26 | 13 |
+| 2 (trabaja 5 días) | 22 | 11 |
+
+**Valores base** (configurables):
+- `valor_día = salario_mensual / días_trabajados_al_mes` (26 o 22).
+- `valor_hora = valor_día / horas_de_la_jornada`, donde las horas de la jornada son **8** si es diurna, **7.5** si es mixta y **7** si es nocturna. Así, por la equivalencia del art. 31, 7 h nocturnas o 7.5 h mixtas se pagan igual que 8 h diurnas.
 
 **Ingresos:**
-- **Salario ordinario** = (15 − días de vacaciones dentro de la quincena) × valor_día. La quincena siempre cuenta como 15 días.
-- **Vacaciones pagadas** = días de vacaciones aprobadas que caen dentro de la quincena × valor_día (línea aparte en el recibo).
+- **Salario ordinario** = (días_trabajados_por_quincena − días laborables de vacaciones dentro de la quincena) × valor_día. La quincena siempre cuenta como 13 días (o 11).
+- **Vacaciones pagadas** = días **laborables** (según el horario base, sin feriados) de vacaciones aprobadas que caen dentro de la quincena × valor_día (línea aparte en el recibo). [Propuesta]
 - **Horas extra** = Σ (horas confirmadas × valor_hora × (1 + recargo del tipo)).
 
 **Horas extra según el Código de Trabajo de Panamá** (fuente: arts. 30, 31, 33 y 36, aportados por Gabriel). La app **calcula el recargo sola**, hora por hora. El supervisor y RRHH revisan el desglose y aprueban, pero no eligen el tipo. Todos los porcentajes y horarios son **configurables por RRHH**. [Decidido]
@@ -201,9 +208,9 @@ Quincenas: **1–15** y **16–fin de mes**.
 | Mixta iniciada de día | 50 % (×1.50) | 50 % (×1.50) |
 | Nocturna, o mixta iniciada de noche | 75 % (×1.75) | 75 % (×1.75) |
 
-*Tope legal* (art. 36): máximo **3 h extra al día** y **9 h a la semana** (lunes a domingo). Cada hora que pase de cualquiera de los dos topes lleva un **recargo adicional del 75 %**: `valor_hora × factor_art33 × 1.75`. **[A confirmar]** La app **permite** registrarlas (ocurrieron y hay que pagarlas), pero muestra una advertencia al supervisor y a RRHH.
+*Tope legal* (art. 36): máximo **3 h extra al día** y **9 h a la semana** (lunes a domingo). Cada hora que pase de cualquiera de los dos topes lleva un **recargo adicional del 75 %**: `valor_hora × factor_art33 × 1.75`. [Confirmado por Gabriel, 2026-11-26] No hay un escalón mayor después de 4 h: la búsqueda en fuentes públicas no encontró ninguno; queda como pregunta para el profesor (#10). La app **permite** registrarlas (ocurrieron y hay que pagarlas), pero muestra una advertencia al supervisor y a RRHH.
 
-*Domingo, día de descanso y feriado*: si la hora extra cae en domingo o día no laborable del departamento, se suma un **50 %**; si cae en feriado, un **150 %**. **[A confirmar]** Cómo se combina con el art. 33: `valor_hora × factor_art33 × (1 + recargo_del_día)`.
+*Domingo, día de descanso y feriado*: si la hora extra cae en domingo o día no laborable del departamento, se suma un **50 %**; si cae en feriado, un **150 %**. [Confirmado por Gabriel, 2026-11-26] Un sábado entra como día de descanso cuando el horario base del departamento no lo tiene como laborable (empresas de 5 días). Cómo se combina con el art. 33: `valor_hora × factor_art33 × (1 + recargo_del_día)`.
 
 *Cruce de medianoche* [Decidido]: un registro de horas extra **sí puede cruzar la medianoche**. La app lo parte por horas y aplica a cada tramo el período (diurno o nocturno) y el tipo de día que le corresponde. Ejemplo: si el tramo después de las 00:00 cae en feriado, ese tramo lleva el recargo de feriado. Para la planilla, cada tramo cuenta en la fecha en que ocurrió.
 
@@ -229,7 +236,7 @@ Quincenas: **1–15** y **16–fin de mes**.
 - **Neto** = base_gravable − CSS − SE − ISR.
 - Montos en **decimal exacto** (nunca coma flotante); redondeo a 2 decimales en cada línea del recibo (mitad hacia arriba). [Propuesta]
 **Reglas de cálculo de la quincena** [Decidido]:
-- Toda quincena vale **15 días**, aunque tenga 13, 14 o 16 días calendario: el salario de la quincena es siempre `salario_mensual / 2`. Las vacaciones dentro de la quincena se cuentan en **días calendario**, incluidos fines de semana, con un **tope de 15**. Así `salario ordinario + vacaciones pagadas` siempre suma `salario_mensual / 2`. Los feriados y días no laborables no cambian nada: están pagados dentro del salario.
+- Toda quincena vale **13 días trabajados** (o **11** si el departamento descansa 2 días por semana), aunque el calendario de esa quincena tenga uno más o uno menos: el salario de la quincena es siempre `salario_mensual / 2`. Para pagar, las vacaciones dentro de la quincena se cuentan en **días laborables** según el horario base, con un **tope de 13 (u 11)**. Así `salario ordinario + vacaciones pagadas` siempre suma `salario_mensual / 2`. Los feriados y días de descanso no cambian nada: están pagados dentro del salario. (El **saldo** de vacaciones sigue descontando días calendario, §6.4.)
 - Cada registro entra en la quincena **en la que ocurrió el hecho**: la fecha de la hora extra, de la ausencia, de la tardanza o de cada día de vacaciones o permiso. Una vacación que cruza dos quincenas se **parte por días**.
 - **Registros tardíos:** si un registro queda aprobado, confirmado o validado después de cerrar la quincena a la que pertenece, entra en la **siguiente quincena abierta** como línea "Ajuste de quincena anterior", indicando la quincena original. Nada queda sin pagar ni sin descontar.
 - **Quién entra:** usuarios **activos** con rol Colaborador, Supervisor o RRHH. Gerencia y Admin no entran. La planilla no se puede cerrar si alguien que debe entrar no tiene salario: se muestra la lista de quién falta.
