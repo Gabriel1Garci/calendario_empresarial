@@ -68,7 +68,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final cliente = MockClient((peticion) async {
       final cuerpo = peticion.url.path == '/api/usuarios'
-          ? '[]'
+          ? '{"usuarios":[],"pagina":1,"por_pagina":20,"total":0,"total_paginas":1}'
           : _usuarioJson(rol: 'admin', debeCambiar: false);
       return http.Response(cuerpo, 200, headers: {'content-type': 'application/json; charset=utf-8'});
     });
@@ -132,7 +132,9 @@ void main() {
     tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final cliente = MockClient((peticion) async {
-      final cuerpo = peticion.url.path == '/api/usuarios' ? '[]' : _usuarioJson(rol: 'rrhh', debeCambiar: false);
+      final cuerpo = peticion.url.path == '/api/usuarios'
+          ? '{"usuarios":[],"pagina":1,"por_pagina":20,"total":0,"total_paginas":1}'
+          : _usuarioJson(rol: 'rrhh', debeCambiar: false);
       return http.Response(cuerpo, 200, headers: {'content-type': 'application/json; charset=utf-8'});
     });
     await _abrirAplicacion(tester, cliente);

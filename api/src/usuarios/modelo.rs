@@ -126,6 +126,23 @@ pub struct SolicitudContrasenaTemporal {
     pub contrasena_temporal: String,
 }
 
+/// Parámetros de paginación de `GET /api/usuarios?pagina=1&por_pagina=20`.
+#[derive(Debug, Default, Deserialize)]
+pub struct ConsultaPaginada {
+    pub pagina: Option<u64>,
+    pub por_pagina: Option<u64>,
+}
+
+/// Respuesta paginada de `GET /api/usuarios`.
+#[derive(Debug, Serialize)]
+pub struct PaginaUsuarios {
+    pub usuarios: Vec<UsuarioPublico>,
+    pub pagina: u64,
+    pub por_pagina: u64,
+    pub total: u64,
+    pub total_paginas: u64,
+}
+
 /// Deja el correo en su forma canónica (sin espacios y en minúsculas) para que "Ana@X.com " y "ana@x.com"
 /// sean la misma persona. Se usa al guardar y al iniciar sesión.
 pub fn normalizar_correo(correo: &str) -> String {

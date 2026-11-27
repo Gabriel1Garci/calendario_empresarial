@@ -53,14 +53,44 @@ class UsuarioAdmin {
   String get nombreCompleto => '$nombre $apellido';
 }
 
+/// Página de usuarios devuelta por `GET /api/usuarios?pagina=N&por_pagina=M`.
+class PaginaUsuarios {
+  final List<UsuarioAdmin> usuarios;
+  final int pagina;
+  final int porPagina;
+  final int total;
+  final int totalPaginas;
+
+  const PaginaUsuarios({
+    required this.usuarios,
+    required this.pagina,
+    required this.porPagina,
+    required this.total,
+    required this.totalPaginas,
+  });
+
+  factory PaginaUsuarios.fromJson(Map<String, dynamic> json) {
+    final lista = (json['usuarios'] as List<dynamic>)
+        .map((u) => UsuarioAdmin.fromJson(u as Map<String, dynamic>))
+        .toList();
+    return PaginaUsuarios(
+      usuarios: lista,
+      pagina: json['pagina'] as int,
+      porPagina: json['por_pagina'] as int,
+      total: json['total'] as int,
+      totalPaginas: json['total_paginas'] as int,
+    );
+  }
+}
+
 class UsuariosApi {
   final ClienteApi _api;
 
   UsuariosApi(this._api);
 
-  Future<List<UsuarioAdmin>> listar() async {
-    final json = await _api.get('/usuarios') as List<dynamic>;
-    return json.map((u) => UsuarioAdmin.fromJson(u as Map<String, dynamic>)).toList();
+  Future<PaginaUsuarios> listar({int pagina = 1, int porPagina = 20}) async {
+    final json = await _api.get('/usuarios?pagina=$pagina&por_pagina=$porPagina') as Map<String, dynamic>;
+    return PaginaUsuarios.fromJson(json);
   }
 
   Future<UsuarioAdmin> crear(Map<String, dynamic> datos) async =>

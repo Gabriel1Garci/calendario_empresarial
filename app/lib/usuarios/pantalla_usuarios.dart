@@ -37,16 +37,16 @@ class PantallaUsuarios extends ConsumerWidget {
             ],
           ),
         ),
-        data: (lista) => _Contenido(usuarios: lista),
+        data: (pagina) => _Contenido(pagina: pagina),
       ),
     );
   }
 }
 
 class _Contenido extends ConsumerWidget {
-  final List<UsuarioAdmin> usuarios;
+  final PaginaUsuarios pagina;
 
-  const _Contenido({required this.usuarios});
+  const _Contenido({required this.pagina});
 
   Future<void> _abrirFormulario(BuildContext context, WidgetRef ref, [UsuarioAdmin? usuario]) async {
     final guardo = await showDialog<bool>(
@@ -115,28 +115,42 @@ class _Contenido extends ConsumerWidget {
       DataCell(Text(usuario.cedula)),
       DataCell(Text(nombresDeRol[usuario.rol] ?? usuario.rol)),
       DataCell(Text(_estado(usuario))),
-      DataCell(Row(children: [
-        if (esAdmin) ...[
-          TextButton(onPressed: () => _abrirFormulario(context, ref, usuario), child: const Text('Editar')),
-          if (usuario.activo)
-            TextButton(onPressed: () => _confirmarDesactivar(context, ref, usuario), child: const Text('Desactivar'))
-          else
-            TextButton(
-              onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
-              child: const Text('Activar'),
-            ),
-          if (usuario.bloqueado)
-            TextButton(
-              onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
-              child: const Text('Desbloquear'),
-            ),
-        ],
-        if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
-          TextButton(
-            onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
-            child: const Text('Contraseña temporal'),
-          ),
-      ])),
+      DataCell(Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (esAdmin) ...[
+              OutlinedButton(
+                style: estiloBotonRecuadroEditar(),
+                onPressed: () => _abrirFormulario(context, ref, usuario),
+                child: const Text('Editar'),
+              ),
+              const SizedBox(width: 8),
+              if (usuario.activo)
+                OutlinedButton(
+                  style: estiloBotonRecuadroPeligro(),
+                  onPressed: () => _confirmarDesactivar(context, ref, usuario),
+                  child: const Text('Desactivar'),
+                )
+              else
+                TextButton(
+                  onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
+                  child: const Text('Activar'),
+                ),
+              if (usuario.bloqueado)
+                TextButton(
+                  onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
+                  child: const Text('Desbloquear'),
+                ),
+            ],
+            if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
+              TextButton(
+                onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
+                child: const Text('Contraseña temporal'),
+              ),
+          ],
+        ),
+      )),
     ]);
   }
 
@@ -161,25 +175,92 @@ class _Contenido extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          // La tarjeta separa la tabla del fondo con sombra, sin bordes.
-          SizedBox(
-            width: double.infinity,
-            child: Card(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Nombre')),
-                    DataColumn(label: Text('Correo')),
-                    DataColumn(label: Text('Cédula')),
-                    DataColumn(label: Text('Rol')),
-                    DataColumn(label: Text('Estado')),
-                    DataColumn(label: Text('Acciones')),
-                  ],
-                  rows: [for (final usuario in usuarios) _fila(context, ref, rolActual, usuario)],
-                ),
+          // La tarjeta se ajusta al ancho real de la tabla (hasta la columna de acciones)
+          // para no dejar una línea larga y vacía en pantallas anchas.
+          Card(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DataTable(
+                    columnSpacing: 28,
+                    horizontalMargin: 20,
+                    columns: const [
+                      DataColumn(label: Text('Nombre')),
+                      DataColumn(label: Text('Correo')),
+                      DataColumn(label: Text('Cédula')),
+                      DataColumn(label: Text('Rol')),
+                      DataColumn(label: Text('Estado')),
+                      DataColumn(
+                        headingRowAlignment: MainAxisAlignment.center,
+                        label: Text('Acciones'),
+                      ),
+                    ],
+                    rows: [for (final usuario in pagina.usuarios) _fila(context, ref, rolActual, usuario)],
+                  ),
+                  _BarraPaginacion(pagina: pagina),
+                ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Barra inferior de paginación: muestra el rango visible, selector de filas por página y Anterior / Siguiente.
+class _BarraPaginacion extends ConsumerWidget {
+  final PaginaUsuarios pagina;
+
+  const _BarraPaginacion({required this.pagina});
+
+  static const _opcionesPorPagina = [10, 20, 50];
+
+  String _resumen() {
+    if (pagina.total == 0) return 'Sin usuarios registrados';
+    final desde = (pagina.pagina - 1) * pagina.porPagina + 1;
+    final hasta = desde + pagina.usuarios.length - 1;
+    return 'Mostrando $desde–$hasta de ${pagina.total}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(listaUsuariosProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_resumen(), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(width: 24),
+          Text('Filas:', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(width: 8),
+          DropdownButton<int>(
+            value: _opcionesPorPagina.contains(pagina.porPagina) ? pagina.porPagina : 20,
+            underline: const SizedBox.shrink(),
+            isDense: true,
+            items: [
+              for (final cantidad in _opcionesPorPagina)
+                DropdownMenuItem(value: cantidad, child: Text('$cantidad')),
+            ],
+            onChanged: (valor) {
+              if (valor != null) notifier.cambiarPorPagina(valor);
+            },
+          ),
+          const SizedBox(width: 24),
+          TextButton(
+            onPressed: pagina.pagina > 1 ? () => notifier.irAPagina(pagina.pagina - 1) : null,
+            child: const Text('Anterior'),
+          ),
+          const SizedBox(width: 8),
+          Text('Página ${pagina.pagina} de ${pagina.totalPaginas}', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: pagina.pagina < pagina.totalPaginas ? () => notifier.irAPagina(pagina.pagina + 1) : null,
+            child: const Text('Siguiente'),
           ),
         ],
       ),

@@ -8,6 +8,7 @@ pub mod error;
 pub mod estado;
 pub mod extractores;
 pub mod horas_extra;
+pub mod planilla;
 pub mod roles;
 pub mod usuarios;
 
