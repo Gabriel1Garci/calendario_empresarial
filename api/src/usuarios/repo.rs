@@ -150,6 +150,23 @@ pub async fn guardar_contrasena<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(())
 }
 
+/// Guarda un hash nuevo como contraseña temporal: obliga a cambiarla al entrar y deja la cuenta libre
+/// (sin bloqueo ni intentos fallidos). Acepta el pool o una transacción.
+pub async fn guardar_contrasena_temporal<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    id: u64,
+    hash: &str,
+) -> Result<(), ErrorApi> {
+    sqlx::query(
+        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = TRUE, intentos_fallidos = 0,          bloqueado = FALSE, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+    )
+    .bind(hash)
+    .bind(id)
+    .execute(ejecutor)
+    .await?;
+    Ok(())
+}
+
 /// Quita el bloqueo y reinicia el contador de intentos fallidos.
 pub async fn desbloquear<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, id: u64) -> Result<(), ErrorApi> {
     sqlx::query("UPDATE usuarios SET bloqueado = FALSE, intentos_fallidos = 0, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?")
@@ -178,6 +195,8 @@ pub async fn existe_cedula_o_correo(pool: &sqlx::MySqlPool, cedula: &str, correo
 }
 
 /// Suma un intento fallido y bloquea el usuario al llegar a 5; devuelve si quedó bloqueado.
+/// El Admin nunca se bloquea por fallos (regla del dueño: si quedara bloqueado y fuera el único, nadie podría
+/// desbloquearlo): sus intentos se cuentan y se auditan igual, pero `bloqueado` queda en falso.
 ///
 /// Es un solo UPDATE atómico (nunca leer, sumar en Rust y escribir) para que los fallos simultáneos no se pierdan.
 /// MariaDB evalúa los SET de izquierda a derecha y los últimos ven el valor ya actualizado, por eso `bloqueado`
@@ -188,8 +207,8 @@ pub async fn existe_cedula_o_correo(pool: &sqlx::MySqlPool, cedula: &str, correo
 pub async fn registrar_fallo(pool: &sqlx::MySqlPool, id: u64) -> Result<bool, ErrorApi> {
     let mut transaccion = pool.begin().await?;
     sqlx::query(
-        "UPDATE usuarios SET bloqueado = (intentos_fallidos + 1 >= 5), intentos_fallidos = intentos_fallidos + 1 \
-         WHERE id = ?",
+        "UPDATE usuarios SET bloqueado = (rol <> 'admin' AND intentos_fallidos + 1 >= 5), \
+         intentos_fallidos = intentos_fallidos + 1 WHERE id = ?",
     )
     .bind(id)
     .execute(&mut *transaccion)

@@ -44,7 +44,7 @@ fn validar_cedula(cedula: &str) -> Result<String, ErrorApi> {
 }
 
 /// Correo: se normaliza, debe tener un solo `@` con un punto después y máximo 160 caracteres.
-fn validar_correo(correo: &str) -> Result<String, ErrorApi> {
+pub fn validar_correo(correo: &str) -> Result<String, ErrorApi> {
     let normalizado = normalizar_correo(correo);
     let error = || invalido("correo_invalido", "El correo no es válido.");
     if normalizado.chars().count() > 160 || normalizado.matches('@').count() != 1 {
@@ -250,7 +250,48 @@ pub async fn desbloquear(
     Ok(UsuarioPublico::from(guardado))
 }
 
-/// Registra un evento de auditoría sobre un usuario, hecho por el admin `actor_id`, dentro de la transacción.
+/// Quién puede asignar una contraseña temporal a quién (spec 3): RRHH a colaborador, supervisor y gerencia;
+/// el Admin solo a RRHH. Al Admin nadie se la asigna: su acceso no depende de otra persona.
+fn puede_asignar_contrasena_temporal(actor: Rol, objetivo: Rol) -> bool {
+    match actor {
+        Rol::Rrhh => matches!(objetivo, Rol::Colaborador | Rol::Supervisor | Rol::Gerencia),
+        Rol::Admin => objetivo == Rol::Rrhh,
+        _ => false,
+    }
+}
+
+/// Asigna una contraseña temporal (no hay recuperación por correo): el destinatario queda obligado a cambiarla,
+/// sin bloqueo ni intentos fallidos, y todas sus sesiones se cierran. Audita `contrasena_temporal_asignada`
+/// sin guardar la contraseña. Orden: política de contraseña (y hash, fuera de la transacción para no retener
+/// candados mientras la CPU trabaja), luego en la transacción se bloquea la fila del destinatario (404 si no existe)
+/// y se comprueba el permiso con su rol ya bloqueado, para que un cambio de rol simultáneo no lo eluda.
+pub async fn asignar_contrasena_temporal(
+    estado: &EstadoApp,
+    actor_id: u64,
+    actor_rol: Rol,
+    ip: Option<String>,
+    id: u64,
+    contrasena_temporal: &str,
+) -> Result<UsuarioPublico, ErrorApi> {
+    if actor_id == id {
+        return Err(ErrorApi::Prohibido);
+    }
+    validar_politica(contrasena_temporal)?;
+    let hash = hashear(contrasena_temporal)?;
+    let mut transaccion = estado.pool.begin().await?;
+    let objetivo = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    if !puede_asignar_contrasena_temporal(actor_rol, objetivo.rol) {
+        return Err(ErrorApi::Prohibido);
+    }
+    repo::guardar_contrasena_temporal(&mut *transaccion, id, &hash).await?;
+    sesion::cerrar_todas(&mut *transaccion, id).await?;
+    registrar_evento(&mut transaccion, actor_id, ip, "contrasena_temporal_asignada", id, None, None).await?;
+    let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    transaccion.commit().await?;
+    Ok(UsuarioPublico::from(guardado))
+}
+
+/// Registra un evento de auditoría sobre un usuario, hecho por el usuario `actor_id`, dentro de la transacción.
 async fn registrar_evento(
     conexion: &mut sqlx::MySqlConnection,
     actor_id: u64,
@@ -274,4 +315,26 @@ async fn registrar_evento(
         },
     )
     .await
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Tabla completa de la regla de contraseña temporal: solo RRHH -> {colaborador, supervisor, gerencia}
+    /// y Admin -> {rrhh}; todo lo demás se rechaza.
+    #[test]
+    fn quien_puede_asignar_contrasena_temporal() {
+        use Rol::*;
+        let todos = [Colaborador, Supervisor, Rrhh, Gerencia, Admin];
+        for actor in todos {
+            for objetivo in todos {
+                let esperado = matches!(
+                    (actor, objetivo),
+                    (Rrhh, Colaborador | Supervisor | Gerencia) | (Admin, Rrhh)
+                );
+                assert_eq!(puede_asignar_contrasena_temporal(actor, objetivo), esperado, "{actor:?} -> {objetivo:?}");
+            }
+        }
+    }
 }

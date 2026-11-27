@@ -36,11 +36,14 @@ pub async fn iniciar_sesion(
         auditar(estado, None, "login_fallido", Some(json!({"correo": correo})), &ip).await?;
         return Err(ErrorApi::CredencialesInvalidas);
     };
+    // Todo intento fallido se audita (spec 6.8), también sobre cuentas bloqueadas o inactivas, con el motivo.
     if usuario.bloqueado {
+        auditar(estado, Some(usuario.id), "login_fallido", Some(json!({"correo": correo, "motivo": "bloqueado"})), &ip).await?;
         return Err(ErrorApi::Bloqueado);
     }
     if !usuario.activo {
         verificar(contrasena, HASH_FICTICIO);
+        auditar(estado, Some(usuario.id), "login_fallido", Some(json!({"correo": correo, "motivo": "inactivo"})), &ip).await?;
         return Err(ErrorApi::CredencialesInvalidas);
     }
     if !verificar(contrasena, &usuario.hash_contrasena) {

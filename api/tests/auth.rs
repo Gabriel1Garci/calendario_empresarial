@@ -377,3 +377,68 @@ async fn logout_sigue_permitido_con_cambio_pendiente(pool: MySqlPool) {
     let (estado, _, _) = pedir(&app, "POST", "/api/auth/logout", cookie.as_deref(), None).await;
     assert_eq!(estado, StatusCode::NO_CONTENT);
 }
+
+#[sqlx::test]
+async fn admin_nunca_se_bloquea_por_fallos(pool: MySqlPool) {
+    let id = crear_usuario(&pool, "admin@empresa.com", CONTRASENA, Rol::Admin, false).await;
+    let app = app_de_prueba(pool.clone()).await;
+    for _ in 0..6 {
+        let (estado, json) = intentar_login(&app, "admin@empresa.com", "otra-clave-123").await;
+        assert_eq!(estado, StatusCode::UNAUTHORIZED, "un admin nunca debe recibir 423");
+        assert_eq!(json["error"], "credenciales_invalidas");
+    }
+    // Los intentos se cuentan y se auditan, pero `bloqueado` sigue en falso.
+    assert_eq!(contadores(&pool, id).await, (6, false));
+    let (fallidos,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE accion = 'login_fallido' AND usuario_id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(fallidos, 6);
+    let (bloqueos,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE accion = 'usuario_bloqueado'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(bloqueos, 0);
+    let (estado, _) = intentar_login(&app, "admin@empresa.com", CONTRASENA).await;
+    assert_eq!(estado, StatusCode::OK);
+}
+
+/// Lee `valor_nuevo` de todos los `login_fallido` auditados.
+async fn motivos_de_login_fallido(pool: &MySqlPool) -> Vec<serde_json::Value> {
+    let filas: Vec<(Option<String>,)> =
+        sqlx::query_as("SELECT CAST(valor_nuevo AS CHAR) FROM auditoria WHERE accion = 'login_fallido' ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    filas.into_iter().map(|(texto,)| serde_json::from_str(&texto.expect("valor_nuevo")).unwrap()).collect()
+}
+
+#[sqlx::test]
+async fn intento_sobre_cuenta_bloqueada_queda_auditado(pool: MySqlPool) {
+    let id = crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    sqlx::query("UPDATE usuarios SET bloqueado = TRUE WHERE id = ?").bind(id).execute(&pool).await.unwrap();
+    let app = app_de_prueba(pool.clone()).await;
+    let (estado, json) = intentar_login(&app, "ana@empresa.com", CONTRASENA).await;
+    assert_eq!(estado, StatusCode::LOCKED);
+    assert_eq!(json["error"], "usuario_bloqueado");
+    assert_eq!(
+        motivos_de_login_fallido(&pool).await,
+        vec![json!({"correo": "ana@empresa.com", "motivo": "bloqueado"})]
+    );
+}
+
+#[sqlx::test]
+async fn intento_sobre_cuenta_inactiva_queda_auditado(pool: MySqlPool) {
+    let id = crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    sqlx::query("UPDATE usuarios SET activo = FALSE WHERE id = ?").bind(id).execute(&pool).await.unwrap();
+    let app = app_de_prueba(pool.clone()).await;
+    let (estado, json) = intentar_login(&app, "ana@empresa.com", CONTRASENA).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    assert_eq!(json["error"], "credenciales_invalidas");
+    assert_eq!(
+        motivos_de_login_fallido(&pool).await,
+        vec![json!({"correo": "ana@empresa.com", "motivo": "inactivo"})]
+    );
+}

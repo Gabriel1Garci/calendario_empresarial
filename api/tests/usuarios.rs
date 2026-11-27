@@ -274,3 +274,177 @@ async fn id_no_numerico_da_400_json(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     assert_eq!(json["error"], "ruta_invalida");
 }
+
+/// Crea un usuario del rol dado (sin cambio pendiente), inicia sesión y devuelve (id, cookie).
+async fn usuario_con_sesion(pool: &MySqlPool, app: &axum::Router, correo: &str, rol: Rol) -> (u64, String) {
+    let id = crear_usuario(pool, correo, CONTRASENA, rol, false).await;
+    let (estado, cookie) = login(app, correo, CONTRASENA).await;
+    assert_eq!(estado, StatusCode::OK);
+    (id, cookie.expect("cookie de sesión"))
+}
+
+const TEMPORAL: &str = "temporal-segura-789";
+
+/// Envía `POST /api/usuarios/{id}/contrasena-temporal`.
+async fn asignar_temporal(app: &axum::Router, cookie: Option<&str>, id: u64, contrasena: &str) -> (StatusCode, Value) {
+    let ruta = format!("/api/usuarios/{id}/contrasena-temporal");
+    let (estado, _, json) = pedir(app, "POST", &ruta, cookie, Some(json!({"contrasena_temporal": contrasena}))).await;
+    (estado, json)
+}
+
+#[sqlx::test]
+async fn rrhh_asigna_contrasena_temporal_a_un_colaborador(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (rrhh_id, cookie_rrhh) = usuario_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (colab_id, cookie_colab) = usuario_con_sesion(&pool, &app, "colab@empresa.com", Rol::Colaborador).await;
+    sqlx::query("UPDATE usuarios SET bloqueado = TRUE, intentos_fallidos = 5 WHERE id = ?")
+        .bind(colab_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (estado, json) = asignar_temporal(&app, Some(&cookie_rrhh), colab_id, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["id"], colab_id);
+    assert_eq!(json["debe_cambiar_contrasena"], true);
+    assert_eq!(json["bloqueado"], false);
+    assert!(json.get("hash_contrasena").is_none());
+
+    let (intentos, bloqueado): (i32, bool) = sqlx::query_as("SELECT intentos_fallidos, bloqueado FROM usuarios WHERE id = ?")
+        .bind(colab_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((intentos, bloqueado), (0, false));
+    // Todas las sesiones del destinatario mueren.
+    let (estado, _, _) = pedir(&app, "GET", "/api/auth/yo", Some(&cookie_colab), None).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    // La vieja ya no sirve, la temporal sí y obliga a cambiarla.
+    let (estado, _) = login(&app, "colab@empresa.com", CONTRASENA).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    let (estado, cookie_nueva) = login(&app, "colab@empresa.com", TEMPORAL).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (_, _, yo) = pedir(&app, "GET", "/api/auth/yo", cookie_nueva.as_deref(), None).await;
+    assert_eq!(yo["debe_cambiar_contrasena"], true);
+
+    let (anterior, nuevo, actor) = ultimo_evento(&pool, "contrasena_temporal_asignada").await;
+    assert_eq!((anterior, nuevo, actor), (None, None, Some(rrhh_id)));
+    let (entidad, entidad_id, ip): (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT entidad, entidad_id, ip FROM auditoria WHERE accion = 'contrasena_temporal_asignada'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((entidad.as_str(), entidad_id), ("usuario", Some(colab_id.to_string())));
+    assert_eq!(ip.as_deref(), Some("10.0.0.1"));
+    // Ninguna fila de auditoría guarda la contraseña.
+    let (con_clave,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM auditoria \
+         WHERE CONCAT_WS(' ', accion, CAST(valor_anterior AS CHAR), CAST(valor_nuevo AS CHAR)) LIKE ?",
+    )
+    .bind(format!("%{TEMPORAL}%"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(con_clave, 0);
+}
+
+#[sqlx::test]
+async fn rrhh_puede_con_supervisor_y_gerencia_pero_no_con_admin_ni_rrhh(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (rrhh_id, cookie) = usuario_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let casos = [
+        ("sup@empresa.com", Rol::Supervisor, StatusCode::OK),
+        ("ger@empresa.com", Rol::Gerencia, StatusCode::OK),
+        ("adm@empresa.com", Rol::Admin, StatusCode::FORBIDDEN),
+        ("otro@empresa.com", Rol::Rrhh, StatusCode::FORBIDDEN),
+    ];
+    for (correo, rol, esperado) in casos {
+        let id = crear_usuario(&pool, correo, CONTRASENA, rol, false).await;
+        let (estado, json) = asignar_temporal(&app, Some(&cookie), id, TEMPORAL).await;
+        assert_eq!(estado, esperado, "rrhh sobre {rol:?}");
+        if esperado == StatusCode::FORBIDDEN {
+            assert_eq!(json["error"], "prohibido");
+        }
+    }
+    let (estado, _) = asignar_temporal(&app, Some(&cookie), rrhh_id, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::FORBIDDEN, "nadie se asigna a sí mismo");
+}
+
+#[sqlx::test]
+async fn admin_solo_puede_asignar_a_rrhh(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (admin_id, cookie) = admin_con_sesion(&pool, &app).await;
+    let casos = [
+        ("rrhh@empresa.com", Rol::Rrhh, StatusCode::OK),
+        ("colab@empresa.com", Rol::Colaborador, StatusCode::FORBIDDEN),
+        ("sup@empresa.com", Rol::Supervisor, StatusCode::FORBIDDEN),
+        ("ger@empresa.com", Rol::Gerencia, StatusCode::FORBIDDEN),
+    ];
+    for (correo, rol, esperado) in casos {
+        let id = crear_usuario(&pool, correo, CONTRASENA, rol, false).await;
+        let (estado, _) = asignar_temporal(&app, Some(&cookie), id, TEMPORAL).await;
+        assert_eq!(estado, esperado, "admin sobre {rol:?}");
+    }
+    let (estado, _) = asignar_temporal(&app, Some(&cookie), admin_id, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::FORBIDDEN, "nadie se asigna a sí mismo");
+}
+
+#[sqlx::test]
+async fn contrasena_temporal_errores_401_403_404_400(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let objetivo = crear_usuario(&pool, "colab@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    let (estado, _) = asignar_temporal(&app, None, objetivo, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    let (_, cookie_colab) = usuario_con_sesion(&pool, &app, "otro@empresa.com", Rol::Colaborador).await;
+    let (estado, _) = asignar_temporal(&app, Some(&cookie_colab), objetivo, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::FORBIDDEN);
+    let (_, cookie_rrhh) = usuario_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (estado, json) = asignar_temporal(&app, Some(&cookie_rrhh), 999_999, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::NOT_FOUND);
+    assert_eq!(json["error"], "no_encontrado");
+    let (estado, json) = asignar_temporal(&app, Some(&cookie_rrhh), objetivo, "corta").await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "contrasena_debil");
+}
+
+/// Las 7 rutas de `/api/usuarios*` con un cuerpo válido: (método, ruta, cuerpo, ¿rrhh puede usarla?).
+fn rutas_de_usuarios(objetivo: u64) -> Vec<(&'static str, String, Option<Value>, bool)> {
+    vec![
+        ("GET", "/api/usuarios".into(), None, true),
+        ("POST", "/api/usuarios".into(), Some(cuerpo_nuevo("nuevo@x.com", "900")), false),
+        ("PUT", format!("/api/usuarios/{objetivo}"), Some(json!({"apellido": "Otro"})), false),
+        ("POST", format!("/api/usuarios/{objetivo}/desactivar"), None, false),
+        ("POST", format!("/api/usuarios/{objetivo}/activar"), None, false),
+        ("POST", format!("/api/usuarios/{objetivo}/desbloquear"), None, false),
+        (
+            "POST",
+            format!("/api/usuarios/{objetivo}/contrasena-temporal"),
+            Some(json!({"contrasena_temporal": TEMPORAL})),
+            true,
+        ),
+    ]
+}
+
+#[sqlx::test]
+async fn colaborador_recibe_403_en_las_7_rutas(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let objetivo = crear_usuario(&pool, "objetivo@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    let (_, cookie) = usuario_con_sesion(&pool, &app, "colab@empresa.com", Rol::Colaborador).await;
+    for (metodo, ruta, cuerpo, _) in rutas_de_usuarios(objetivo) {
+        let (estado, _, json) = pedir(&app, metodo, &ruta, Some(&cookie), cuerpo).await;
+        assert_eq!(estado, StatusCode::FORBIDDEN, "{metodo} {ruta}");
+        assert_eq!(json["error"], "prohibido", "{metodo} {ruta}");
+    }
+}
+
+#[sqlx::test]
+async fn rrhh_solo_lista_y_asigna_temporal(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let objetivo = crear_usuario(&pool, "objetivo@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    let (_, cookie) = usuario_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    for (metodo, ruta, cuerpo, permitida) in rutas_de_usuarios(objetivo) {
+        let (estado, _, _) = pedir(&app, metodo, &ruta, Some(&cookie), cuerpo).await;
+        let esperado = if permitida { StatusCode::OK } else { StatusCode::FORBIDDEN };
+        assert_eq!(estado, esperado, "{metodo} {ruta}");
+    }
+}

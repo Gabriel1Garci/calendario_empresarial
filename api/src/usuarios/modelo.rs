@@ -94,6 +94,12 @@ pub struct CambiosUsuario {
     pub salario_mensual: Option<Decimal>,
 }
 
+/// Cuerpo de `POST /api/usuarios/{id}/contrasena-temporal`.
+#[derive(Deserialize)]
+pub struct SolicitudContrasenaTemporal {
+    pub contrasena_temporal: String,
+}
+
 /// Deja el correo en su forma canónica (sin espacios y en minúsculas) para que "Ana@X.com " y "ana@x.com"
 /// sean la misma persona. Se usa al guardar y al iniciar sesión.
 pub fn normalizar_correo(correo: &str) -> String {

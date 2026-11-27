@@ -1,4 +1,4 @@
-//! Patrón Controlador (controladores delgados): cada handler exige el rol Admin, traduce HTTP a una llamada
+//! Patrón Controlador (controladores delgados): cada handler exige el rol permitido, traduce HTTP a una llamada
 //! del servicio y devuelve el resultado como JSON. Aquí no hay reglas de negocio ni SQL.
 
 use axum::extract::State;
@@ -11,7 +11,7 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{CuerpoJson, RutaJson};
 use crate::roles::Rol;
-use crate::usuarios::modelo::{CambiosUsuario, NuevoUsuario, UsuarioPublico};
+use crate::usuarios::modelo::{CambiosUsuario, NuevoUsuario, SolicitudContrasenaTemporal, UsuarioPublico};
 use crate::usuarios::servicio;
 
 /// Rutas de gestión de usuarios, listas para unir al router principal.
@@ -22,11 +22,12 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/usuarios/{id}/desactivar", post(desactivar))
         .route("/api/usuarios/{id}/activar", post(activar))
         .route("/api/usuarios/{id}/desbloquear", post(desbloquear))
+        .route("/api/usuarios/{id}/contrasena-temporal", post(contrasena_temporal))
 }
 
-/// Lista todos los usuarios (solo Admin).
+/// Lista todos los usuarios (Admin y RRHH; RRHH la ve solo para elegir a quién asignar una contraseña temporal).
 async fn listar(State(estado): State<EstadoApp>, actual: UsuarioActual) -> Result<Json<Vec<UsuarioPublico>>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
+    exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
     Ok(Json(servicio::listar(&estado).await?))
 }
 
@@ -85,4 +86,26 @@ async fn desbloquear(
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin])?;
     Ok(Json(servicio::desbloquear(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
+}
+
+/// Asigna una contraseña temporal (Admin o RRHH; qué destinatarios puede cada uno lo decide el servicio).
+async fn contrasena_temporal(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    RutaJson(id): RutaJson<u64>,
+    CuerpoJson(solicitud): CuerpoJson<SolicitudContrasenaTemporal>,
+) -> Result<Json<UsuarioPublico>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
+    let ip = ip_cliente(&cabeceras);
+    let asignada = servicio::asignar_contrasena_temporal(
+        &estado,
+        actual.usuario.id,
+        actual.usuario.rol,
+        ip,
+        id,
+        &solicitud.contrasena_temporal,
+    )
+    .await?;
+    Ok(Json(asignada))
 }
