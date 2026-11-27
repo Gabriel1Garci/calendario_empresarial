@@ -71,6 +71,10 @@ Desde una base de datos vacía:
 
        docker compose exec mariadb mariadb -uroot -p gestion -e "SELECT accion, usuario_id, ip FROM auditoria ORDER BY id"
 
+## Pruebas de punta a punta
+
+Las pruebas con Playwright están en `QA/`: `.\QA\correr.ps1` (agrega `-Ver` para mirar el flujo en un navegador). Detalles en [QA/README.md](QA/README.md).
+
 ## Documentación
 
 Las especificaciones están en `docs/superpowers/specs` y los planes en `docs/superpowers/plans`.

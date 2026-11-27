@@ -1,0 +1,46 @@
+# QA: pruebas de punta a punta
+
+Pruebas con [Playwright](https://playwright.dev) que recorren la aplicación real en un navegador (Chromium), igual que el recorrido manual de la Rebanada 0, más comprobaciones de seguridad. Se guardan en el repositorio y se pueden repetir cuando se quiera.
+
+## Qué cubren
+
+- `pruebas/01-salud-y-seguridad.spec.ts`: la web responde 200 con CSP, `X-Content-Type-Options` y `Referrer-Policy`; `/api/salud`; un login sin `X-Gestio` se rechaza (403 `csrf`); una ruta interna como `/usuarios` entrega la app.
+- `pruebas/02-recorrido-admin-colaborador.spec.ts`: el admin inicial entra y cambia su contraseña, la cookie `gl_sesion` es `httpOnly`, crea un colaborador; el colaborador entra en otra ventana, cambia su contraseña y no ve el menú Usuarios; falla 5 veces y queda bloqueado; el admin lo desbloquea y luego lo desactiva (su sesión se cierra); la auditoría registró todas esas acciones.
+- `pruebas/03-consola-sin-errores-csp.spec.ts`: la consola del navegador no muestra violaciones de CSP ni excepciones.
+
+## Requisitos
+
+- Node 24 con `corepack` (se usa pnpm a través de corepack; no se usa npm).
+- Docker Desktop.
+- Flutter 3.50.1 (la web se compila en cada corrida).
+- La primera vez: `cd QA; corepack pnpm@12.23.0 install; corepack pnpm@12.23.0 exec playwright install chromium`.
+
+## Cómo correrlas
+
+Desde la raíz del repositorio:
+
+    .\QA\correr.ps1              # rápido, sin ventana
+    .\QA\correr.ps1 -Ver         # navegador visible y lento (400 ms por acción) para mirar el flujo
+    .\QA\correr.ps1 -Interfaz    # modo interfaz de Playwright
+    .\QA\correr.ps1 -Conservar   # no apaga la pila de QA al terminar (queda en http://localhost:8081)
+
+El script compila la web, genera credenciales, levanta la pila de QA, corre las pruebas, apaga la pila y termina con el resultado de las pruebas como código de salida.
+
+## Pila aislada y credenciales
+
+Las pruebas nunca usan los datos reales. `correr.ps1` levanta un proyecto de Docker aparte (`gestio-qa`) con web en el puerto 8081 y MariaDB en el 3307, con sus propios volúmenes (`QA/docker-compose.qa.yml` reemplaza los puertos del compose normal). No lee el `.env` real: en cada corrida genera contraseñas al azar en `QA/.env.qa` (ignorado por git; `QA/.env.qa.example` solo muestra el formato) y al final borra la base de QA con `down -v`.
+
+## Reporte
+
+Después de cada corrida queda el reporte HTML en `QA/reporte/index.html`. Para abrirlo:
+
+    cd QA; corepack pnpm@12.23.0 exec playwright show-report reporte
+
+Si una prueba falla se guardan captura, video y traza en `QA/test-results/`.
+
+## Agregar una prueba
+
+1. Crea `QA/pruebas/NN-nombre.spec.ts` (los archivos corren en orden alfabético).
+2. Empieza con un comentario de cabecera que diga el patrón ("Prueba de punta a punta").
+3. Usa las clases de `QA/ayudas/pantallas.ts` (`PantallaLogin`, `PantallaUsuarios`, ...) y agrega ahí las pantallas nuevas, para que la prueba se lea como el recorrido manual.
+4. Para teclear en un campo de Flutter usa `escribirEnCampo` (`QA/ayudas/campos.ts`): Flutter pinta en un canvas y la app activa el árbol de accesibilidad (`main.dart`) para que Playwright vea botones y campos por su rol y etiqueta.
