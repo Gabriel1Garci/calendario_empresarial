@@ -62,6 +62,22 @@ void main() {
     expect(find.text('Hola, Ana'), findsOneWidget);
   });
 
+  testWidgets('refrescar en /usuarios como admin vuelve a la pantalla de usuarios', (tester) async {
+    // Simula abrir el navegador directamente en /usuarios (deep link / refresco).
+    tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    final cliente = MockClient((peticion) async {
+      final cuerpo = peticion.url.path == '/api/usuarios'
+          ? '[]'
+          : _usuarioJson(rol: 'admin', debeCambiar: false);
+      return http.Response(cuerpo, 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    await _abrirAplicacion(tester, cliente);
+
+    expect(find.text('Nuevo usuario'), findsOneWidget);
+    expect(find.text('Hola, Ana'), findsNothing);
+  });
+
   testWidgets('cambio con contraseñas distintas no llama a la API', (tester) async {
     var peticionesPost = 0;
     final cliente = MockClient((peticion) async {

@@ -15,11 +15,18 @@ const Color colorError = Color(0xFFEF4444);
 /// Material no tiene un color de "advertencia" en su esquema, por eso va aparte.
 const Color colorAdvertencia = Color(0xFFF59E0B);
 
-const double _radioBorde = 8; // Stitch: ROUND_EIGHT
+/// Esquinas rectas: el dueño eligió esquinas sin redondear y sombras en lugar de bordes,
+/// en vez del ROUND_EIGHT de Stitch. Las cajas se separan con elevación, no con líneas.
+const _formaRecta = RoundedRectangleBorder();
+
+/// Elevación de las tarjetas, diálogos y menús emergentes.
+const double _elevacionCaja = 3;
+
+/// Elevación más ligera de las opciones principales (botones primarios, barra superior).
+const double _elevacionOpcion = 2;
 
 /// Tema claro de Gestio Libre.
 ThemeData temaGestio() {
-  final bordeRedondeado = BorderRadius.circular(_radioBorde);
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'PlusJakartaSans',
@@ -35,19 +42,47 @@ ThemeData temaGestio() {
       error: colorError,
       surface: Colors.white,
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: bordeRedondeado),
+    // Campos con fondo y solo una línea inferior: sin caja con contorno.
+    inputDecorationTheme: const InputDecorationTheme(
+      filled: true,
+      fillColor: Color(0xFFF1F5F9),
+      border: UnderlineInputBorder(),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(48),
-        shape: RoundedRectangleBorder(borderRadius: bordeRedondeado),
+        shape: _formaRecta,
+        elevation: _elevacionOpcion,
       ),
     ),
-    cardTheme: CardThemeData(
-      color: Colors.white,
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: bordeRedondeado),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: _formaRecta)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(shape: _formaRecta, side: BorderSide.none, elevation: 1),
     ),
+    appBarTheme: const AppBarTheme(
+      elevation: _elevacionOpcion,
+      scrolledUnderElevation: _elevacionOpcion,
+      shadowColor: Colors.black,
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+    ),
+    cardTheme: const CardThemeData(
+      color: Colors.white,
+      elevation: _elevacionCaja,
+      shape: _formaRecta,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dialogTheme: const DialogThemeData(
+      elevation: _elevacionCaja,
+      shape: _formaRecta,
+      surfaceTintColor: Colors.transparent,
+    ),
+    chipTheme: const ChipThemeData(shape: _formaRecta, side: BorderSide.none, elevation: 1),
+    popupMenuTheme: const PopupMenuThemeData(
+      elevation: _elevacionCaja,
+      shape: _formaRecta,
+      surfaceTintColor: Colors.transparent,
+    ),
+    snackBarTheme: const SnackBarThemeData(shape: _formaRecta),
   );
 }

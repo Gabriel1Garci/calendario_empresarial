@@ -9,12 +9,14 @@ import '../auth/pantalla_cambiar_contrasena.dart';
 import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
 import '../inicio/pantalla_inicio.dart';
+import '../usuarios/pantalla_usuarios.dart';
 
 const _rutaCargando = '/cargando';
 const _rutaLogin = '/login';
 const _rutaCambiarContrasena = '/cambiar-contrasena';
 const _rutaInicio = '/';
 const _rutaUsuarios = '/usuarios';
+const _parametroDesde = 'desde';
 
 /// El enrutador vive en un provider para crearse una sola vez y poder leerlo desde la app y las pruebas.
 final rutasProvider = Provider<GoRouter>(crearRutas);
@@ -28,14 +30,13 @@ GoRouter crearRutas(Ref ref) {
   final enrutador = GoRouter(
     initialLocation: _rutaInicio,
     refreshListenable: sesionCambio,
-    redirect: (contexto, estado) => _decidirRedireccion(ref.read(sesionProvider), estado.matchedLocation),
+    redirect: (contexto, estado) => _decidirRedireccion(ref.read(sesionProvider), estado.matchedLocation, estado.uri),
     routes: [
       GoRoute(path: _rutaCargando, builder: (_, _) => const _PantallaCargando()),
       GoRoute(path: _rutaLogin, builder: (_, _) => const PantallaLogin()),
       GoRoute(path: _rutaCambiarContrasena, builder: (_, _) => const PantallaCambiarContrasena()),
       GoRoute(path: _rutaInicio, builder: (_, _) => const PantallaInicio()),
-      // Provisional: la Tarea 8 lo reemplaza por la pantalla real de usuarios.
-      GoRoute(path: _rutaUsuarios, builder: (_, _) => const _PantallaUsuariosProvisional()),
+      GoRoute(path: _rutaUsuarios, builder: (_, _) => const PantallaUsuarios()),
     ],
   );
   ref.onDispose(() {
@@ -46,10 +47,12 @@ GoRouter crearRutas(Ref ref) {
 }
 
 /// Devuelve la ruta a la que hay que ir, o `null` si la ruta actual es válida para esta sesión.
-String? _decidirRedireccion(AsyncValue<UsuarioSesion?> sesion, String ruta) {
+String? _decidirRedireccion(AsyncValue<UsuarioSesion?> sesion, String ruta, Uri destino) {
   // Mientras se pregunta a la API si hay sesión, no se puede decidir: pantalla de espera.
   if (sesion.isLoading && !sesion.hasValue) {
-    return ruta == _rutaCargando ? null : _rutaCargando;
+    if (ruta == _rutaCargando) return null;
+    // Se recuerda a dónde iba la persona (p. ej. al refrescar el navegador en /usuarios).
+    return '$_rutaCargando?$_parametroDesde=${Uri.encodeComponent(destino.toString())}';
   }
 
   final usuario = sesion.value;
@@ -59,7 +62,8 @@ String? _decidirRedireccion(AsyncValue<UsuarioSesion?> sesion, String ruta) {
   if (usuario.debeCambiarContrasena) {
     return ruta == _rutaCambiarContrasena ? null : _rutaCambiarContrasena;
   }
-  if (ruta == _rutaLogin || ruta == _rutaCambiarContrasena || ruta == _rutaCargando) {
+  if (ruta == _rutaCargando) return _rutaDestinoRecordado(destino);
+  if (ruta == _rutaLogin || ruta == _rutaCambiarContrasena) {
     return _rutaInicio;
   }
   if (ruta == _rutaUsuarios && usuario.rol != 'admin') {
@@ -77,11 +81,10 @@ class _PantallaCargando extends StatelessWidget {
       const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
-/// Widget de presentación provisional, protegido por rol admin en `_decidirRedireccion`.
-class _PantallaUsuariosProvisional extends StatelessWidget {
-  const _PantallaUsuariosProvisional();
-
-  @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: Text('Usuarios')));
+/// Ruta guardada en `/cargando?desde=...`. Solo se aceptan rutas internas (`/x`, nunca `//x` ni
+/// direcciones externas); al volver a redirigir se aplican de nuevo las reglas de sesión y rol.
+String _rutaDestinoRecordado(Uri cargando) {
+  final desde = cargando.queryParameters[_parametroDesde];
+  if (desde == null || !desde.startsWith('/') || desde.startsWith('//')) return _rutaInicio;
+  return desde;
 }
