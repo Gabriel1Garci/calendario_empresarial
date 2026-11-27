@@ -25,8 +25,8 @@ services:
     environment:
       DATABASE_URL: mysql://gestio_app:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestio
       PUERTO_API: ${PUERTO_API:-8000}
-      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:?falta ADMIN_INICIAL_CORREO en .env}
-      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:?falta ADMIN_INICIAL_CONTRASENA en .env}
+      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:-}
+      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:-}
       COOKIE_SEGURA: ${COOKIE_SEGURA:-true}
     # Sin "ports": la api no se publica hacia afuera.
 
