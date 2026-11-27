@@ -268,3 +268,101 @@ async fn cuerpo_json_invalido_da_400_en_json(pool: MySqlPool) {
     let json: serde_json::Value = serde_json::from_slice(&bytes).expect("el error debe ser JSON");
     assert_eq!(json["error"], "cuerpo_invalido");
 }
+
+const CONTRASENA_NUEVA: &str = "otra-clave-segura-456";
+
+/// Envía `POST /api/auth/cambiar-contrasena` con la cookie dada.
+async fn cambiar_contrasena(
+    app: &axum::Router,
+    cookie: Option<&str>,
+    actual: &str,
+    nueva: &str,
+) -> (StatusCode, serde_json::Value) {
+    let (estado, _, json) = pedir(
+        app,
+        "POST",
+        "/api/auth/cambiar-contrasena",
+        cookie,
+        Some(json!({"actual": actual, "nueva": nueva})),
+    )
+    .await;
+    (estado, json)
+}
+
+#[sqlx::test]
+async fn con_debe_cambiar_otras_rutas_dan_403(pool: MySqlPool) {
+    crear_usuario(&pool, "admin@empresa.com", CONTRASENA, Rol::Admin, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie) = login(&app, "admin@empresa.com", CONTRASENA).await;
+    let (estado, _, json) = pedir(&app, "GET", "/api/usuarios", cookie.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::FORBIDDEN);
+    assert_eq!(json["error"], "debe_cambiar_contrasena");
+    let (estado, _, _) = pedir(&app, "GET", "/api/auth/yo", cookie.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn cambiar_contrasena_libera_el_acceso(pool: MySqlPool) {
+    crear_usuario(&pool, "admin@empresa.com", CONTRASENA, Rol::Admin, true).await;
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = login(&app, "admin@empresa.com", CONTRASENA).await;
+    let (estado, _) = cambiar_contrasena(&app, cookie.as_deref(), CONTRASENA, CONTRASENA_NUEVA).await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
+    let (estado, _, _) = pedir(&app, "GET", "/api/usuarios", cookie.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (estado, _) = intentar_login(&app, "admin@empresa.com", CONTRASENA_NUEVA).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (accion, valor_anterior, valor_nuevo): (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT accion, CAST(valor_anterior AS CHAR), CAST(valor_nuevo AS CHAR) FROM auditoria WHERE accion = 'contrasena_cambiada'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("evento contrasena_cambiada auditado");
+    assert_eq!(accion, "contrasena_cambiada");
+    assert!(valor_anterior.is_none() && valor_nuevo.is_none());
+}
+
+#[sqlx::test]
+async fn cambiar_con_actual_incorrecta_da_400(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (estado, json) = cambiar_contrasena(&app, cookie.as_deref(), "no-es-la-actual-1", CONTRASENA_NUEVA).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "contrasena_actual_incorrecta");
+}
+
+#[sqlx::test]
+async fn cambiar_a_contrasena_corta_da_400_debil(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (estado, json) = cambiar_contrasena(&app, cookie.as_deref(), CONTRASENA, "corta").await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "contrasena_debil");
+}
+
+#[sqlx::test]
+async fn cambiar_a_la_misma_da_400_igual(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (estado, json) = cambiar_contrasena(&app, cookie.as_deref(), CONTRASENA, CONTRASENA).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "contrasena_igual");
+    assert_eq!(json["mensaje"], "La nueva contraseña debe ser distinta de la actual.");
+}
+
+#[sqlx::test]
+async fn cambiar_cierra_las_otras_sesiones(pool: MySqlPool) {
+    crear_usuario(&pool, "ana@empresa.com", CONTRASENA, Rol::Colaborador, true).await;
+    let app = app_de_prueba(pool).await;
+    let (_, cookie_a) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (_, cookie_b) = login(&app, "ana@empresa.com", CONTRASENA).await;
+    let (estado, _) = cambiar_contrasena(&app, cookie_a.as_deref(), CONTRASENA, CONTRASENA_NUEVA).await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
+    let (estado, _, _) = pedir(&app, "GET", "/api/auth/yo", cookie_b.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    let (estado, _, _) = pedir(&app, "GET", "/api/auth/yo", cookie_a.as_deref(), None).await;
+    assert_eq!(estado, StatusCode::OK);
+}

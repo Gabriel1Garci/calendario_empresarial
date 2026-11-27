@@ -22,6 +22,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/yo", get(yo))
+        .route("/api/auth/cambiar-contrasena", post(cambiar_contrasena))
 }
 
 /// Cuerpo de `POST /api/auth/login`.
@@ -57,6 +58,24 @@ async fn logout(
 /// Devuelve quién es el usuario de la sesión actual.
 async fn yo(actual: UsuarioActual) -> Json<UsuarioPublico> {
     Json(UsuarioPublico::from(actual.usuario))
+}
+
+/// Cuerpo de `POST /api/auth/cambiar-contrasena`.
+#[derive(Deserialize)]
+struct SolicitudCambioContrasena {
+    actual: String,
+    nueva: String,
+}
+
+/// Cambia la contraseña del usuario de la sesión y responde 204.
+async fn cambiar_contrasena(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    CuerpoJson(solicitud): CuerpoJson<SolicitudCambioContrasena>,
+) -> Result<StatusCode, ErrorApi> {
+    servicio::cambiar_contrasena(&estado, &actual, ip_cliente(&cabeceras), &solicitud.actual, &solicitud.nueva).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Cookie de sesión: HttpOnly (el JavaScript no la lee) y SameSite=Strict (no viaja desde otros sitios).

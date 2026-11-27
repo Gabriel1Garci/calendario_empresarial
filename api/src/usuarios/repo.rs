@@ -134,6 +134,22 @@ pub async fn poner_activo<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, id: u64, 
     Ok(())
 }
 
+/// Guarda el nuevo hash y baja la marca de cambio obligatorio. Acepta el pool o una transacción.
+pub async fn guardar_contrasena<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    id: u64,
+    hash: &str,
+) -> Result<(), ErrorApi> {
+    sqlx::query(
+        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = FALSE, actualizado_en = UTC_TIMESTAMP(3)          WHERE id = ?",
+    )
+    .bind(hash)
+    .bind(id)
+    .execute(ejecutor)
+    .await?;
+    Ok(())
+}
+
 /// Quita el bloqueo y reinicia el contador de intentos fallidos.
 pub async fn desbloquear<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, id: u64) -> Result<(), ErrorApi> {
     sqlx::query("UPDATE usuarios SET bloqueado = FALSE, intentos_fallidos = 0, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?")

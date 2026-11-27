@@ -38,9 +38,25 @@ impl FromRequestParts<EstadoApp> for UsuarioActual {
         if !usuario.activo || usuario.bloqueado {
             return Err(ErrorApi::NoAutenticado);
         }
+        exigir_cambio(&usuario, parts.uri.path())?;
         sesion::registrar_actividad(&estado.pool, &token).await?;
         Ok(UsuarioActual { usuario, token })
     }
+}
+
+/// Rutas que un usuario con cambio de contraseña pendiente sí puede usar: ver quién es, salir y cambiarla.
+const RUTAS_PERMITIDAS_CON_CAMBIO_PENDIENTE: [&str; 3] =
+    ["/api/auth/yo", "/api/auth/logout", "/api/auth/cambiar-contrasena"];
+
+/// Mientras `debe_cambiar_contrasena` sea verdadero, solo se permiten las rutas de la lista de arriba; el resto da 403.
+/// Vive en el extractor `UsuarioActual` y no en un middleware aparte porque toda ruta protegida ya lo pide:
+/// la regla se aplica sola, sin una segunda consulta de sesión, y las rutas públicas (`/api/auth/login`,
+/// `/api/salud`) nunca lo piden, así que nunca las alcanza.
+fn exigir_cambio(usuario: &Usuario, ruta: &str) -> Result<(), ErrorApi> {
+    if usuario.debe_cambiar_contrasena && !RUTAS_PERMITIDAS_CON_CAMBIO_PENDIENTE.contains(&ruta) {
+        return Err(ErrorApi::DebeCambiarContrasena);
+    }
+    Ok(())
 }
 
 /// Exige que el usuario tenga uno de los roles permitidos; si no, 403.

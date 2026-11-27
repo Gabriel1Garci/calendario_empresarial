@@ -16,6 +16,8 @@ pub enum ErrorApi {
     Csrf,
     #[error("prohibido")]
     Prohibido,
+    #[error("debe cambiar la contraseña")]
+    DebeCambiarContrasena,
     #[error("no encontrado")]
     NoEncontrado,
     #[error("conflicto: {mensaje}")]
@@ -42,6 +44,11 @@ impl ErrorApi {
             ),
             ErrorApi::Csrf => (StatusCode::FORBIDDEN, "csrf", "Petición rechazada por seguridad (falta X-Gestio).".into()),
             ErrorApi::Prohibido => (StatusCode::FORBIDDEN, "prohibido", "No tiene permiso para hacer esto.".into()),
+            ErrorApi::DebeCambiarContrasena => (
+                StatusCode::FORBIDDEN,
+                "debe_cambiar_contrasena",
+                "Debes cambiar tu contraseña antes de continuar.".into(),
+            ),
             ErrorApi::NoEncontrado => (StatusCode::NOT_FOUND, "no_encontrado", "No se encontró lo que busca.".into()),
             ErrorApi::Conflicto { codigo, mensaje } => (StatusCode::CONFLICT, codigo, mensaje.clone()),
             ErrorApi::Validacion { codigo, mensaje } => (StatusCode::BAD_REQUEST, codigo, mensaje.clone()),

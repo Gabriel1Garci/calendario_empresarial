@@ -4,7 +4,8 @@
 use serde_json::json;
 
 use crate::auditoria::{self, EventoAuditoria};
-use crate::auth::contrasena::verificar;
+use crate::auth::contrasena::{hashear, validar_politica, verificar};
+use crate::auth::middleware::UsuarioActual;
 use crate::auth::sesion;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
@@ -61,6 +62,54 @@ pub async fn iniciar_sesion(
 pub async fn cerrar_sesion(estado: &EstadoApp, usuario_id: u64, token: &str, ip: Option<String>) -> Result<(), ErrorApi> {
     sesion::cerrar(&estado.pool, token).await?;
     auditar(estado, Some(usuario_id), "logout", None, &ip).await
+}
+
+/// Cambia la contraseña del usuario de la sesión. Orden de las comprobaciones: la actual es correcta,
+/// la nueva es distinta, la nueva cumple la política. Luego, en una sola transacción: guarda el hash,
+/// baja `debe_cambiar_contrasena`, cierra las demás sesiones y audita (sin guardar ninguna contraseña).
+/// Se cierran las otras sesiones porque, si alguien más conocía la contraseña vieja, su sesión no debe sobrevivir.
+pub async fn cambiar_contrasena(
+    estado: &EstadoApp,
+    actual: &UsuarioActual,
+    ip: Option<String>,
+    contrasena_actual: &str,
+    contrasena_nueva: &str,
+) -> Result<(), ErrorApi> {
+    if !verificar(contrasena_actual, &actual.usuario.hash_contrasena) {
+        return Err(ErrorApi::Validacion {
+            codigo: "contrasena_actual_incorrecta",
+            mensaje: "La contraseña actual no es correcta.".into(),
+        });
+    }
+    if contrasena_nueva == contrasena_actual {
+        return Err(ErrorApi::Validacion {
+            codigo: "contrasena_igual",
+            mensaje: "La nueva contraseña debe ser distinta de la actual.".into(),
+        });
+    }
+    validar_politica(contrasena_nueva)?;
+    // El hash (trabajo de CPU) se calcula antes de abrir la transacción para no retener candados mientras tanto.
+    let hash = hashear(contrasena_nueva)?;
+    let usuario_id = actual.usuario.id;
+    let mut transaccion = estado.pool.begin().await?;
+    repo::guardar_contrasena(&mut *transaccion, usuario_id, &hash).await?;
+    sesion::cerrar_otras(&mut *transaccion, usuario_id, &actual.token).await?;
+    auditoria::registrar(
+        &mut *transaccion,
+        EventoAuditoria {
+            usuario_id: Some(usuario_id),
+            en_nombre_de: None,
+            accion: "contrasena_cambiada",
+            entidad: "usuario",
+            entidad_id: Some(usuario_id.to_string()),
+            valor_anterior: None,
+            valor_nuevo: None,
+            ip,
+        },
+    )
+    .await?;
+    transaccion.commit().await?;
+    Ok(())
 }
 
 /// Registra un evento de autenticación sobre la entidad `usuario`.

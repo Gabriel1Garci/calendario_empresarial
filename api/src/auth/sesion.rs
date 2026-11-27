@@ -50,12 +50,17 @@ pub async fn cerrar(pool: &sqlx::MySqlPool, token: &str) -> Result<(), ErrorApi>
     Ok(())
 }
 
-/// Cierra todas las sesiones del usuario menos la actual (por ejemplo, tras cambiar la contraseña).
-pub async fn cerrar_otras(pool: &sqlx::MySqlPool, usuario_id: u64, token_actual: &str) -> Result<(), ErrorApi> {
+/// Cierra todas las sesiones del usuario menos la actual. Se usa al cambiar la contraseña: si alguien más
+/// la conocía, su sesión abierta muere con ella. Acepta una transacción para ir junto con el cambio.
+pub async fn cerrar_otras<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    usuario_id: u64,
+    token_actual: &str,
+) -> Result<(), ErrorApi> {
     sqlx::query("DELETE FROM sesiones WHERE usuario_id = ? AND hash_token <> ?")
         .bind(usuario_id)
         .bind(hash_token(token_actual))
-        .execute(pool)
+        .execute(ejecutor)
         .await?;
     Ok(())
 }
