@@ -4,9 +4,9 @@ Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ause
 
 ## Qué existe hasta la Rebanada 0
 
-- Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos).
-- Cambio de contraseña.
-- Gestión de usuarios (crear, editar, desbloquear, desactivar) según el rol.
+- Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos; el Admin nunca se bloquea).
+- Cambio de contraseña y contraseña temporal asignada por RRHH (o por el Admin a RRHH), porque no hay recuperación por correo.
+- Gestión de usuarios (crear, editar, desbloquear, desactivar) para el Admin; RRHH la ve de solo lectura.
 - Auditoría de las acciones importantes.
 
 Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las siguientes rebanadas.
@@ -36,6 +36,10 @@ No hace falta instalar Rust: se usa dentro de Docker.
 
        docker compose run --rm rust cargo test
 
+   Revisión de estilo con clippy (la primera vez instala el componente dentro del contenedor):
+
+       docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"
+
 4. Revisión de dependencias con cargo-deny (la primera vez se instala en el volumen persistente; hace falta `git` dentro del contenedor):
 
        docker compose run --rm rust sh -c "cargo install --locked --root /target/herramientas cargo-deny"
@@ -43,31 +47,35 @@ No hace falta instalar Rust: se usa dentro de Docker.
 
    Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito; las razones están en `api/deny.toml`.
 
-5. Compilar la web:
+5. Compilar la web (desde la raíz del repositorio):
 
-       cd app; flutter build web --release --no-web-resources-cdn
+       Push-Location app; flutter build web --release --no-web-resources-cdn; Pop-Location
 
 6. Levantar todo:
 
        docker compose up -d --build
 
 7. Abrir http://localhost:8080
-8. Pruebas de Flutter:
+8. Pruebas de Flutter (desde la raíz del repositorio):
 
-       cd app; flutter test
+       Push-Location app; flutter test; Pop-Location
 
 ## Recorrido manual
 
-Desde una base de datos vacía:
+Desde una base de datos vacía. Usa una ventana privada distinta por persona. Detrás de Docker todas las ventanas
+comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves "demasiados intentos", espera un minuto.
 
 1. Se levanta todo.
-2. El admin inicial entra y cambia su contraseña.
+2. El admin inicial entra y cambia su contraseña. Aunque falle su contraseña muchas veces, el Admin nunca queda bloqueado.
 3. Crea un colaborador.
 4. El colaborador entra en otra ventana privada y cambia su contraseña.
 5. Falla 5 veces y queda bloqueado.
 6. El admin lo desbloquea y el colaborador vuelve a entrar.
-7. El admin lo desactiva y su sesión se cierra.
-8. La auditoría muestra todas esas acciones (pide la contraseña de root):
+7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. Ve "Usuarios" de solo lectura.
+8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
+9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin solo puede hacerlo con RRHH).
+10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.
+11. La auditoría muestra todas esas acciones (pide la contraseña de root):
 
        docker compose exec mariadb mariadb -uroot -p gestion -e "SELECT accion, usuario_id, ip FROM auditoria ORDER BY id"
 
