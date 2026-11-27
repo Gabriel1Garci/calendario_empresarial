@@ -2,10 +2,10 @@ services:
   mariadb:
     image: mariadb:11.4
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}
       MARIADB_DATABASE: gestio
       MARIADB_USER: gestio_app
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}
       TZ: UTC
     volumes:
       - datos_mariadb:/var/lib/mysql
@@ -23,10 +23,10 @@ services:
       mariadb:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql://gestio_app:${MARIADB_PASSWORD}@mariadb:3306/gestio
+      DATABASE_URL: mysql://gestio_app:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestio
       PUERTO_API: ${PUERTO_API:-8000}
-      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO}
-      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA}
+      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:?falta ADMIN_INICIAL_CORREO en .env}
+      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:?falta ADMIN_INICIAL_CONTRASENA en .env}
       COOKIE_SEGURA: ${COOKIE_SEGURA:-true}
     # Sin "ports": la api no se publica hacia afuera.
 
@@ -44,7 +44,7 @@ services:
     environment:
       CARGO_TARGET_DIR: /target
       # Usuario root: las pruebas con #[sqlx::test] necesitan crear bases de datos.
-      DATABASE_URL: mysql://root:${MARIADB_ROOT_PASSWORD}@mariadb:3306/gestio
+      DATABASE_URL: mysql://root:${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}@mariadb:3306/gestio
     depends_on:
       mariadb:
         condition: service_healthy
