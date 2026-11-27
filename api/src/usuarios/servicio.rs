@@ -10,7 +10,9 @@ use crate::auth::sesion;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::roles::Rol;
-use crate::usuarios::modelo::{normalizar_correo, CambiosUsuario, NuevoUsuario, Usuario, UsuarioPublico};
+use crate::usuarios::modelo::{
+    normalizar_correo, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
+};
 use crate::usuarios::repo;
 
 /// Arma un error 400 con código específico.
@@ -145,10 +147,35 @@ fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<Stri
     (antes, despues)
 }
 
-/// Lista todos los usuarios ordenados por apellido y nombre.
-pub async fn listar(estado: &EstadoApp) -> Result<Vec<UsuarioPublico>, ErrorApi> {
-    let usuarios = repo::listar(&estado.pool).await?;
-    Ok(usuarios.into_iter().map(UsuarioPublico::from).collect())
+/// Cantidad de usuarios por página si el cliente no envía `por_pagina`.
+const POR_PAGINA_POR_DEFECTO: u64 = 20;
+/// Límite máximo permitido por página para evitar consultas enormes.
+const POR_PAGINA_MAXIMO: u64 = 100;
+
+/// Lista una página de usuarios ordenados por apellido y nombre, junto con el total para la navegación.
+pub async fn listar(estado: &EstadoApp, consulta: ConsultaPaginada) -> Result<PaginaUsuarios, ErrorApi> {
+    let pagina = consulta.pagina.unwrap_or(1);
+    if pagina == 0 {
+        return Err(invalido("pagina_invalida", "El número de página debe ser al menos 1."));
+    }
+    let por_pagina = consulta.por_pagina.unwrap_or(POR_PAGINA_POR_DEFECTO);
+    if por_pagina == 0 || por_pagina > POR_PAGINA_MAXIMO {
+        return Err(invalido(
+            "por_pagina_invalido",
+            "La cantidad por página debe estar entre 1 y 100.",
+        ));
+    }
+    let total = repo::contar(&estado.pool).await?;
+    let total_paginas = if total == 0 { 1 } else { total.div_ceil(por_pagina) };
+    let desplazamiento = (pagina - 1).saturating_mul(por_pagina);
+    let usuarios = repo::listar_paginado(&estado.pool, por_pagina, desplazamiento).await?;
+    Ok(PaginaUsuarios {
+        usuarios: usuarios.into_iter().map(UsuarioPublico::from).collect(),
+        pagina,
+        por_pagina,
+        total,
+        total_paginas,
+    })
 }
 
 /// Crea un usuario con contraseña inicial (queda obligado a cambiarla) y audita `usuario_creado`.

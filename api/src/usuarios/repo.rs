@@ -73,11 +73,20 @@ fn traducir_error_de_unicidad(error: sqlx::Error) -> ErrorApi {
     }
 }
 
-/// Lista todos los usuarios ordenados por apellido y nombre.
-pub async fn listar(pool: &sqlx::MySqlPool) -> Result<Vec<Usuario>, ErrorApi> {
-    let usuarios = sqlx::query_as::<_, Usuario>("SELECT * FROM usuarios ORDER BY apellido, nombre")
-        .fetch_all(pool)
-        .await?;
+/// Cuenta el total de usuarios registrados.
+pub async fn contar(pool: &sqlx::MySqlPool) -> Result<u64, ErrorApi> {
+    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios").fetch_one(pool).await?;
+    Ok(u64::try_from(total).unwrap_or(0))
+}
+
+/// Lista una página de usuarios ordenados de forma estable por apellido, nombre e id.
+pub async fn listar_paginado(pool: &sqlx::MySqlPool, limite: u64, desplazamiento: u64) -> Result<Vec<Usuario>, ErrorApi> {
+    let usuarios =
+        sqlx::query_as::<_, Usuario>("SELECT * FROM usuarios ORDER BY apellido, nombre, id LIMIT ? OFFSET ?")
+            .bind(limite)
+            .bind(desplazamiento)
+            .fetch_all(pool)
+            .await?;
     Ok(usuarios)
 }
 

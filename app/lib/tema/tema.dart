@@ -37,6 +37,22 @@ const double _elevacionSutil = 1;
 /// Tamaño de los botones dentro de diálogos y encabezados (el tema los quiere de ancho completo).
 const Size tamanoBotonDialogo = Size(96, 48);
 
+/// Estilo en recuadro para botones de acción dentro de tablas.
+ButtonStyle _estiloBotonRecuadro(Color color) => OutlinedButton.styleFrom(
+      foregroundColor: color,
+      side: BorderSide(color: color, width: 1.2),
+      shape: _formaRecta,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      minimumSize: const Size(0, 32),
+      visualDensity: VisualDensity.compact,
+    );
+
+/// Estilo en recuadro verde para acciones de edición dentro de tablas (por ejemplo, Editar).
+ButtonStyle estiloBotonRecuadroEditar() => _estiloBotonRecuadro(colorSecundario);
+
+/// Estilo en recuadro rojo para acciones destructivas dentro de tablas (por ejemplo, Desactivar).
+ButtonStyle estiloBotonRecuadroPeligro() => _estiloBotonRecuadro(colorError);
+
 /// Tema claro de Gestio Libre.
 ThemeData temaGestio() {
   return ThemeData(

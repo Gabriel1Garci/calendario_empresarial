@@ -1,7 +1,7 @@
 //! Patrón Controlador (controladores delgados): cada handler exige el rol permitido, traduce HTTP a una llamada
 //! del servicio y devuelve el resultado como JSON. Aquí no hay reglas de negocio ni SQL.
 
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -11,7 +11,9 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{CuerpoJson, RutaJson};
 use crate::roles::Rol;
-use crate::usuarios::modelo::{CambiosUsuario, NuevoUsuario, SolicitudContrasenaTemporal, UsuarioPublico};
+use crate::usuarios::modelo::{
+    CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, SolicitudContrasenaTemporal, UsuarioPublico,
+};
 use crate::usuarios::servicio;
 
 /// Rutas de gestión de usuarios, listas para unir al router principal.
@@ -25,10 +27,14 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/usuarios/{id}/contrasena-temporal", post(contrasena_temporal))
 }
 
-/// Lista todos los usuarios (Admin y RRHH; RRHH la ve solo para elegir a quién asignar una contraseña temporal).
-async fn listar(State(estado): State<EstadoApp>, actual: UsuarioActual) -> Result<Json<Vec<UsuarioPublico>>, ErrorApi> {
+/// Lista los usuarios paginados (Admin y RRHH; RRHH la ve solo para elegir a quién asignar una contraseña temporal).
+async fn listar(
+    State(estado): State<EstadoApp>,
+    actual: UsuarioActual,
+    Query(consulta): Query<ConsultaPaginada>,
+) -> Result<Json<PaginaUsuarios>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
-    Ok(Json(servicio::listar(&estado).await?))
+    Ok(Json(servicio::listar(&estado, consulta).await?))
 }
 
 /// Crea un usuario (solo Admin); responde 201.
