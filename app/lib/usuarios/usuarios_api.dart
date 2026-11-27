@@ -74,6 +74,9 @@ class UsuariosApi {
   Future<void> activar(int id) => _api.post('/usuarios/$id/activar');
 
   Future<void> desbloquear(int id) => _api.post('/usuarios/$id/desbloquear');
+
+  Future<void> asignarContrasenaTemporal(int id, String contrasena) =>
+      _api.post('/usuarios/$id/contrasena-temporal', {'contrasena_temporal': contrasena});
 }
 
 /// Punto único para obtener la API de usuarios; las pruebas sustituyen el cliente de red por debajo.

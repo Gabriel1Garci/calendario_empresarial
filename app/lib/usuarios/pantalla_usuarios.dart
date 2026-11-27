@@ -1,12 +1,15 @@
-// Widget de presentación: tabla de usuarios para el administrador, con sus acciones.
+// Widget de presentación: tabla de usuarios con sus acciones. El administrador gestiona todo;
+// RRHH la ve de solo lectura y solo puede asignar contraseñas temporales.
 // Tras cada acción pide la lista de nuevo a la API para mostrar el estado real.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../auth/sesion.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/tema.dart';
+import 'dialogo_contrasena_temporal.dart';
 import 'formulario_usuario.dart';
 import 'lista_usuarios.dart';
 import 'roles.dart';
@@ -50,7 +53,21 @@ class _Contenido extends ConsumerWidget {
       context: context,
       builder: (_) => FormularioUsuario(usuario: usuario),
     );
-    if (guardo == true) await ref.read(listaUsuariosProvider.notifier).recargar();
+    if (guardo != true) return;
+    // Si el admin se editó a sí mismo (por ejemplo su rol), el menú debe reflejarlo: se vuelve a pedir /auth/yo.
+    if (usuario != null && usuario.id == ref.read(sesionProvider).value?.id) ref.invalidate(sesionProvider);
+    await ref.read(listaUsuariosProvider.notifier).recargar();
+  }
+
+  Future<void> _abrirContrasenaTemporal(BuildContext context, WidgetRef ref, UsuarioAdmin usuario) async {
+    final mensajero = ScaffoldMessenger.of(context);
+    final asignada = await showDialog<bool>(
+      context: context,
+      builder: (_) => DialogoContrasenaTemporal(usuario: usuario),
+    );
+    if (asignada != true) return;
+    mensajero.showSnackBar(const SnackBar(content: Text('Contraseña temporal asignada. Deberá cambiarla al entrar.')));
+    await ref.read(listaUsuariosProvider.notifier).recargar();
   }
 
   /// Ejecuta una acción de la API; si falla muestra el mensaje en un SnackBar. Siempre recarga la lista.
@@ -60,6 +77,8 @@ class _Contenido extends ConsumerWidget {
       await accion();
     } on ErrorApi catch (error) {
       mensajero.showSnackBar(SnackBar(content: Text(error.mensaje)));
+    } catch (_) {
+      mensajero.showSnackBar(const SnackBar(content: Text(mensajeSinConexion)));
     }
     await ref.read(listaUsuariosProvider.notifier).recargar();
   }
@@ -87,8 +106,9 @@ class _Contenido extends ConsumerWidget {
   String _estado(UsuarioAdmin usuario) =>
       usuario.bloqueado ? 'Bloqueado' : (usuario.activo ? 'Activo' : 'Inactivo');
 
-  DataRow _fila(BuildContext context, WidgetRef ref, UsuarioAdmin usuario) {
+  DataRow _fila(BuildContext context, WidgetRef ref, String rolActual, UsuarioAdmin usuario) {
     final api = ref.read(usuariosApiProvider);
+    final esAdmin = rolActual == 'admin';
     return DataRow(cells: [
       DataCell(Text(usuario.nombreCompleto)),
       DataCell(Text(usuario.correo)),
@@ -96,18 +116,25 @@ class _Contenido extends ConsumerWidget {
       DataCell(Text(nombresDeRol[usuario.rol] ?? usuario.rol)),
       DataCell(Text(_estado(usuario))),
       DataCell(Row(children: [
-        TextButton(onPressed: () => _abrirFormulario(context, ref, usuario), child: const Text('Editar')),
-        if (usuario.activo)
-          TextButton(onPressed: () => _confirmarDesactivar(context, ref, usuario), child: const Text('Desactivar'))
-        else
+        if (esAdmin) ...[
+          TextButton(onPressed: () => _abrirFormulario(context, ref, usuario), child: const Text('Editar')),
+          if (usuario.activo)
+            TextButton(onPressed: () => _confirmarDesactivar(context, ref, usuario), child: const Text('Desactivar'))
+          else
+            TextButton(
+              onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
+              child: const Text('Activar'),
+            ),
+          if (usuario.bloqueado)
+            TextButton(
+              onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
+              child: const Text('Desbloquear'),
+            ),
+        ],
+        if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
           TextButton(
-            onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
-            child: const Text('Activar'),
-          ),
-        if (usuario.bloqueado)
-          TextButton(
-            onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
-            child: const Text('Desbloquear'),
+            onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
+            child: const Text('Contraseña temporal'),
           ),
       ])),
     ]);
@@ -115,6 +142,7 @@ class _Contenido extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final rolActual = ref.watch(sesionProvider).value?.rol ?? '';
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -124,11 +152,12 @@ class _Contenido extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-                onPressed: () => _abrirFormulario(context, ref),
-                child: const Text('Nuevo usuario'),
-              ),
+              if (rolActual == 'admin')
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+                  onPressed: () => _abrirFormulario(context, ref),
+                  child: const Text('Nuevo usuario'),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -147,7 +176,7 @@ class _Contenido extends ConsumerWidget {
                     DataColumn(label: Text('Estado')),
                     DataColumn(label: Text('Acciones')),
                   ],
-                  rows: [for (final usuario in usuarios) _fila(context, ref, usuario)],
+                  rows: [for (final usuario in usuarios) _fila(context, ref, rolActual, usuario)],
                 ),
               ),
             ),

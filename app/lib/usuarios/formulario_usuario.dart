@@ -118,6 +118,9 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
       if (mounted) Navigator.of(context).pop(true);
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _error = error.mensaje);
+    } catch (_) {
+      // Red caída, API apagada, respuesta ilegible: se avisa dentro del diálogo.
+      if (mounted) setState(() => _error = mensajeSinConexion);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }

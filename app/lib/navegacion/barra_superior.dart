@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/cerrar_sesion.dart';
 import '../auth/sesion.dart';
 import '../tema/logo_gestio.dart';
+import '../usuarios/roles.dart';
 
 /// Una opción del menú: texto y ruta a la que lleva.
 class EntradaMenu {
@@ -19,7 +21,7 @@ class EntradaMenu {
 /// Opciones que ve cada rol. Las rebanadas siguientes agregan aquí sus entradas.
 List<EntradaMenu> entradasMenu(String rol) => [
       const EntradaMenu('Inicio', '/'),
-      if (rol == 'admin') const EntradaMenu('Usuarios', '/usuarios'),
+      if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
     ];
 
 /// Por debajo de este ancho el menú pasa a un botón desplegable y se oculta el nombre.
@@ -36,7 +38,7 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
     final usuario = ref.watch(sesionProvider).value;
     final entradas = entradasMenu(usuario?.rol ?? '');
     final angosto = MediaQuery.sizeOf(context).width < _anchoMinimoCompleto;
-    final cerrarSesion = ref.read(sesionProvider.notifier).cerrar;
+    void cerrarSesion() => cerrarSesionAvisandoErrores(context, ref);
 
     return AppBar(
       title: Row(

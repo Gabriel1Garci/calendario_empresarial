@@ -6,9 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../tema/logo_gestio.dart';
+import 'cerrar_sesion.dart';
 import 'sesion.dart';
-
-const _mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
 
 class PantallaCambiarContrasena extends ConsumerStatefulWidget {
   const PantallaCambiarContrasena({super.key});
@@ -50,7 +49,7 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
       if (mounted) setState(() => _mensajeError = error.mensaje);
     } catch (_) {
       // Red caída, API apagada, respuesta ilegible: cualquier otro fallo se muestra igual.
-      if (mounted) setState(() => _mensajeError = _mensajeSinConexion);
+      if (mounted) setState(() => _mensajeError = mensajeSinConexion);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -112,6 +111,12 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
                     FilledButton(
                       onPressed: _enviando ? null : _cambiarContrasena,
                       child: const Text('Cambiar contraseña'),
+                    ),
+                    const SizedBox(height: 8),
+                    // La API permite salir mientras el cambio está pendiente.
+                    TextButton(
+                      onPressed: _enviando ? null : () => cerrarSesionAvisandoErrores(context, ref),
+                      child: const Text('Cerrar sesión'),
                     ),
                   ],
                 ),

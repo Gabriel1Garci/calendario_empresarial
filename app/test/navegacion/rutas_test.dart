@@ -127,4 +127,39 @@ void main() {
 
     expect(find.text('Iniciar sesión'), findsWidgets);
   });
+
+  testWidgets('rrhh puede abrir /usuarios y la ve de solo lectura', (tester) async {
+    tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    final cliente = MockClient((peticion) async {
+      final cuerpo = peticion.url.path == '/api/usuarios' ? '[]' : _usuarioJson(rol: 'rrhh', debeCambiar: false);
+      return http.Response(cuerpo, 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    await _abrirAplicacion(tester, cliente);
+
+    expect(find.text('Hola, Ana'), findsNothing);
+    expect(find.text('Usuarios'), findsWidgets);
+    expect(find.text('Nuevo usuario'), findsNothing);
+  });
+
+  testWidgets('el cambio obligatorio de contraseña ofrece cerrar sesión', (tester) async {
+    final peticiones = <String>[];
+    final cliente = MockClient((peticion) async {
+      peticiones.add('${peticion.method} ${peticion.url.path}');
+      if (peticion.url.path == '/api/auth/logout') return http.Response('', 204);
+      return http.Response(
+        _usuarioJson(rol: 'colaborador', debeCambiar: true),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    await _abrirAplicacion(tester, cliente);
+    expect(find.text('Cambia tu contraseña'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(peticiones, contains('POST /api/auth/logout'));
+    expect(find.text('Iniciar sesión'), findsWidgets);
+  });
 }

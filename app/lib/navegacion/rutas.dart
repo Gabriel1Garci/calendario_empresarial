@@ -10,6 +10,7 @@ import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
 import '../inicio/pantalla_inicio.dart';
 import '../usuarios/pantalla_usuarios.dart';
+import '../usuarios/roles.dart';
 
 const _rutaCargando = '/cargando';
 const _rutaLogin = '/login';
@@ -66,7 +67,7 @@ String? _decidirRedireccion(AsyncValue<UsuarioSesion?> sesion, String ruta, Uri 
   if (ruta == _rutaLogin || ruta == _rutaCambiarContrasena) {
     return _rutaInicio;
   }
-  if (ruta == _rutaUsuarios && usuario.rol != 'admin') {
+  if (ruta == _rutaUsuarios && !rolesConAccesoAUsuarios.contains(usuario.rol)) {
     return _rutaInicio;
   }
   return null;

@@ -8,8 +8,6 @@ import '../api/cliente_api.dart';
 import '../tema/logo_gestio.dart';
 import 'sesion.dart';
 
-const _mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
-
 class PantallaLogin extends ConsumerStatefulWidget {
   const PantallaLogin({super.key});
 
@@ -44,7 +42,7 @@ class _EstadoPantallaLogin extends ConsumerState<PantallaLogin> {
       if (mounted) setState(() => _mensajeError = error.mensaje);
     } catch (_) {
       // Red caída, API apagada, respuesta ilegible: cualquier otro fallo se muestra igual.
-      if (mounted) setState(() => _mensajeError = _mensajeSinConexion);
+      if (mounted) setState(() => _mensajeError = mensajeSinConexion);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }

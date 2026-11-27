@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
+import 'package:app/usuarios/lista_usuarios.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
@@ -185,5 +186,250 @@ void main() {
     expect(find.text('Este dato no se puede dejar vacío.'), findsOneWidget);
     expect(puts, isEmpty);
     expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  group('contraseña temporal', () {
+    final lista = [
+      _usuario(2, 'Luis', rol: 'colaborador'),
+      _usuario(3, 'Sara', rol: 'supervisor'),
+      _usuario(4, 'Gina', rol: 'gerencia'),
+      _usuario(5, 'Adam', rol: 'admin'),
+      _usuario(6, 'Rita', rol: 'rrhh'),
+    ];
+
+    http.Response responderLista(http.Request peticion) =>
+        http.Response(jsonEncode(lista), 200, headers: _cabeceras);
+
+    testWidgets('rrhh ve la lista solo de lectura y el botón solo donde puede', (tester) async {
+      await _abrir(tester, _cliente('rrhh', [], alResponder: responderLista));
+      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Luis Prueba'), findsOneWidget);
+      // Colaborador, supervisor y gerencia sí; admin y otro rrhh no.
+      expect(find.text('Contraseña temporal'), findsNWidgets(3));
+      expect(find.text('Nuevo usuario'), findsNothing);
+      for (final accion in ['Editar', 'Desactivar', 'Activar', 'Desbloquear']) {
+        expect(find.text(accion), findsNothing, reason: accion);
+      }
+    });
+
+    testWidgets('admin ve el botón solo en la fila de rrhh, junto a sus acciones', (tester) async {
+      await _abrir(tester, _cliente('admin', [], alResponder: responderLista));
+      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Contraseña temporal'), findsOneWidget);
+      expect(find.text('Nuevo usuario'), findsOneWidget);
+      expect(find.text('Editar'), findsNWidgets(5));
+    });
+
+    /// Abre el diálogo de la fila de Luis (colaborador) como rrhh.
+    Future<List<http.Request>> abrirDialogo(WidgetTester tester,
+        {http.Response Function(http.Request)? alAsignar}) async {
+      final posts = <http.Request>[];
+      final red = _cliente('rrhh', [], alResponder: (peticion) {
+        if (peticion.method == 'POST') {
+          posts.add(peticion);
+          return alAsignar?.call(peticion) ?? http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+        }
+        return responderLista(peticion);
+      });
+      await _abrir(tester, red);
+      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Contraseña temporal').first);
+      await tester.tap(find.text('Contraseña temporal').first);
+      await tester.pumpAndSettle();
+      return posts;
+    }
+
+    Future<void> escribirYGuardar(WidgetTester tester, String primera, String segunda) async {
+      await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña temporal'), primera);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Repite la contraseña'), segunda);
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('contraseñas distintas no llaman a la API', (tester) async {
+      final posts = await abrirDialogo(tester);
+
+      expect(find.text('Mínimo 10 caracteres.'), findsOneWidget);
+      await escribirYGuardar(tester, 'temporal-clave-1', 'otra-clave-distinta');
+
+      expect(find.text('Las contraseñas no coinciden.'), findsOneWidget);
+      expect(posts, isEmpty);
+    });
+
+    testWidgets('éxito: envía la contraseña, cierra y avisa con un SnackBar', (tester) async {
+      final posts = await abrirDialogo(tester);
+
+      await escribirYGuardar(tester, 'temporal-clave-1', 'temporal-clave-1');
+
+      expect(posts, hasLength(1));
+      expect(posts.single.url.path, '/api/usuarios/2/contrasena-temporal');
+      expect(jsonDecode(posts.single.body), {'contrasena_temporal': 'temporal-clave-1'});
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Contraseña temporal asignada. Deberá cambiarla al entrar.'), findsOneWidget);
+    });
+
+    testWidgets('el mensaje 400 de la API se muestra dentro del diálogo', (tester) async {
+      await abrirDialogo(tester, alAsignar: (_) {
+        return http.Response(
+          '{"error":"contrasena_debil","mensaje":"La contraseña debe tener al menos 10 caracteres."}',
+          400,
+          headers: _cabeceras,
+        );
+      });
+
+      await escribirYGuardar(tester, 'corta', 'corta');
+
+      expect(find.text('La contraseña debe tener al menos 10 caracteres.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('el mensaje 403 de la API se muestra dentro del diálogo', (tester) async {
+      await abrirDialogo(tester, alAsignar: (_) {
+        return http.Response(
+          '{"error":"prohibido","mensaje":"No tiene permiso para hacer esto."}',
+          403,
+          headers: _cabeceras,
+        );
+      });
+
+      await escribirYGuardar(tester, 'temporal-clave-1', 'temporal-clave-1');
+
+      expect(find.text('No tiene permiso para hacer esto.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('un fallo de red se muestra dentro del diálogo', (tester) async {
+      var cayo = false;
+      final red = MockClient((peticion) async {
+        if (peticion.url.path == '/api/auth/yo') {
+          return http.Response(jsonEncode(_usuario(1, 'Ana', rol: 'rrhh')), 200, headers: _cabeceras);
+        }
+        if (peticion.method == 'POST') {
+          cayo = true;
+          throw http.ClientException('sin red');
+        }
+        return responderLista(peticion);
+      });
+      await _abrir(tester, red);
+      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Contraseña temporal').first);
+      await tester.tap(find.text('Contraseña temporal').first);
+      await tester.pumpAndSettle();
+
+      await escribirYGuardar(tester, 'temporal-clave-1', 'temporal-clave-1');
+
+      expect(cayo, isTrue);
+      expect(find.text('No se pudo conectar con el servidor. Intenta de nuevo.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  });
+
+  testWidgets('crear usuario con la red caída muestra el aviso dentro del diálogo', (tester) async {
+    final red = MockClient((peticion) async {
+      if (peticion.url.path == '/api/auth/yo') {
+        return http.Response(jsonEncode(_usuario(1, 'Ana', rol: 'admin')), 200, headers: _cabeceras);
+      }
+      if (peticion.method == 'POST') throw http.ClientException('sin red');
+      return http.Response('[]', 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nuevo usuario'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre'), 'Pedro');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Gómez');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Cédula'), '8-777-100');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'pedro@empresa.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña inicial'), 'clave-larga-123');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Colaborador').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudo conectar con el servidor. Intenta de nuevo.'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('una acción de la fila con la red caída muestra un SnackBar', (tester) async {
+    final red = MockClient((peticion) async {
+      if (peticion.url.path == '/api/auth/yo') {
+        return http.Response(jsonEncode(_usuario(1, 'Ana', rol: 'admin')), 200, headers: _cabeceras);
+      }
+      if (peticion.method == 'POST') throw http.ClientException('sin red');
+      return http.Response(jsonEncode([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Desbloquear'));
+    await tester.tap(find.text('Desbloquear'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudo conectar con el servidor. Intenta de nuevo.'), findsOneWidget);
+  });
+
+  testWidgets('cerrar sesión con la red caída avisa y no rompe la barra', (tester) async {
+    final red = MockClient((peticion) async {
+      if (peticion.url.path == '/api/auth/yo') {
+        return http.Response(jsonEncode(_usuario(1, 'Ana')), 200, headers: _cabeceras);
+      }
+      throw http.ClientException('sin red');
+    });
+    await _abrir(tester, red);
+
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudo conectar con el servidor. Intenta de nuevo.'), findsOneWidget);
+    expect(find.text('Hola, Ana'), findsOneWidget);
+  });
+
+  testWidgets('al cerrar sesión la lista de usuarios no queda guardada', (tester) async {
+    final red = _cliente('admin', [], alResponder: (_) {
+      return http.Response(jsonEncode([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+    expect(contenedor.read(listaUsuariosProvider.exists), isTrue);
+
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(contenedor.read(listaUsuariosProvider.exists), isFalse);
+  });
+
+  testWidgets('si el admin se edita a sí mismo se vuelve a pedir /auth/yo', (tester) async {
+    final registro = <String>[];
+    final red = _cliente('admin', registro, alResponder: (peticion) {
+      if (peticion.method == 'PUT') {
+        return http.Response(jsonEncode(_usuario(1, 'Ana')), 200, headers: _cabeceras);
+      }
+      return http.Response(jsonEncode([_usuario(1, 'Ana', rol: 'admin')]), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    registro.clear();
+
+    await tester.ensureVisible(find.text('Editar'));
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(registro, contains('GET /api/auth/yo'));
   });
 }

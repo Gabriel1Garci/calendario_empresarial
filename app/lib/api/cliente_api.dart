@@ -5,6 +5,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+/// Texto que se muestra cuando la petición ni siquiera llegó a la API (red caída, servidor apagado).
+const mensajeSinConexion = 'No se pudo conectar con el servidor. Intenta de nuevo.';
+
 /// Error que devuelve la API: `{"error": "<codigo>", "mensaje": "<texto>"}`.
 class ErrorApi implements Exception {
   final int estado;
