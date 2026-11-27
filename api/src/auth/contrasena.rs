@@ -56,6 +56,26 @@ mod pruebas {
     }
 
     #[test]
+    fn politica_rechaza_con_codigo_y_mensaje_exactos() {
+        match validar_politica("123456789") {
+            Err(ErrorApi::Validacion { codigo, mensaje }) => {
+                assert_eq!(codigo, "contrasena_debil");
+                assert_eq!(mensaje, "La contraseña debe tener al menos 10 caracteres.");
+            }
+            otro => panic!("se esperaba Validacion, llegó {otro:?}"),
+        }
+    }
+
+    #[test]
+    fn misma_contrasena_da_hashes_distintos_por_la_sal() {
+        let primero = hashear("clave-segura-123").unwrap();
+        let segundo = hashear("clave-segura-123").unwrap();
+        assert_ne!(primero, segundo);
+        assert!(verificar("clave-segura-123", &primero));
+        assert!(verificar("clave-segura-123", &segundo));
+    }
+
+    #[test]
     fn politica_minimo_10() {
         assert!(validar_politica("123456789").is_err());
         assert!(validar_politica("1234567890").is_ok());

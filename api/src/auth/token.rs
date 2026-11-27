@@ -32,4 +32,11 @@ mod pruebas {
         assert_ne!(t, generar_token());
         assert_eq!(hash_token("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
+
+    #[test]
+    fn token_solo_usa_caracteres_url_safe_y_hash_mide_64() {
+        let t = generar_token();
+        assert!(t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert_eq!(hash_token(&t).len(), 64);
+    }
 }

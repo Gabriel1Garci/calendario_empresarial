@@ -25,6 +25,7 @@ chrono = "=0.4.45"
 argon2 = "=0.5.3"
 sha2 = "=0.10.9"
 base64 = "=0.22.1"
+# Se declara solo para activar `getrandom` en el OsRng que argon2 reexporta.
 rand_core = { version = "=0.6.4", features = ["getrandom"] }
 
 [dev-dependencies]
