@@ -86,3 +86,22 @@ async fn auditar(
     )
     .await
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use argon2::{Argon2, Params, PasswordHash};
+
+    /// Si el hash ficticio no se pudiera leer, `verificar` devolvería false al instante y la protección
+    /// contra medir tiempos no haría nada; por eso se comprueba que sea Argon2id con los parámetros por defecto.
+    #[test]
+    fn hash_ficticio_es_argon2id_con_parametros_por_defecto() {
+        let hash = PasswordHash::new(HASH_FICTICIO).expect("el hash ficticio debe ser un PHC válido");
+        assert_eq!(hash.algorithm.as_str(), "argon2id");
+        let parametros = Params::try_from(&hash).expect("parámetros legibles");
+        let por_defecto = Argon2::default().params().clone();
+        assert_eq!(parametros.m_cost(), por_defecto.m_cost());
+        assert_eq!(parametros.t_cost(), por_defecto.t_cost());
+        assert_eq!(parametros.p_cost(), por_defecto.p_cost());
+    }
+}
