@@ -1,0 +1,15 @@
+{
+  "name": "gestio-libre-qa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas de punta a punta de Gestio Libre con Playwright",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "probar": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.0.0",
+    "typescript": "5.9.3"
+  }
+}

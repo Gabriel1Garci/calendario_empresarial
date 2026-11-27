@@ -1,28 +1,88 @@
-# Gestio Libre (calendario_empresarial)
+# Gestio Libre
 
-Aplicación multiempresa (SaaS) para que los colaboradores de una empresa soliciten **vacaciones** y **permisos**, registren **ausencias**, y para que jefes de área y RRHH las revisen y aprueben. La app valida automáticamente los límites de personas libres por área, los feriados del país, los horarios de cada área y el saldo de vacaciones calculado por fecha de ingreso.
+Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ausencias, horas extra y planilla quincenal. Es un proyecto universitario de Tópicos Especiales (entrega: 14 de diciembre de 2026).
+
+## Qué existe hasta la Rebanada 0
+
+- Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos; el Admin nunca se bloquea).
+- Cambio de contraseña y contraseña temporal asignada por RRHH (o por el Admin a RRHH), porque no hay recuperación por correo.
+- Gestión de usuarios (crear, editar, desbloquear, desactivar) para el Admin; RRHH la ve de solo lectura.
+- Auditoría de las acciones importantes.
+
+Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las siguientes rebanadas.
 
 ## Tecnologías
 
-- **Backend:** Rust (Axum + SQLx)
-- **Base de datos:** MariaDB 11.4 en Docker
-- **Apps:** Flutter (empresa: Android + Windows; panel del Admin: web)
+- **API:** Rust (Axum + SQLx), todo el backend corre en Docker.
+- **Base de datos:** MariaDB 11.4.
+- **Web:** Flutter, servida por nginx.
 
-## Reglas del proyecto
-
-- **Seguridad primero:** se sigue OWASP Top 10 / ASVS nivel 2.
-- **Dependencias mínimas:** solo las necesarias, versiones fijadas y revisadas con `cargo deny check`. No se usa npm; si alguna vez hace falta JavaScript, se usa pnpm.
-- **Código en español** y fácil de leer y modificar por cualquier persona.
-- **Secretos fuera del repositorio:** las claves van en `.env`, que nunca se sube.
-
-## Requisitos para desarrollar (Windows)
+## Requisitos (Windows)
 
 - Git
 - Docker Desktop
-- Visual Studio Build Tools con "Desarrollo de escritorio con C++"
-- Rust (instalado con `rustup`, toolchain MSVC)
-- `cargo-deny` (`cargo install --locked cargo-deny`)
+- Flutter 3.50.1
+
+No hace falta instalar Rust: se usa dentro de Docker.
 
 ## Comandos
 
-Se agregarán a medida que se construya la Fase 1: levantar Docker, ejecutar pruebas y revisar dependencias.
+1. Copiar `.env.example` a `.env` y completarlo (nunca se sube al repositorio).
+2. Levantar la base de datos:
+
+       docker compose up -d mariadb
+
+3. Pruebas de la API:
+
+       docker compose run --rm rust cargo test
+
+   Revisión de estilo con clippy (la primera vez instala el componente dentro del contenedor):
+
+       docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"
+
+4. Revisión de dependencias con cargo-deny (la primera vez se instala en el volumen persistente; hace falta `git` dentro del contenedor):
+
+       docker compose run --rm rust sh -c "cargo install --locked --root /target/herramientas cargo-deny"
+       docker compose run --rm rust sh -c "apt-get update -qq && apt-get install -y -qq git ca-certificates && /target/herramientas/bin/cargo-deny check"
+
+   Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito; las razones están en `api/deny.toml`.
+
+5. Compilar la web (desde la raíz del repositorio):
+
+       Push-Location app; flutter build web --release --no-web-resources-cdn; Pop-Location
+
+6. Levantar todo:
+
+       docker compose up -d --build
+
+7. Abrir http://localhost:8080
+8. Pruebas de Flutter (desde la raíz del repositorio):
+
+       Push-Location app; flutter test; Pop-Location
+
+## Recorrido manual
+
+Desde una base de datos vacía. Usa una ventana privada distinta por persona. Detrás de Docker todas las ventanas
+comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves "demasiados intentos", espera un minuto.
+
+1. Se levanta todo.
+2. El admin inicial entra y cambia su contraseña. Aunque falle su contraseña muchas veces, el Admin nunca queda bloqueado.
+3. Crea un colaborador.
+4. El colaborador entra en otra ventana privada y cambia su contraseña.
+5. Falla 5 veces y queda bloqueado.
+6. El admin lo desbloquea y el colaborador vuelve a entrar.
+7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. Ve "Usuarios" de solo lectura.
+8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
+9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin solo puede hacerlo con RRHH).
+10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.
+11. La auditoría muestra todas esas acciones (pide la contraseña de root):
+
+       docker compose exec mariadb mariadb -uroot -p gestion -e "SELECT accion, usuario_id, ip FROM auditoria ORDER BY id"
+
+## Pruebas de punta a punta
+
+Las pruebas con Playwright están en `QA/`: `.\QA\correr.ps1` (agrega `-Ver` para mirar el flujo en un navegador). Detalles en [QA/README.md](QA/README.md).
+
+## Documentación
+
+Las especificaciones están en `docs/superpowers/specs` y los planes en `docs/superpowers/plans`.

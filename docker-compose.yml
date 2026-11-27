@@ -1,6 +1,7 @@
 services:
   mariadb:
     image: mariadb:11.4
+    restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}
       MARIADB_DATABASE: gestion
@@ -19,16 +20,32 @@ services:
 
   api:
     build: ./api
+    restart: unless-stopped
     depends_on:
       mariadb:
         condition: service_healthy
     environment:
       DATABASE_URL: mysql://gabriel:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestion
+      # Debe quedarse en 8000: infra/nginx/default.conf tiene escrito "api:8000"; si lo cambias, cambia también el nginx.
       PUERTO_API: ${PUERTO_API:-8000}
       ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:-}
       ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:-}
       COOKIE_SEGURA: ${COOKIE_SEGURA:-true}
+      LIMITE_LOGIN_POR_MINUTO: ${LIMITE_LOGIN_POR_MINUTO:-10}
     # Sin "ports": la api no se publica hacia afuera.
+
+  # Servidor web: sirve la app Flutter ya compilada (./app/build/web) y reenvía /api/ a la api.
+  # Antes de levantarlo: cd app && flutter build web --release --no-web-resources-cdn
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8080:80" # solo accesible desde este equipo
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./app/build/web:/usr/share/nginx/html:ro
 
   # Herramienta para compilar y probar Rust dentro de Docker: en Windows, Smart App Control
   # bloquea las macros de Rust. No arranca con "docker compose up". Uso:

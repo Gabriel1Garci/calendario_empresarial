@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+reporte/
+playwright/.cache/
+.env.qa
+# El root ignora .env.*; este archivo de ejemplo (solo marcadores) sí se sube.
+!.env.qa.example
