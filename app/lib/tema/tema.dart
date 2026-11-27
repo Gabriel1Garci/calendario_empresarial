@@ -12,6 +12,12 @@ const Color colorTexto = Color(0xFF0F172A);
 const Color colorFondo = Color(0xFFF8FAFC);
 const Color colorError = Color(0xFFEF4444);
 
+/// Fondo de los campos de texto (gris azulado muy claro).
+const Color colorRellenoCampo = Color(0xFFF1F5F9);
+
+/// Color de las sombras que separan las cajas del fondo.
+const Color colorSombra = Colors.black;
+
 /// Material no tiene un color de "advertencia" en su esquema, por eso va aparte.
 const Color colorAdvertencia = Color(0xFFF59E0B);
 
@@ -24,6 +30,12 @@ const double _elevacionCaja = 3;
 
 /// Elevación más ligera de las opciones principales (botones primarios, barra superior).
 const double _elevacionOpcion = 2;
+
+/// Elevación mínima de controles secundarios (botón con contorno, chips).
+const double _elevacionSutil = 1;
+
+/// Tamaño de los botones dentro de diálogos y encabezados (el tema los quiere de ancho completo).
+const Size tamanoBotonDialogo = Size(96, 48);
 
 /// Tema claro de Gestio Libre.
 ThemeData temaGestio() {
@@ -45,7 +57,7 @@ ThemeData temaGestio() {
     // Campos con fondo y solo una línea inferior: sin caja con contorno.
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
-      fillColor: Color(0xFFF1F5F9),
+      fillColor: colorRellenoCampo,
       border: UnderlineInputBorder(),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -57,12 +69,12 @@ ThemeData temaGestio() {
     ),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: _formaRecta)),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: _formaRecta, side: BorderSide.none, elevation: 1),
+      style: OutlinedButton.styleFrom(shape: _formaRecta, side: BorderSide.none, elevation: _elevacionSutil),
     ),
     appBarTheme: const AppBarTheme(
       elevation: _elevacionOpcion,
       scrolledUnderElevation: _elevacionOpcion,
-      shadowColor: Colors.black,
+      shadowColor: colorSombra,
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
     ),
@@ -77,7 +89,7 @@ ThemeData temaGestio() {
       shape: _formaRecta,
       surfaceTintColor: Colors.transparent,
     ),
-    chipTheme: const ChipThemeData(shape: _formaRecta, side: BorderSide.none, elevation: 1),
+    chipTheme: const ChipThemeData(shape: _formaRecta, side: BorderSide.none, elevation: _elevacionSutil),
     popupMenuTheme: const PopupMenuThemeData(
       elevation: _elevacionCaja,
       shape: _formaRecta,

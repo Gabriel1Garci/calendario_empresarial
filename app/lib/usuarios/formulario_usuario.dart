@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../tema/tema.dart';
 import 'roles.dart';
 import 'usuarios_api.dart';
 
@@ -44,6 +45,13 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   }
 
   String? _obligatorio(String? valor) => (valor == null || valor.trim().isEmpty) ? 'Obligatorio' : null;
+
+  /// Fecha y salario son opcionales al crear, pero la API no puede borrarlos al editar:
+  /// si ya tenían valor, vaciarlos se rechaza aquí en vez de ignorarse sin avisar.
+  String? Function(String?) _noVaciar(String? valorGuardado) => (valor) {
+        final tenia = valorGuardado != null && valorGuardado.isNotEmpty;
+        return (tenia && (valor == null || valor.trim().isEmpty)) ? 'Este dato no se puede dejar vacío.' : null;
+      };
 
   Future<void> _elegirFecha() async {
     final actual = DateTime.tryParse(_fechaIngreso.text) ?? DateTime.now();
@@ -162,6 +170,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   controller: _fechaIngreso,
                   readOnly: true,
                   onTap: _elegirFecha,
+                  validator: _noVaciar(widget.usuario?.fechaIngreso),
                   decoration: const InputDecoration(
                     labelText: 'Fecha de ingreso',
                     suffixIcon: Icon(Icons.calendar_today),
@@ -171,6 +180,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   controller: _salario,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'Salario mensual'),
+                  validator: _noVaciar(widget.usuario?.salarioMensual),
                 ),
                 if (!_esEdicion)
                   TextFormField(
@@ -198,7 +208,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+          style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
           onPressed: _enviando ? null : _guardar,
           child: const Text('Guardar'),
         ),

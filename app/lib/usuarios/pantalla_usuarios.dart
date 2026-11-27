@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../navegacion/barra_superior.dart';
+import '../tema/tema.dart';
 import 'formulario_usuario.dart';
 import 'lista_usuarios.dart';
 import 'roles.dart';
@@ -72,7 +73,7 @@ class _Contenido extends ConsumerWidget {
         actions: [
           TextButton(onPressed: () => Navigator.of(contexto).pop(false), child: const Text('Cancelar')),
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
             onPressed: () => Navigator.of(contexto).pop(true),
             child: const Text('Desactivar'),
           ),
@@ -124,7 +125,7 @@ class _Contenido extends ConsumerWidget {
             children: [
               Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
               FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
                 onPressed: () => _abrirFormulario(context, ref),
                 child: const Text('Nuevo usuario'),
               ),

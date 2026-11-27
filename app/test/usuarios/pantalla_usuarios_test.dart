@@ -144,4 +144,46 @@ void main() {
 
     expect(registro, ['POST /api/usuarios/2/desbloquear', 'GET /api/usuarios']);
   });
+
+  /// Abre la pantalla de usuarios con un solo usuario y su formulario de edición.
+  Future<List<http.Request>> abrirEdicion(WidgetTester tester) async {
+    final puts = <http.Request>[];
+    final red = _cliente('admin', [], alResponder: (peticion) {
+      if (peticion.method == 'PUT') {
+        puts.add(peticion);
+        return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+      }
+      return http.Response(jsonEncode([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Editar'));
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+    return puts;
+  }
+
+  testWidgets('editar solo el apellido envía únicamente el apellido', (tester) async {
+    final puts = await abrirEdicion(tester);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(puts, hasLength(1));
+    expect(jsonDecode(puts.single.body), {'apellido': 'Nuevo'});
+  });
+
+  testWidgets('vaciar un salario guardado muestra error y no envía nada', (tester) async {
+    final puts = await abrirEdicion(tester);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Salario mensual'), '');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Este dato no se puede dejar vacío.'), findsOneWidget);
+    expect(puts, isEmpty);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
 }
