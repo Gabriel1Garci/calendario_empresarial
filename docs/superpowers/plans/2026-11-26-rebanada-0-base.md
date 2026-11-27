@@ -572,20 +572,20 @@ git commit -m "feat(web): barra superior por rol y gestión de usuarios"
 - Create: `deny.toml`
 - Modify: `README.md` (sección "Comandos")
 
-- [ ] **Step 1: `deny.toml`:** solo se permiten las licencias MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib y CDLA-Permissive-2.0; `advisories` con `yanked = "deny"`; `bans` con `multiple-versions = "warn"`; `sources` solo crates.io.
-- [ ] **Step 2: Verificar**
+- [x] **Step 1: `deny.toml`:** solo se permiten las licencias MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib y CDLA-Permissive-2.0; `advisories` con `yanked = "deny"`; `bans` con `multiple-versions = "warn"`; `sources` solo crates.io.
+- [x] **Step 2: Verificar**
 
 Run: `cd api; cargo deny check; cargo clippy --all-targets -- -D warnings; cargo test; cd ../app; flutter analyze; flutter test`
 Expected: sin errores ni hallazgos; todas las pruebas pasan.
 
-- [ ] **Step 3: README, sección "Comandos"** con lo siguiente:
+- [x] **Step 3: README, sección "Comandos"** con lo siguiente:
   - copiar `.env.example` a `.env` y completarlo;
   - `docker compose up -d mariadb`;
   - pruebas de la API: `cd api; $env:DATABASE_URL="mysql://root:<clave>@127.0.0.1:3306/gestion"; cargo test`;
   - compilar la web: `cd app; flutter build web --release`;
   - levantar todo: `docker compose up -d --build`;
   - abrir `http://localhost:8080`.
-- [ ] **Step 4: Recorrido manual** desde una base de datos vacía (`docker compose down -v`):
+- [x] **Step 4: Recorrido manual** desde una base de datos vacía (`docker compose down -v`):
   1. Se levanta todo.
   2. El admin inicial entra y cambia su contraseña.
   3. Crea un colaborador.
@@ -594,7 +594,7 @@ Expected: sin errores ni hallazgos; todas las pruebas pasan.
   6. El admin lo desbloquea y el colaborador vuelve a entrar.
   7. El admin lo desactiva y su sesión se cierra.
   8. `docker compose exec mariadb mariadb -uroot -p gestio -e "SELECT accion, usuario_id, ip FROM auditoria ORDER BY id"` muestra todas esas acciones.
-- [ ] **Step 5: Commit y pull request**
+- [x] **Step 5: Commit y pull request**
 
 ```bash
 git add deny.toml README.md
