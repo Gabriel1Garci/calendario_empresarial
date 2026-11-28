@@ -316,13 +316,13 @@ git push
 
 ---
 
-### Task 7: QA de punta a punta, documentación y cierre
+### Task 7: QA de punta a punta, documentación y cierre ✓
 
 **Files:**
 - Create: `QA/pruebas/04-organizacion-rrhh.spec.ts`
 - Modify: `QA/ayudas/pantallas.ts` (objetos de página `PantallaDepartamentos`, `PantallaFeriados`, `PantallaCatalogos`), `README.md` (qué hace RRHH en esta rebanada), `docs/superpowers/plans/2026-11-27-rebanada-1-organizacion.md` (marcar ✓)
 
-- [ ] **Step 1: Escribir el recorrido** (mismo estilo que `02-recorrido-admin-colaborador.spec.ts`): el Admin crea un usuario RRHH y un supervisor; RRHH entra, crea el departamento *Ventas*, intenta un horario `21:00–06:00` y ve el mensaje del máximo legal, guarda `22:00–06:00` y ve "nocturna", sube los límites a 2/3; el Admin ubica al supervisor en *Ventas*; RRHH lo asigna como supervisor; RRHH ve los feriados precargados de 2026, agrega *Carnaval* 16/02/2026 y lo desactiva; crea el tipo de permiso *Mudanza* sin goce. Al final, la auditoría contiene `departamento_creado`, `horario_cambiado`, `limites_cambiados`, `feriado_creado` y `tipo_permiso_creado` (ayudante `QA/ayudas/auditoria.ts`).
-- [ ] **Step 2: Correr** — `.\QA\correr.ps1` → todas las pruebas (01–04) en verde.
-- [ ] **Step 3: Verificación final** — `cargo test`, clippy y `cargo deny check` (en Docker, comandos del README), `flutter test`, `flutter analyze`.
-- [ ] **Step 4: Commit, push y PR** — `test(qa): recorrido de organización de RRHH de punta a punta`; PR a `main` con "Closes #2" y la nota de que la regla 11 se completa en la rebanada 2; marcar ✓ en este plan y en la issue #2.
+- [x] **Step 1: Escribir el recorrido** (mismo estilo que `02-recorrido-admin-colaborador.spec.ts`): el Admin crea un usuario RRHH y un supervisor; RRHH entra, crea el departamento *Ventas*, intenta un horario `21:00–06:00` y ve el mensaje del máximo legal, guarda `22:00–06:00` y ve "nocturna", sube los límites a 2/3; el Admin ubica al supervisor en *Ventas*; RRHH lo asigna como supervisor; RRHH ve los feriados precargados de 2026, agrega *Carnaval* 16/02/2026 y lo desactiva; crea el tipo de permiso *Mudanza* sin goce. Al final, la auditoría contiene `departamento_creado`, `horario_cambiado`, `limites_cambiados`, `feriado_creado` y `tipo_permiso_creado` (ayudante `QA/ayudas/auditoria.ts`).
+- [x] **Step 2: Correr** — `.\QA\correr.ps1` → todas las pruebas (01–04) en verde.
+- [x] **Step 3: Verificación final** — `cargo test`, clippy y `cargo deny check` (en Docker, comandos del README), `flutter test`, `flutter analyze`.
+- [x] **Step 4: Commit, push y PR** — `test(qa): recorrido de organización de RRHH de punta a punta`; PR a `main` con "Closes #2" y la nota de que la regla 11 se completa en la rebanada 2; marcar ✓ en este plan y en la issue #2.
