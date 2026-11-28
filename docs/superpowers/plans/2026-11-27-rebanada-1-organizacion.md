@@ -232,7 +232,7 @@ git push
 
 ---
 
-### Task 4: API de feriados, catálogos y recargos
+### Task 4: API de feriados, catálogos y recargos ✓
 
 **Files:**
 - Create: `api/src/feriados/{mod,modelo,repo,servicio,rutas}.rs`, `api/src/catalogos/{mod,modelo,repo,servicio,rutas,recargos}.rs`, `api/tests/feriados.rs`, `api/tests/catalogos.rs`
@@ -256,12 +256,12 @@ git push
     | `GET /api/catalogos/recargos`, `PUT /api/catalogos/recargos` | rrhh | cuerpo y respuesta = `ConfiguracionRecargos` |
   - Auditoría: entidades `feriado`, `tipo_permiso`, `motivo_incidencia`, `configuracion` (id `recargos_horas_extra`), con las acciones de las Global Constraints.
 
-- [ ] **Step 1: Prueba unitaria en `recargos.rs`:** `valores_de_fabrica_son_validos` (`Default` pasa); `recargo_feriado_negativo_se_rechaza` (mensaje exacto de arriba); `tope_semanal_menor_que_el_diario_se_rechaza`; `factor_art33_menor_que_1_se_rechaza`.
-- [ ] **Step 2: Pruebas de integración** en `api/tests/feriados.rs`: `lista_precargados_de_2026` (10 filas, todas `precargado`); `rrhh_agrega_carnaval_y_lo_desactiva` (POST `2026-02-16` "Carnaval" → 201; PUT `activo:false`; el colaborador ya no lo ve en el GET y RRHH sí); `fecha_repetida_al_crear_o_editar_da_409` (crear en `2026-12-25` → 409; editar Carnaval hacia `2026-12-25` → 409); `colaborador_no_puede_crear` (403); `anio_invalido` (`?anio=1800` → 400). En `api/tests/catalogos.rs`: `tipos_precargados_con_goce` (Trámite personal con `con_goce_por_defecto == false`); `rrhh_crea_y_desactiva_tipo_y_motivo`; `nombre_repetido_da_409`; `recargos_por_defecto_y_cambio_auditado` (GET devuelve `recargo_feriado == "1.50"`; PUT con `"2.00"` → 200, un nuevo GET lo devuelve y hay evento `recargos_cambiados`); `recargo_invalido_da_400`; `colaborador_no_ve_recargos` (403).
-- [ ] **Step 3: Correr y ver que fallan** — `cargo test --lib catalogos`, `--test feriados`, `--test catalogos` (en Docker).
-- [ ] **Step 4: Implementar** los dos módulos y registrar sus rutas.
-- [ ] **Step 5: Correr todo** — `cargo test` y clippy → PASS.
-- [ ] **Step 6: Commit y push** — `feat(organizacion): API de feriados, catálogos y recargos de horas extra`.
+- [x] **Step 1: Prueba unitaria en `recargos.rs`:** `valores_de_fabrica_son_validos` (`Default` pasa); `recargo_feriado_negativo_se_rechaza` (mensaje exacto de arriba); `tope_semanal_menor_que_el_diario_se_rechaza`; `factor_art33_menor_que_1_se_rechaza`.
+- [x] **Step 2: Pruebas de integración** en `api/tests/feriados.rs`: `lista_precargados_de_2026` (10 filas, todas `precargado`); `rrhh_agrega_carnaval_y_lo_desactiva` (POST `2026-02-16` "Carnaval" → 201; PUT `activo:false`; el colaborador ya no lo ve en el GET y RRHH sí); `fecha_repetida_al_crear_o_editar_da_409` (crear en `2026-12-25` → 409; editar Carnaval hacia `2026-12-25` → 409); `colaborador_no_puede_crear` (403); `anio_invalido` (`?anio=1800` → 400). En `api/tests/catalogos.rs`: `tipos_precargados_con_goce` (Trámite personal con `con_goce_por_defecto == false`); `rrhh_crea_y_desactiva_tipo_y_motivo`; `nombre_repetido_da_409`; `recargos_por_defecto_y_cambio_auditado` (GET devuelve `recargo_feriado == "1.50"`; PUT con `"2.00"` → 200, un nuevo GET lo devuelve y hay evento `recargos_cambiados`); `recargo_invalido_da_400`; `colaborador_no_ve_recargos` (403).
+- [x] **Step 3: Correr y ver que fallan** — `cargo test --lib catalogos`, `--test feriados`, `--test catalogos` (en Docker).
+- [x] **Step 4: Implementar** los dos módulos y registrar sus rutas.
+- [x] **Step 5: Correr todo** — `cargo test` y clippy → PASS.
+- [x] **Step 6: Commit y push** — `feat(organizacion): API de feriados, catálogos y recargos de horas extra`.
 
 ---
 
