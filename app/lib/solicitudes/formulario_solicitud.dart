@@ -10,8 +10,8 @@ import '../feriados/feriados_api.dart';
 import '../tema/tema.dart';
 import 'solicitudes_api.dart';
 
-/// Días hacia adelante que se pueden pedir (el máximo que acepta la API).
-const _diasPorAdelante = 366;
+/// Días hacia adelante que se pueden pedir: hoy + 365 son 366 días contando hoy, el máximo que acepta la API.
+const _diasPorAdelante = 365;
 
 /// Máximo de caracteres del comentario.
 const _largoMaximoComentario = 300;
@@ -107,7 +107,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     }
   }
 
-  /// Primer día elegible desde `desde` dentro de la ventana de 366 días, o `null` si no hay ninguno.
+  /// Primer día elegible desde `desde` dentro de la ventana de 366 días contando hoy, o `null` si no hay ninguno.
   DateTime? _primerDiaElegible(DateTime desde) {
     final ultimo = _hoy.add(const Duration(days: _diasPorAdelante));
     for (var dia = desde; !dia.isAfter(ultimo); dia = DateTime(dia.year, dia.month, dia.day + 1)) {

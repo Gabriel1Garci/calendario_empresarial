@@ -13,9 +13,10 @@ import 'package:app/solicitudes/formulario_solicitud.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
-MockClient _cliente(List<String> registro, {List<Map<String, Object?>> dias = const [], List<Map<String, Object?>> franjas = const []}) {
+MockClient _cliente(List<String> registro, {List<Map<String, String>>? rangosPedidos, List<Map<String, Object?>> dias = const [], List<Map<String, Object?>> franjas = const []}) {
   return MockClient((peticion) async {
     registro.add('${peticion.method} ${peticion.url.path}');
+    if (peticion.url.path == '/api/solicitudes/disponibilidad') rangosPedidos?.add(peticion.url.queryParameters);
     if (peticion.url.path == '/api/solicitudes/disponibilidad') {
       return http.Response(
         jsonEncode({'departamento_id': 1, 'limite_por_dia': 1, 'limite_por_hora': 1, 'dias': dias, 'franjas_llenas': franjas}),
@@ -49,6 +50,15 @@ Future<void> _abrirFormulario(WidgetTester tester, MockClient red, FormularioSol
 }
 
 void main() {
+  testWidgets('pide_la_disponibilidad_en_un_rango_que_la_api_acepta_de_maximo_366_dias', (tester) async {
+    final rangos = <Map<String, String>>[];
+    await _abrirFormulario(tester, _cliente([], rangosPedidos: rangos), const FormularioSolicitud());
+
+    expect(rangos, hasLength(1));
+    final desde = DateTime.parse(rangos.single['desde']!);
+    final hasta = DateTime.parse(rangos.single['hasta']!);
+    expect(hasta.difference(desde).inDays + 1, lessThanOrEqualTo(366));
+  });
   testWidgets('rango_con_un_dia_lleno_muestra_el_aviso_y_no_envia', (tester) async {
     final registro = <String>[];
     final red = _cliente(registro, dias: [
