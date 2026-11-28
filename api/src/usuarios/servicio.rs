@@ -2,9 +2,9 @@
 //! auditoría y la regla del último administrador). Las rutas llaman a este módulo y este módulo llama al repositorio.
 
 use rust_decimal::Decimal;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use crate::auditoria::{self, EventoAuditoria};
+use crate::auditoria::{self, diferencias, EventoAuditoria};
 use crate::auth::contrasena::{hashear, validar_politica};
 use crate::auth::sesion;
 use crate::departamentos;
@@ -15,20 +15,11 @@ use crate::usuarios::modelo::{
     normalizar_correo, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
 };
 use crate::usuarios::repo;
+use crate::validacion::validar_texto;
 
 /// Arma un error 400 con código específico.
 fn invalido(codigo: &'static str, mensaje: &str) -> ErrorApi {
     ErrorApi::Validacion { codigo, mensaje: mensaje.into() }
-}
-
-/// Valida un texto de 1 a `maximo` caracteres tras `trim` y lo devuelve ya recortado.
-fn validar_texto(texto: &str, maximo: usize, codigo: &'static str, mensaje: &str) -> Result<String, ErrorApi> {
-    let recortado = texto.trim();
-    let largo = recortado.chars().count();
-    if largo == 0 || largo > maximo {
-        return Err(invalido(codigo, mensaje));
-    }
-    Ok(recortado.to_string())
 }
 
 /// Nombre: 1 a 80 caracteres.
@@ -131,21 +122,6 @@ fn exigir_otro_admin(admins: &[u64], usuario: &Usuario) -> Result<(), ErrorApi> 
 /// Convierte un usuario en JSON para auditar (sin el hash, porque pasa por `UsuarioPublico`).
 fn a_json(usuario: &Usuario) -> Value {
     serde_json::to_value(UsuarioPublico::from(usuario.clone())).unwrap_or(Value::Null)
-}
-
-/// Compara dos JSON objeto y devuelve (valores anteriores, valores nuevos) solo de las claves que difieren.
-fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<String, Value>) {
-    let (mut antes, mut despues) = (Map::new(), Map::new());
-    if let (Some(viejo), Some(actual)) = (anterior.as_object(), nuevo.as_object()) {
-        for (clave, valor_nuevo) in actual {
-            let valor_viejo = viejo.get(clave).unwrap_or(&Value::Null);
-            if valor_viejo != valor_nuevo {
-                antes.insert(clave.clone(), valor_viejo.clone());
-                despues.insert(clave.clone(), valor_nuevo.clone());
-            }
-        }
-    }
-    (antes, despues)
 }
 
 /// Cantidad de usuarios por página si el cliente no envía `por_pagina`.

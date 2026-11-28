@@ -13,5 +13,6 @@ pub mod horas_extra;
 pub mod planilla;
 pub mod roles;
 pub mod usuarios;
+pub mod validacion;
 
 pub use usuarios::admin_inicial::crear_admin_inicial;

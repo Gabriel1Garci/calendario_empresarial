@@ -2,9 +2,9 @@
 //! Las rutas llaman a este módulo y este módulo llama al repositorio y a las reglas puras.
 
 use chrono::{NaiveTime, Weekday};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use crate::auditoria::{self, EventoAuditoria};
+use crate::auditoria::{self, diferencias, EventoAuditoria};
 use crate::departamentos::modelo::{
     CambiosDepartamento, Departamento, DepartamentoPublico, HorarioBaseFila, HorarioBasePublico, NuevoDepartamento,
     NuevoHorario, NuevosLimites, SupervisorResumen,
@@ -20,6 +20,7 @@ use crate::fechas::hoy_en_panama;
 use crate::horas_extra::horas_efectivas;
 use crate::roles::Rol;
 use crate::usuarios;
+use crate::validacion::validar_texto;
 
 /// Horario con el que nace todo departamento: lunes a viernes, 08:00 a 17:00, una hora de almuerzo.
 const DIAS_POR_DEFECTO: [Weekday; 5] = [Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];
@@ -29,15 +30,7 @@ const ALMUERZO_POR_DEFECTO_MINUTOS: u32 = 60;
 
 /// Nombre del departamento: 1 a 80 caracteres tras `trim`; devuelve el nombre ya recortado.
 fn validar_nombre(nombre: &str) -> Result<String, ErrorApi> {
-    let recortado = nombre.trim();
-    let largo = recortado.chars().count();
-    if largo == 0 || largo > 80 {
-        return Err(ErrorApi::Validacion {
-            codigo: "nombre_invalido",
-            mensaje: "El nombre debe tener entre 1 y 80 caracteres.".into(),
-        });
-    }
-    Ok(recortado.to_string())
+    validar_texto(nombre, 80, "nombre_invalido", "El nombre debe tener entre 1 y 80 caracteres.")
 }
 
 /// Convierte la fila del horario en lo que ve el cliente; si lo guardado no cumple las reglas es un error interno.
@@ -81,21 +74,6 @@ async fn armar_publico(
         horario: horario_publico(&horario)?,
         cantidad_personas,
     })
-}
-
-/// Compara dos JSON objeto y devuelve (valores anteriores, valores nuevos) solo de las claves que difieren.
-fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<String, Value>) {
-    let (mut antes, mut despues) = (Map::new(), Map::new());
-    if let (Some(viejo), Some(actual)) = (anterior.as_object(), nuevo.as_object()) {
-        for (clave, valor_nuevo) in actual {
-            let valor_viejo = viejo.get(clave).unwrap_or(&Value::Null);
-            if valor_viejo != valor_nuevo {
-                antes.insert(clave.clone(), valor_viejo.clone());
-                despues.insert(clave.clone(), valor_nuevo.clone());
-            }
-        }
-    }
-    (antes, despues)
 }
 
 /// Registra un evento de auditoría sobre un departamento, hecho por el usuario `actor_id`, dentro de la transacción.
