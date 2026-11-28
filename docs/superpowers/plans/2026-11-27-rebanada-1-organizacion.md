@@ -296,7 +296,7 @@ git push
 
 ---
 
-### Task 6: Web — feriados y catálogos
+### Task 6: Web — feriados y catálogos ✓
 
 **Files:**
 - Create: `app/lib/feriados/{feriados_api,pantalla_feriados,formulario_feriado}.dart`, `app/lib/catalogos/{catalogos_api,pantalla_catalogos,formulario_catalogo,formulario_recargos}.dart`, `app/test/feriados/pantalla_feriados_test.dart`, `app/test/catalogos/pantalla_catalogos_test.dart`
@@ -308,11 +308,11 @@ git push
   - `FeriadosApi { listar(int anio), crear(DateTime fecha, String nombre), editar(int id, {required DateTime fecha, required String nombre, required bool activo}) }`; `CatalogosApi { tiposPermiso(), crearTipoPermiso(String nombre, bool conGoce), editarTipoPermiso(int id, …, bool activo), motivos(), crearMotivo(String), editarMotivo(int id, String nombre, bool activo), recargos(), guardarRecargos(Map<String, String>) }` con sus providers.
   - **Feriados:** selector de año (año actual ± 1), tabla *Fecha (DD/MM/AAAA), Nombre, Origen (Precargado / Agregado por RRHH), Estado (Activo / Inactivo)*, acciones *Editar* y *Desactivar/Activar*, botón *Agregar feriado* (fecha con `showDatePicker`).
   - **Catálogos:** `TabBar` con *Tipos de permiso* (columna "Por defecto: Con goce / Sin goce"), *Motivos de ausencia y tardanza* y *Recargos de horas extra*. La pestaña de recargos es un formulario con los 13 campos de `ConfiguracionRecargos`, cada uno con etiqueta en español (ej.: "Jornada diurna · hora extra de día", "Recargo de feriado", "Tope diario (horas)") y un texto de ayuda "1.25 = 25 % sobre la hora normal"; enviados como texto decimal.
-- [ ] **Step 1: Pruebas de widgets:** `feriados_muestra_precargados_y_agrega_uno` (POST con `fecha == "2026-02-16"`); `fecha_repetida_muestra_el_mensaje` (409 `feriado_duplicado`); `desactivar_feriado_envia_activo_false`; `catalogo_muestra_con_goce_por_defecto`; `recargo_invalido_muestra_el_mensaje` (400 `recargo_invalido`).
-- [ ] **Step 2: Correr y ver que fallan** — `flutter test`.
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
-- [ ] **Step 5: Commit y push** — `feat(app): pantallas de feriados y catálogos`.
+- [x] **Step 1: Pruebas de widgets:** `feriados_muestra_precargados_y_agrega_uno` (POST con `fecha == "2026-02-16"`); `fecha_repetida_muestra_el_mensaje` (409 `feriado_duplicado`); `desactivar_feriado_envia_activo_false`; `catalogo_muestra_con_goce_por_defecto`; `recargo_invalido_muestra_el_mensaje` (400 `recargo_invalido`).
+- [x] **Step 2: Correr y ver que fallan** — `flutter test`.
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
+- [x] **Step 5: Commit y push** — `feat(app): pantallas de feriados y catálogos`.
 
 ---
 
