@@ -2,10 +2,8 @@
 //! transacciones con bloqueo usuario, departamento, solicitud, y auditoría). Las rutas llaman a este módulo.
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::Decimal;
 use serde_json::{json, Value};
 
-use crate::auditoria::{self, EventoAuditoria};
 use crate::catalogos;
 use crate::departamentos::modelo::{Departamento, HorarioBaseFila};
 use crate::departamentos::reglas::{dias_desde_texto, hora_a_texto, hora_desde_texto};
@@ -18,15 +16,16 @@ use crate::roles::Rol;
 use crate::solicitudes::aprobaciones::{
     aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, departamento_de_la_solicitud, primera_unidad_llena_del_departamento,
 };
+use crate::solicitudes::bitacora::auditar;
 use crate::solicitudes::modelo::{
-    CambioDeEstado, DatosSolicitud, DepartamentoResumen, DiaDisponible, Disponibilidad, FranjaLlena, NuevaSolicitud, SolicitudFila,
-    SolicitudPublica, TipoPermisoResumen,
+    CambioDeEstado, DatosSolicitud, DiaDisponible, Disponibilidad, FranjaLlena, NuevaSolicitud, SolicitudFila, SolicitudPublica,
 };
 use crate::solicitudes::reglas::{
     dias_de_cupo, es_dia_de_cupo, estado_inicial, franjas_de_permiso, horario_en, mensaje_no_disponible_al_pedir,
     puede_cancelar_aprobada, se_superpone, siguiente_estado, AccionSolicitud, EstadoSolicitud, HorarioVigencia,
     SolicitudActiva, TipoSolicitud, UnidadCupo,
 };
+use crate::solicitudes::presentacion::armar_publica;
 use crate::solicitudes::repo;
 use crate::usuarios;
 use crate::usuarios::modelo::Usuario;
@@ -36,8 +35,6 @@ use crate::validacion::validar_texto;
 const MAXIMO_DIAS_DE_RANGO: i64 = 366;
 /// Máximo de caracteres del comentario de la persona.
 const MAXIMO_COMENTARIO: usize = 300;
-/// Cada franja de un permiso por horas dura media hora.
-const DECIMOS_DE_HORA_POR_FRANJA: i64 = 5;
 
 /// Convierte las filas de `horarios_base` en las vigencias que usan las reglas puras.
 pub fn a_vigencias(horarios: &[HorarioBaseFila]) -> Vec<HorarioVigencia> {
@@ -226,72 +223,6 @@ fn datos_de_auditoria(fila: &SolicitudFila) -> Value {
         "comentario": fila.comentario,
         "con_goce": fila.con_goce,
         "estado": fila.estado.codigo(),
-    })
-}
-
-/// Registra un evento de auditoría sobre una solicitud, hecho por `actor_id`, dentro de la transacción.
-pub async fn auditar(
-    conexion: &mut sqlx::MySqlConnection,
-    actor_id: u64,
-    ip: Option<String>,
-    accion: &str,
-    solicitud_id: u64,
-    valor_anterior: Option<Value>,
-    valor_nuevo: Value,
-) -> Result<(), ErrorApi> {
-    auditoria::registrar(
-        conexion,
-        EventoAuditoria {
-            usuario_id: Some(actor_id),
-            en_nombre_de: None,
-            accion,
-            entidad: "solicitud",
-            entidad_id: Some(solicitud_id.to_string()),
-            valor_anterior,
-            valor_nuevo: Some(valor_nuevo),
-            ip,
-        },
-    )
-    .await
-}
-
-/// Arma la solicitud para el cliente: quién pide, su departamento, el tipo de permiso, los días y las horas.
-pub async fn armar_publica(conexion: &mut sqlx::MySqlConnection, fila: SolicitudFila) -> Result<SolicitudPublica, ErrorApi> {
-    let solicitante = repo::resumen_de_persona(&mut *conexion, fila.solicitante_id)
-        .await?
-        .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("la solicitud {} no tiene solicitante", fila.id)))?;
-    let departamento = repo_departamentos::buscar_por_id(&mut *conexion, fila.departamento_id)
-        .await?
-        .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("la solicitud {} no tiene departamento", fila.id)))?;
-    let tipo_permiso = match fila.tipo_permiso_id {
-        Some(id) => catalogos::repo::buscar_tipo(&mut *conexion, id)
-            .await?
-            .map(|tipo| TipoPermisoResumen { id: tipo.id, nombre: tipo.nombre }),
-        None => None,
-    };
-    let unidades = repo::unidades_de(&mut *conexion, fila.id).await?;
-    let franjas = unidades.iter().filter(|unidad| unidad.franja.is_some()).count();
-    let dias_de_cupo = u32::try_from(unidades.len() - franjas).unwrap_or(u32::MAX);
-    let horas = (fila.tipo == TipoSolicitud::PermisoHoras)
-        .then(|| Decimal::new(i64::try_from(franjas).unwrap_or(0) * DECIMOS_DE_HORA_POR_FRANJA, 1).normalize());
-    Ok(SolicitudPublica {
-        id: fila.id,
-        solicitante,
-        departamento: DepartamentoResumen { id: departamento.id, nombre: departamento.nombre },
-        tipo: fila.tipo,
-        tipo_permiso,
-        fecha_inicio: fila.fecha_inicio,
-        fecha_fin: fila.fecha_fin,
-        hora_inicio: fila.hora_inicio.map(hora_a_texto),
-        hora_fin: fila.hora_fin.map(hora_a_texto),
-        comentario: fila.comentario,
-        estado: fila.estado,
-        con_goce: fila.con_goce,
-        motivo_rechazo: fila.motivo_rechazo,
-        mensaje_devolucion: fila.mensaje_devolucion,
-        dias_de_cupo,
-        horas,
-        enviada_en: fila.enviada_en,
     })
 }
 

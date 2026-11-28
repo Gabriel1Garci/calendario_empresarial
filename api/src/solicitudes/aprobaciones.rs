@@ -10,13 +10,14 @@ use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::roles::Rol;
+use crate::solicitudes::bitacora::auditar;
 use crate::solicitudes::modelo::{Aprobacion, CambioDeEstado, Rechazo, SolicitudEnBandeja, SolicitudFila, SolicitudPublica};
 use crate::solicitudes::reglas::{
     aviso_total, mensaje_cupo_lleno_al_aprobar, mensaje_devolucion, siguiente_estado, AccionSolicitud, EstadoSolicitud,
     TipoSolicitud, UnidadCupo,
 };
+use crate::solicitudes::presentacion::armar_publica;
 use crate::solicitudes::repo;
-use crate::solicitudes::servicio::{armar_publica, auditar};
 use crate::usuarios;
 use crate::usuarios::modelo::Usuario;
 use crate::validacion::validar_texto;
