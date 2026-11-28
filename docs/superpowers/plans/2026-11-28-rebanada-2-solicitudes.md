@@ -73,7 +73,7 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
 
 ---
 
-### Task 1: Esquema de solicitudes y reglas puras
+### Task 1: Esquema de solicitudes y reglas puras ✓
 
 **Files:**
 - Create: `api/migrations/0003_solicitudes.sql`, `api/src/solicitudes/mod.rs`, `api/src/solicitudes/reglas.rs`
@@ -100,7 +100,7 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
   - Mensajes: `mensaje_devolucion(u: UnidadCupo) -> String`, `mensaje_no_disponible_al_pedir(u) -> String`, `mensaje_cupo_lleno_al_aprobar(u) -> String` (textos exactos en "Decisiones"; fechas `DD/MM/AAAA`). `MENSAJE_CAMBIO_DE_DEPARTAMENTO: &str = "Cambiaste de departamento; vuelve a enviarla."`.
   - `struct AvisoTotal { fecha: NaiveDate, franja: Option<NaiveTime>, personas: u32 }` (Serialize; franja como `"HH:MM"`) y `aviso_total(unidades: &[UnidadCupo], fuera_por_dia: &HashMap<NaiveDate, u32>, fuera_por_franja: &HashMap<(NaiveDate, NaiveTime), u32>) -> Option<AvisoTotal>`: para cada unidad, personas = aprobadas de día ese día + aprobadas por horas (en un día: las de cualquier franja del día; en una franja: las de esa franja) + 1 (la solicitud misma). Devuelve el máximo (empate: la primera fecha/franja).
 
-- [ ] **Step 1: Pruebas unitarias en `reglas.rs`** (`#[cfg(test)] mod pruebas`, ayudantes `f("2027-03-01")`, `h("08:00")`, `lun_vie()`):
+- [x] **Step 1: Pruebas unitarias en `reglas.rs`** (`#[cfg(test)] mod pruebas`, ayudantes `f("2027-03-01")`, `h("08:00")`, `lun_vie()`):
 
 ```rust
 #[test] fn flujo_normal_y_transiciones_invalidas() {
@@ -176,14 +176,14 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
 }
 ```
 
-- [ ] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --lib solicitudes::reglas` → no compila.
-- [ ] **Step 3: Implementar** `0003_solicitudes.sql`, `mod.rs` (por ahora solo `pub mod reglas;`) y `reglas.rs`. Para leer el texto `ENUM` de la base, `TryFrom<String>` como en `roles.rs`.
-- [ ] **Step 4: Correr todo** — `docker compose run --rm rust cargo test` (todas, incluidas las migraciones que aplica `#[sqlx::test]`) y clippy `-D warnings` → PASS.
-- [ ] **Step 5: Commit** — `feat(solicitudes): esquema y reglas puras de estados, cupos y franjas`.
+- [x] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --lib solicitudes::reglas` → no compila.
+- [x] **Step 3: Implementar** `0003_solicitudes.sql`, `mod.rs` (por ahora solo `pub mod reglas;`) y `reglas.rs`. Para leer el texto `ENUM` de la base, `TryFrom<String>` como en `roles.rs`.
+- [x] **Step 4: Correr todo** — `docker compose run --rm rust cargo test` (todas, incluidas las migraciones que aplica `#[sqlx::test]`) y clippy `-D warnings` → PASS.
+- [x] **Step 5: Commit** — `feat(solicitudes): esquema y reglas puras de estados, cupos y franjas`.
 
 ---
 
-### Task 2: API para pedir, ver, reenviar y cancelar solicitudes
+### Task 2: API para pedir, ver, reenviar y cancelar solicitudes ✓
 
 **Files:**
 - Create: `api/src/solicitudes/{modelo,repo,servicio,rutas,aprobaciones}.rs`, `api/tests/solicitudes.rs`
@@ -209,7 +209,7 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
 - Orden de validación en `crear`/`reenviar`: rol → departamento del actor → tipo → `tipo_permiso_id` activo para permisos (si falta o está inactivo → 400 `tipo_permiso_invalido`; en vacaciones se ignora) → fechas (`fecha_pasada`, `rango_invalido`) → unidades: día → `dias_de_cupo` (permiso de día sin días → 400 `sin_dias_laborables`, "El rango elegido no tiene días laborables."); horas → la fecha debe ser día de cupo (si no → 400 `dia_no_laborable`, "Ese día no es laborable en tu departamento o es feriado.") y `franjas_de_permiso`; `horas_obligatorias` si faltan las horas → superposición (409 `solicitud_superpuesta`, "Ya tienes otra solicitud en esas fechas.") → transacción: bloquear usuario y luego departamento (`FOR UPDATE`), `primera_unidad_llena` contra el límite que corresponda (409 `dia_no_disponible`) → insertar, guardar unidades, auditar `solicitud_creada`/`solicitud_reenviada` → si el estado inicial es `aprobada` (RRHH), `aprobar_en_transaccion` → commit.
 - `con_goce` inicial: `tipos_permiso.con_goce_por_defecto` para permisos; `NULL` en vacaciones.
 
-- [ ] **Step 1: Pruebas de integración en `api/tests/solicitudes.rs`** (ayudantes locales: `persona_con_sesion(pool, app, correo, rol, departamento_id) -> (id, cookie)`, `departamento(pool, nombre, supervisor: Option<u64>, limite_dia, limite_hora) -> u64` vía SQL directo con horario lun–vie 08:00–17:00 vigente desde `2026-01-01`, `tipo_permiso(pool, "Cita médica")`, `pedir_vacaciones(app, cookie, "2027-03-01", "2027-03-05")`):
+- [x] **Step 1: Pruebas de integración en `api/tests/solicitudes.rs`** (ayudantes locales: `persona_con_sesion(pool, app, correo, rol, departamento_id) -> (id, cookie)`, `departamento(pool, nombre, supervisor: Option<u64>, limite_dia, limite_hora) -> u64` vía SQL directo con horario lun–vie 08:00–17:00 vigente desde `2026-01-01`, `tipo_permiso(pool, "Cita médica")`, `pedir_vacaciones(app, cookie, "2027-03-01", "2027-03-05")`):
   - `colaborador_pide_vacaciones_y_queda_pendiente_del_supervisor`: 201, `estado == "pendiente_supervisor"`, `dias_de_cupo == 5`, `con_goce == null`; en `cupos_solicitud` hay 5 filas; evento `solicitud_creada`.
   - `sin_supervisor_o_siendo_supervisor_va_directo_a_rrhh` y `rrhh_se_autoaprueba` (`estado == "aprobada"`, evento `solicitud_aprobada` con `valor_nuevo.autoaprobada == true`).
   - `permiso_de_dia_toma_el_goce_del_tipo`: `Trámite personal` → `con_goce == false`.
@@ -222,14 +222,14 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
   - `cancelar_pendiente_y_aprobada`: cancelar una pendiente → `cancelada`; RRHH autoaprobada con inicio futuro → cancelar → `cancelada` y la ocupación del día vuelve a 0 (un colaborador ya puede pedir ese día); otra persona → 404; cancelar dos veces → 409 `transicion_invalida`.
   - `reenviar_solo_devueltas`: `PUT` sobre una pendiente → 409 `transicion_invalida`; sobre una `devuelta` (puesta con SQL) con fechas nuevas → 200, `estado == "pendiente_supervisor"`, `mensaje_devolucion == null`, unidades recalculadas; evento `solicitud_reenviada`.
   - `gerencia_y_admin_no_piden` (403) y `sin_departamento_da_409`.
-- [ ] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --test solicitudes`.
-- [ ] **Step 3: Implementar** modelo, repo, servicio, rutas, el esqueleto de `aprobaciones.rs` descrito arriba y registrar las rutas.
-- [ ] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
-- [ ] **Step 5: Commit** — `feat(solicitudes): pedir, reenviar y cancelar con bloqueo de días y franjas llenos`.
+- [x] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --test solicitudes`.
+- [x] **Step 3: Implementar** modelo, repo, servicio, rutas, el esqueleto de `aprobaciones.rs` descrito arriba y registrar las rutas.
+- [x] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
+- [x] **Step 5: Commit** — `feat(solicitudes): pedir, reenviar y cancelar con bloqueo de días y franjas llenos`.
 
 ---
 
-### Task 3: Aprobaciones en dos niveles, devolución automática y carrera
+### Task 3: Aprobaciones en dos niveles, devolución automática y carrera ✓
 
 **Files:**
 - Modify: `api/src/solicitudes/aprobaciones.rs`, `api/src/solicitudes/rutas.rs`, `api/src/solicitudes/repo.rs`, `api/src/solicitudes/modelo.rs`
@@ -252,7 +252,7 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
     | `POST /api/solicitudes/{id}/rechazar` | supervisor (de ese departamento, en `pendiente_supervisor`) o rrhh | `motivo_rechazo`, `decidida_*_por`; audita `solicitud_rechazada` |
   - La autoaprobación de RRHH (Tarea 2) pasa a devolver también a las pendientes que compiten (mismo camino de código).
 
-- [ ] **Step 1: Pruebas de integración en `api/tests/aprobaciones.rs`** (mismos ayudantes que `solicitudes.rs`; si se repiten, moverlos a `tests/comun/solicitudes.rs` y declararlo con `mod` en ambos):
+- [x] **Step 1: Pruebas de integración en `api/tests/aprobaciones.rs`** (mismos ayudantes que `solicitudes.rs`; si se repiten, moverlos a `tests/comun/solicitudes.rs` y declararlo con `mod` en ambos):
   - `flujo_completo_supervisor_y_rrhh_con_goce`: colaborador pide permiso de día "Cita médica" → supervisor lo ve en su bandeja → `aprobar-supervisor {"con_goce": false}` → `pendiente_rrhh`, `con_goce == false` → RRHH `aprobar-rrhh {"con_goce": true}` → `aprobada`, `con_goce == true`; eventos `solicitud_aprobada_supervisor` y `solicitud_aprobada`.
   - `supervisor_de_otro_departamento_no_ve_ni_aprueba`: su bandeja está vacía y `aprobar-supervisor` → 404; colaborador → `aprobar-rrhh` 403.
   - `rechazo_exige_motivo_y_el_solicitante_lo_ve`: `{"motivo": "  "}` → 400 `motivo_obligatorio`; con motivo → `rechazada` y `GET …/mias` trae `motivo_rechazo`.
@@ -262,10 +262,10 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
   - `bandeja_rrhh_en_orden_de_llegada_con_aviso_total`: tres pendientes enviadas en orden → `orden_de_llegada` 1, 2, 3; con 1 vacación aprobada y 1 permiso por horas aprobado ese día, el aviso de una nueva solicitud de ese día dice `personas == 3`.
   - `huerfanas_sin_supervisor_las_decide_rrhh` (Review Focus 4): pendiente del supervisor; se quita el supervisor del departamento (`UPDATE departamentos SET supervisor_id = NULL`); aparece en la bandeja RRHH y `aprobar-rrhh` → `aprobada`.
   - `dos_aprobaciones_simultaneas_sobre_el_ultimo_cupo` (Review Focus 1): límite 1, A y B en `pendiente_rrhh` el 03/03, dos sesiones de RRHH; `tokio::join!` de los dos `aprobar-rrhh` → exactamente una respuesta 200; la otra 409; en la base hay **1** aprobada ese día y la otra solicitud está `devuelta`. Repetir el ciclo 5 veces con días distintos para que la carrera sea real.
-- [ ] **Step 2: Correr y ver que fallan** — `cargo test --test aprobaciones`.
-- [ ] **Step 3: Implementar** las rutas y `aprobaciones.rs`.
-- [ ] **Step 4: Correr todo** — `cargo test` (incluida `--test solicitudes`, ahora la autoaprobación devuelve) y clippy → PASS.
-- [ ] **Step 5: Commit** — `feat(solicitudes): aprobación en dos niveles, devolución automática y aviso de total`.
+- [x] **Step 2: Correr y ver que fallan** — `cargo test --test aprobaciones`.
+- [x] **Step 3: Implementar** las rutas y `aprobaciones.rs`.
+- [x] **Step 4: Correr todo** — `cargo test` (incluida `--test solicitudes`, ahora la autoaprobación devuelve) y clippy → PASS.
+- [x] **Step 5: Commit** — `feat(solicitudes): aprobación en dos niveles, devolución automática y aviso de total`.
 
 ---
 
