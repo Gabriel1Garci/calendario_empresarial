@@ -51,10 +51,10 @@ pub async fn insertar<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(resultado.last_insert_id())
 }
 
-/// Traduce errores conocidos de MariaDB: 1062 (clave única repetida) a 409 según la clave violada, y
-/// 1452 (clave foránea) a 400 `departamento_inexistente`.
+/// Traduce errores conocidos de MariaDB: 1062 (unicidad) a 409 `correo_duplicado` o `cedula_duplicada` según la
+/// clave violada, y 1452 (clave foránea) a 400 `departamento_inexistente`.
 /// Se confía en la base y no en una consulta previa porque entre "consultar si existe" e "insertar" otra
-/// petición podría colarse (condición de carrera); el UNIQUE es la única garantía real.
+/// petición podría colarse (condición de carrera); el UNIQUE y la clave foránea son la única garantía real.
 fn traducir_error_de_base(error: sqlx::Error) -> ErrorApi {
     let Some(error_mysql) = error.as_database_error().and_then(|e| e.try_downcast_ref::<MySqlDatabaseError>()) else {
         return ErrorApi::from(error);

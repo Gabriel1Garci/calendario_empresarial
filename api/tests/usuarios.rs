@@ -604,3 +604,41 @@ async fn supervisor_desactivado_deja_su_departamento_sin_supervisor(pool: MySqlP
     assert_eq!(estado, StatusCode::OK);
     verificar_supervisor_quitado(&pool, supervisor, departamento, admin).await;
 }
+
+/// Cuenta los eventos `supervisor_quitado` de la auditoría.
+async fn contar_supervisor_quitado(pool: &MySqlPool) -> i64 {
+    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE accion = 'supervisor_quitado'")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    total
+}
+
+#[sqlx::test]
+async fn supervisor_editado_sin_cambiar_departamento_ni_rol_sigue_siendo_supervisor(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let (supervisor, departamento) = supervisor_con_departamento(&pool).await;
+    let ruta = format!("/api/usuarios/{supervisor}");
+    let cuerpo = json!({"nombre": "Marta", "departamento_id": departamento});
+    let (estado, _, _) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(cuerpo)).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (actual,): (Option<u64>,) = sqlx::query_as("SELECT supervisor_id FROM departamentos WHERE id = ?")
+        .bind(departamento)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(actual, Some(supervisor));
+    assert_eq!(contar_supervisor_quitado(&pool).await, 0);
+}
+
+#[sqlx::test]
+async fn desactivar_a_quien_no_es_supervisor_no_emite_supervisor_quitado(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let usuario = crear_usuario(&pool, "luis@x.com", CONTRASENA, Rol::Colaborador, false).await;
+    let ruta = format!("/api/usuarios/{usuario}/desactivar");
+    let (estado, _, _) = pedir(&app, "POST", &ruta, Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(contar_supervisor_quitado(&pool).await, 0);
+}
