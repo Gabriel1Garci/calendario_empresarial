@@ -70,7 +70,17 @@ async fn flujo_completo_supervisor_y_rrhh_con_goce(pool: MySqlPool) {
     let (estado, json) = decidir(&app, &cookie_rrhh, id, "aprobar-rrhh", json!({"con_goce": true})).await;
     assert_eq!((estado, json["estado"].as_str(), json["con_goce"].as_bool()), (StatusCode::OK, Some("aprobada"), Some(true)));
     let (nuevo, _) = ultimo_evento(&pool, "solicitud_aprobada").await;
-    assert_eq!(nuevo.unwrap()["autoaprobada"], false);
+    let nuevo = nuevo.unwrap();
+    assert_eq!((&nuevo["autoaprobada"], &nuevo["con_goce"]), (&json!(false), &json!(true)));
+    // RRHH cambió el goce de `false` (lo dejó el supervisor) a `true`: la auditoría guarda el anterior y el nuevo.
+    let (anterior,): (Option<String>,) = sqlx::query_as(
+        "SELECT CAST(valor_anterior AS CHAR) FROM auditoria WHERE accion = 'solicitud_aprobada' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let anterior: Value = serde_json::from_str(&anterior.unwrap()).unwrap();
+    assert_eq!(anterior["con_goce"], false);
 }
 
 #[sqlx::test]
@@ -295,4 +305,48 @@ async fn dos_aprobaciones_simultaneas_sobre_el_ultimo_cupo(pool: MySqlPool) {
             "día {dia}: {estados_en_base:?}"
         );
     }
+}
+
+/// Asciende a la persona a supervisor y RRHH la nombra supervisora de su propio departamento.
+async fn nombrar_supervisora_a_la_solicitante(pool: &MySqlPool, persona_id: u64, departamento_id: u64) {
+    sqlx::query("UPDATE usuarios SET rol = 'supervisor' WHERE id = ?").bind(persona_id).execute(pool).await.unwrap();
+    sqlx::query("UPDATE departamentos SET supervisor_id = ? WHERE id = ?")
+        .bind(persona_id)
+        .bind(departamento_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn si_el_supervisor_del_departamento_es_el_solicitante_decide_rrhh(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (supervisor_id, _) = persona_con_sesion(&pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep = departamento(&pool, "Ventas", Some(supervisor_id), 2, 2).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (colaborador_id, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let (_, creada) = pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-02").await;
+    let id = id_de(&creada);
+    assert_eq!(estado_en_base(&pool, id).await, "pendiente_supervisor");
+    nombrar_supervisora_a_la_solicitante(&pool, colaborador_id, dep).await;
+
+    let (_, _, bandeja) = pedir(&app, "GET", "/api/solicitudes/bandeja-rrhh", Some(&cookie_rrhh), None).await;
+    assert_eq!(bandeja.as_array().unwrap().iter().map(id_de).collect::<Vec<_>>(), vec![id]);
+    let (estado, json) = decidir(&app, &cookie_rrhh, id, "aprobar-rrhh", json!({})).await;
+    assert_eq!((estado, json["estado"].as_str()), (StatusCode::OK, Some("aprobada")));
+}
+
+#[sqlx::test]
+async fn si_el_supervisor_del_departamento_es_el_solicitante_rrhh_tambien_rechaza(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (supervisor_id, _) = persona_con_sesion(&pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep = departamento(&pool, "Ventas", Some(supervisor_id), 2, 2).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (colaborador_id, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let (_, creada) = pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-02").await;
+    let id = id_de(&creada);
+    nombrar_supervisora_a_la_solicitante(&pool, colaborador_id, dep).await;
+
+    let (estado, json) = decidir(&app, &cookie_rrhh, id, "rechazar", json!({"motivo": "No por ahora"})).await;
+    assert_eq!((estado, json["estado"].as_str()), (StatusCode::OK, Some("rechazada")));
 }

@@ -308,11 +308,11 @@ pub async fn crear(
     verificar_que_se_puede_pedir(&mut transaccion, usuario.id, &departamento, &datos, None).await?;
     let (estado_nuevo, autoaprobar) = estado_de_envio(&usuario, &departamento);
     let id = repo::insertar(&mut *transaccion, usuario.id, departamento.id, &datos, estado_nuevo).await?;
-    repo::guardar_unidades(&mut transaccion, id, &datos.unidades).await?;
+    repo::insertar_unidades(&mut transaccion, id, &datos.unidades).await?;
     let fila = repo::buscar_por_id(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     auditar(&mut transaccion, usuario.id, ip.clone(), "solicitud_creada", id, None, datos_de_auditoria(&fila)).await?;
     if autoaprobar {
-        aprobar_en_transaccion(&mut transaccion, usuario.id, ip, &fila, &departamento, true).await?;
+        aprobar_en_transaccion(&mut transaccion, usuario.id, ip, &fila, &departamento, None, true).await?;
     }
     let fila = repo::buscar_por_id(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let publica = armar_publica(&mut transaccion, fila).await?;
@@ -339,13 +339,13 @@ pub async fn reenviar(
     verificar_que_se_puede_pedir(&mut transaccion, usuario.id, &departamento, &datos, Some(id)).await?;
     let (estado_nuevo, autoaprobar) = estado_de_envio(&usuario, &departamento);
     repo::reemplazar_para_reenvio(&mut *transaccion, id, departamento.id, &datos, estado_nuevo).await?;
-    repo::guardar_unidades(&mut transaccion, id, &datos.unidades).await?;
+    repo::reemplazar_unidades(&mut transaccion, id, &datos.unidades).await?;
     let fila = repo::buscar_por_id(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let valor_anterior = Some(datos_de_auditoria(&anterior));
     auditar(&mut transaccion, usuario.id, ip.clone(), "solicitud_reenviada", id, valor_anterior, datos_de_auditoria(&fila))
         .await?;
     if autoaprobar {
-        aprobar_en_transaccion(&mut transaccion, usuario.id, ip, &fila, &departamento, true).await?;
+        aprobar_en_transaccion(&mut transaccion, usuario.id, ip, &fila, &departamento, None, true).await?;
     }
     let fila = repo::buscar_por_id(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let publica = armar_publica(&mut transaccion, fila).await?;

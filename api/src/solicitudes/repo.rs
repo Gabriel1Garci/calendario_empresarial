@@ -69,13 +69,15 @@ pub async fn reemplazar_para_reenvio<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(())
 }
 
-/// Reemplaza las unidades de cupo de una solicitud: borra las anteriores e inserta las nuevas.
-pub async fn guardar_unidades(
+/// Inserta las unidades de cupo de una solicitud recién creada. A propósito NO hace ningún `DELETE` previo: en una
+/// solicitud nueva no hay nada que borrar, y un `DELETE ... WHERE solicitud_id = ?` que no encuentra filas toma, bajo
+/// REPEATABLE READ, un bloqueo de hueco al final de `idx_cupos_solicitud`. Dos pedidos simultáneos de departamentos
+/// distintos (que no se serializan por el bloqueo del departamento) se bloquearían entre sí al insertar: deadlock.
+pub async fn insertar_unidades(
     conexion: &mut sqlx::MySqlConnection,
     solicitud_id: u64,
     unidades: &[UnidadCupo],
 ) -> Result<(), ErrorApi> {
-    sqlx::query("DELETE FROM cupos_solicitud WHERE solicitud_id = ?").bind(solicitud_id).execute(&mut *conexion).await?;
     if unidades.is_empty() {
         return Ok(());
     }
@@ -86,6 +88,25 @@ pub async fn guardar_unidades(
     });
     consulta.build().execute(&mut *conexion).await?;
     Ok(())
+}
+
+/// Reemplaza las unidades de una solicitud ya existente (reenvío): borra las anteriores y inserta las nuevas.
+/// El llamador ya bloqueó la fila de la solicitud `FOR UPDATE`, así que nadie más toca sus unidades. Los ids se
+/// leen primero y se borran por clave primaria: así solo se bloquean filas que existen y no se toma el bloqueo de
+/// hueco del índice (ver `insertar_unidades`).
+pub async fn reemplazar_unidades(
+    conexion: &mut sqlx::MySqlConnection,
+    solicitud_id: u64,
+    unidades: &[UnidadCupo],
+) -> Result<(), ErrorApi> {
+    let anteriores: Vec<(u64,)> = sqlx::query_as("SELECT id FROM cupos_solicitud WHERE solicitud_id = ?")
+        .bind(solicitud_id)
+        .fetch_all(&mut *conexion)
+        .await?;
+    for (id,) in anteriores {
+        sqlx::query("DELETE FROM cupos_solicitud WHERE id = ?").bind(id).execute(&mut *conexion).await?;
+    }
+    insertar_unidades(conexion, solicitud_id, unidades).await
 }
 
 /// Busca una solicitud por id.
@@ -130,7 +151,13 @@ pub async fn cambiar_estado<'e, E: sqlx::MySqlExecutor<'e>>(
     cambio: &CambioDeEstado,
 ) -> Result<(), ErrorApi> {
     sqlx::query(
-        "UPDATE solicitudes SET estado = ?,          decidida_supervisor_por = COALESCE(?, decidida_supervisor_por),          decidida_rrhh_por = COALESCE(?, decidida_rrhh_por),          con_goce = COALESCE(?, con_goce),          motivo_rechazo = COALESCE(?, motivo_rechazo),          mensaje_devolucion = COALESCE(?, mensaje_devolucion),          actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+        "UPDATE solicitudes SET estado = ?, \
+         decidida_supervisor_por = COALESCE(?, decidida_supervisor_por), \
+         decidida_rrhh_por = COALESCE(?, decidida_rrhh_por), \
+         con_goce = COALESCE(?, con_goce), \
+         motivo_rechazo = COALESCE(?, motivo_rechazo), \
+         mensaje_devolucion = COALESCE(?, mensaje_devolucion), \
+         actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
     )
     .bind(cambio.estado.codigo())
     .bind(cambio.decidida_supervisor_por)
@@ -155,7 +182,9 @@ pub async fn pendientes_con_unidad(
     excluir_id: u64,
 ) -> Result<Vec<u64>, ErrorApi> {
     let filas: Vec<(u64,)> = sqlx::query_as(
-        "SELECT s.id FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id          WHERE s.departamento_id = ? AND s.estado IN ('pendiente_supervisor', 'pendiente_rrhh') AND s.id <> ?          AND c.fecha = ? AND c.franja_inicio <=> ? ORDER BY s.id",
+        "SELECT s.id FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id \
+         WHERE s.departamento_id = ? AND s.estado IN ('pendiente_supervisor', 'pendiente_rrhh') AND s.id <> ? \
+         AND c.fecha = ? AND c.franja_inicio <=> ? ORDER BY s.id",
     )
     .bind(departamento_id)
     .bind(excluir_id)
@@ -174,7 +203,8 @@ pub async fn pendientes_de_persona_para_actualizar(
     solicitante_id: u64,
 ) -> Result<Vec<SolicitudFila>, ErrorApi> {
     let filas = sqlx::query_as::<_, SolicitudFila>(
-        "SELECT * FROM solicitudes WHERE solicitante_id = ? AND estado IN ('pendiente_supervisor', 'pendiente_rrhh')          ORDER BY id FOR UPDATE",
+        "SELECT * FROM solicitudes WHERE solicitante_id = ? AND estado IN ('pendiente_supervisor', 'pendiente_rrhh') \
+         ORDER BY id FOR UPDATE",
     )
     .bind(solicitante_id)
     .fetch_all(conexion)
@@ -188,7 +218,9 @@ pub async fn pendientes_del_supervisor<'e, E: sqlx::MySqlExecutor<'e>>(
     supervisor_id: u64,
 ) -> Result<Vec<SolicitudFila>, ErrorApi> {
     let filas = sqlx::query_as::<_, SolicitudFila>(
-        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id          WHERE d.supervisor_id = ? AND s.estado = 'pendiente_supervisor' AND s.solicitante_id <> ?          ORDER BY s.enviada_en, s.id",
+        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id \
+         WHERE d.supervisor_id = ? AND s.estado = 'pendiente_supervisor' AND s.solicitante_id <> ? \
+         ORDER BY s.enviada_en, s.id",
     )
     .bind(supervisor_id)
     .bind(supervisor_id)
@@ -197,10 +229,13 @@ pub async fn pendientes_del_supervisor<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(filas)
 }
 
-/// Solicitudes que decide RRHH: `pendiente_rrhh` y las `pendiente_supervisor` de departamentos sin supervisor.
+/// Solicitudes que decide RRHH: `pendiente_rrhh` y las `pendiente_supervisor` de departamentos sin supervisor
+/// o cuyo supervisor es la propia solicitante (no puede decidir sobre la suya).
 pub async fn pendientes_de_rrhh<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E) -> Result<Vec<SolicitudFila>, ErrorApi> {
     let filas = sqlx::query_as::<_, SolicitudFila>(
-        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id          WHERE s.estado = 'pendiente_rrhh' OR (s.estado = 'pendiente_supervisor' AND d.supervisor_id IS NULL)          ORDER BY s.enviada_en, s.id",
+        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id \
+         WHERE s.estado = 'pendiente_rrhh' OR (s.estado = 'pendiente_supervisor' AND (d.supervisor_id IS NULL OR d.supervisor_id = s.solicitante_id)) \
+         ORDER BY s.enviada_en, s.id",
     )
     .fetch_all(ejecutor)
     .await?;

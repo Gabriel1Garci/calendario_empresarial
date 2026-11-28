@@ -226,7 +226,10 @@ pub async fn ocupacion_aprobada_futura(
     desde: NaiveDate,
 ) -> Result<(Vec<OcupacionDia>, Vec<OcupacionFranja>), ErrorApi> {
     let filas: Vec<(NaiveDate, Option<NaiveTime>, i64)> = sqlx::query_as(
-        "SELECT c.fecha, c.franja_inicio, COUNT(DISTINCT s.solicitante_id) FROM cupos_solicitud c          JOIN solicitudes s ON s.id = c.solicitud_id          WHERE s.departamento_id = ? AND s.estado = 'aprobada' AND c.fecha >= ?          GROUP BY c.fecha, c.franja_inicio ORDER BY c.fecha, c.franja_inicio",
+        "SELECT c.fecha, c.franja_inicio, COUNT(DISTINCT s.solicitante_id) FROM cupos_solicitud c \
+         JOIN solicitudes s ON s.id = c.solicitud_id \
+         WHERE s.departamento_id = ? AND s.estado = 'aprobada' AND c.fecha >= ? \
+         GROUP BY c.fecha, c.franja_inicio ORDER BY c.fecha, c.franja_inicio",
     )
     .bind(departamento_id)
     .bind(desde)

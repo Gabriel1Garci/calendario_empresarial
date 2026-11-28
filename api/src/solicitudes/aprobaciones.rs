@@ -17,10 +17,18 @@ use crate::solicitudes::reglas::{
 };
 use crate::solicitudes::repo;
 use crate::solicitudes::servicio::{armar_publica, auditar};
+use crate::usuarios;
 use crate::usuarios::modelo::Usuario;
+use crate::validacion::validar_texto;
 
 /// Máximo de caracteres del motivo de rechazo.
 const MAXIMO_MOTIVO: usize = 300;
+
+/// Si la solicitud la decide RRHH en vez del supervisor: el departamento no tiene supervisor, o el supervisor es la
+/// propia solicitante (no puede decidir sobre la suya y la solicitud quedaría sin quien la resuelva).
+fn departamento_sin_supervisor(departamento: &Departamento, solicitud: &SolicitudFila) -> bool {
+    departamento.supervisor_id.is_none() || departamento.supervisor_id == Some(solicitud.solicitante_id)
+}
 
 /// Departamento de la solicitud, leído por el pool ANTES de abrir la transacción: así no se pide una segunda
 /// conexión con otra ya retenida (agotaría el pool) y la transacción no fija su lectura consistente antes de
@@ -93,8 +101,8 @@ pub async fn primera_unidad_llena_del_departamento(
 }
 
 /// Aprueba la solicitud dentro de la transacción del llamador: verifica el cupo de sus unidades (409 `cupo_lleno`),
-/// la pasa a `aprobada`, registra quién la aprobó, audita `solicitud_aprobada` y devuelve a las pendientes que
-/// competían por una unidad que con esta aprobación llegó al límite.
+/// la pasa a `aprobada` (con `con_goce` si RRHH lo cambia), registra quién la aprobó, audita `solicitud_aprobada` y
+/// devuelve a las pendientes que competían por una unidad que con esta aprobación llegó al límite.
 /// El llamador ya bloqueó el departamento y la solicitud (orden usuario, departamento, solicitudes).
 pub async fn aprobar_en_transaccion(
     conexion: &mut sqlx::MySqlConnection,
@@ -102,16 +110,22 @@ pub async fn aprobar_en_transaccion(
     ip: Option<String>,
     solicitud: &SolicitudFila,
     departamento: &Departamento,
+    con_goce: Option<bool>,
     autoaprobada: bool,
 ) -> Result<(), ErrorApi> {
     let unidades = repo::unidades_de(&mut *conexion, solicitud.id).await?;
     if let Some(unidad) = primera_unidad_llena_del_departamento(conexion, departamento, &unidades).await? {
         return Err(ErrorApi::Conflicto { codigo: "cupo_lleno", mensaje: mensaje_cupo_lleno_al_aprobar(unidad) });
     }
-    let cambio = CambioDeEstado { decidida_rrhh_por: Some(actor_id), ..CambioDeEstado::a(EstadoSolicitud::Aprobada) };
+    let cambio =
+        CambioDeEstado { decidida_rrhh_por: Some(actor_id), con_goce, ..CambioDeEstado::a(EstadoSolicitud::Aprobada) };
     repo::cambiar_estado(&mut *conexion, solicitud.id, &cambio).await?;
-    let anterior = Some(json!({"estado": solicitud.estado.codigo()}));
-    let nuevo = json!({"estado": EstadoSolicitud::Aprobada.codigo(), "autoaprobada": autoaprobada});
+    let anterior = Some(json!({"estado": solicitud.estado.codigo(), "con_goce": solicitud.con_goce}));
+    let nuevo = json!({
+        "estado": EstadoSolicitud::Aprobada.codigo(),
+        "con_goce": con_goce.or(solicitud.con_goce),
+        "autoaprobada": autoaprobada,
+    });
     auditar(&mut *conexion, actor_id, ip.clone(), "solicitud_aprobada", solicitud.id, anterior, nuevo).await?;
     devolver_a_las_que_compiten(conexion, actor_id, ip, solicitud, departamento, &unidades).await
 }
@@ -228,6 +242,7 @@ pub async fn aprobar_supervisor(
 ) -> Result<SolicitudPublica, ErrorApi> {
     let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
+    usuarios::repo::bloquear_para_lectura(&mut transaccion, actor.id).await?;
     let (solicitud, departamento) =
         bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     if !supervisor_puede_decidir(actor, &solicitud, &departamento) {
@@ -258,15 +273,15 @@ pub async fn aprobar_rrhh(
 ) -> Result<SolicitudPublica, ErrorApi> {
     let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
+    usuarios::repo::bloquear_para_lectura(&mut transaccion, actor.id).await?;
     let (solicitud, departamento) =
         bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
-    let accion = AccionSolicitud::AprobarRrhh { departamento_sin_supervisor: departamento.supervisor_id.is_none() };
+    let accion = AccionSolicitud::AprobarRrhh {
+        departamento_sin_supervisor: departamento_sin_supervisor(&departamento, &solicitud),
+    };
     siguiente_estado(solicitud.estado, accion)?;
-    if let Some(con_goce) = goce_al_aprobar(&solicitud, &aprobacion) {
-        let solo_goce = CambioDeEstado { con_goce: Some(con_goce), ..CambioDeEstado::a(solicitud.estado) };
-        repo::cambiar_estado(&mut *transaccion, id, &solo_goce).await?;
-    }
-    aprobar_en_transaccion(&mut transaccion, actor.id, ip, &solicitud, &departamento, false).await?;
+    let con_goce = goce_al_aprobar(&solicitud, &aprobacion);
+    aprobar_en_transaccion(&mut transaccion, actor.id, ip, &solicitud, &departamento, con_goce, false).await?;
     let publica = publica_actualizada(&mut transaccion, id).await?;
     transaccion.commit().await?;
     Ok(publica)
@@ -280,22 +295,25 @@ pub async fn rechazar(
     id: u64,
     rechazo: Rechazo,
 ) -> Result<SolicitudPublica, ErrorApi> {
-    let motivo = rechazo.motivo.trim().to_string();
-    if motivo.is_empty() || motivo.chars().count() > MAXIMO_MOTIVO {
-        return Err(ErrorApi::Validacion {
-            codigo: "motivo_obligatorio",
-            mensaje: "Escribe el motivo del rechazo (máximo 300 caracteres).".into(),
-        });
-    }
+    let motivo = validar_texto(
+        &rechazo.motivo,
+        MAXIMO_MOTIVO,
+        "motivo_obligatorio",
+        "Escribe el motivo del rechazo (máximo 300 caracteres).",
+    )?;
     let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
+    usuarios::repo::bloquear_para_lectura(&mut transaccion, actor.id).await?;
     let (solicitud, departamento) =
         bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     let por_rrhh = actor.rol == Rol::Rrhh;
     if !por_rrhh && !supervisor_puede_decidir(actor, &solicitud, &departamento) {
         return Err(ErrorApi::NoEncontrado);
     }
-    let accion = AccionSolicitud::Rechazar { por_rrhh, departamento_sin_supervisor: departamento.supervisor_id.is_none() };
+    let accion = AccionSolicitud::Rechazar {
+        por_rrhh,
+        departamento_sin_supervisor: departamento_sin_supervisor(&departamento, &solicitud),
+    };
     let nuevo_estado = siguiente_estado(solicitud.estado, accion)?;
     let cambio = CambioDeEstado {
         decidida_supervisor_por: (!por_rrhh).then_some(actor.id),

@@ -365,3 +365,76 @@ async fn sin_departamento_da_409(pool: MySqlPool) {
     assert_eq!((estado, json["error"].as_str()), (StatusCode::CONFLICT, Some("sin_departamento")));
     assert_eq!(json["mensaje"], "Primero RRHH debe asignarte a un departamento.");
 }
+
+#[sqlx::test]
+async fn permiso_por_horas_en_franja_llena_se_rechaza(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 3, 1).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, Some(dep)).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    let (estado, _) = pedir_permiso_por_horas(&app, &cookie_rrhh, cita, "2027-03-02", "09:00", "10:00").await;
+    assert_eq!(estado, StatusCode::CREATED);
+
+    let (estado, json) = pedir_permiso_por_horas(&app, &cookie, cita, "2027-03-02", "09:30", "10:30").await;
+    assert_eq!((estado, json["error"].as_str()), (StatusCode::CONFLICT, Some("dia_no_disponible")));
+    assert_eq!(
+        json["mensaje"],
+        "La franja de las 09:30 del 02/03/2027 ya no está disponible en tu departamento. Ajusta las horas y vuelve a intentarlo."
+    );
+}
+
+#[sqlx::test]
+async fn comentario_de_301_caracteres_se_rechaza(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 2).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let pedir_con = |comentario: String| {
+        let cuerpo = json!({"tipo": "vacaciones", "fecha_inicio": "2027-03-01", "comentario": comentario});
+        pedir(&app, "POST", "/api/solicitudes", Some(&cookie), Some(cuerpo))
+    };
+    let (estado, _, json) = pedir_con("a".repeat(301)).await;
+    assert_eq!((estado, json["error"].as_str()), (StatusCode::BAD_REQUEST, Some("comentario_invalido")));
+    let (estado, _, _) = pedir_con("a".repeat(300)).await;
+    assert_eq!(estado, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn rrhh_que_se_autoaprueba_y_llena_el_dia_devuelve_a_la_que_compite(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 1, 1).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, Some(dep)).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let (_, competidora) = pedir_vacaciones(&app, &cookie, "2027-03-03", "2027-03-03").await;
+    assert_eq!(competidora["estado"], "pendiente_rrhh");
+
+    let (estado, json) = pedir_vacaciones(&app, &cookie_rrhh, "2027-03-03", "2027-03-03").await;
+    assert_eq!((estado, json["estado"].as_str()), (StatusCode::CREATED, Some("aprobada")));
+    let (_, _, mias) = pedir(&app, "GET", "/api/solicitudes/mias", Some(&cookie), None).await;
+    assert_eq!(mias[0]["estado"], "devuelta");
+    assert_eq!(
+        mias[0]["mensaje_devolucion"],
+        "El día 03/03/2027 ya no está disponible en tu departamento. Ajusta las fechas y vuelve a enviarla."
+    );
+    let (nuevo, _) = ultimo_evento(&pool, "solicitud_devuelta").await;
+    assert_eq!(nuevo.unwrap()["estado"], "devuelta");
+}
+
+#[sqlx::test]
+async fn dos_pedidos_simultaneos_en_departamentos_distintos_no_se_bloquean(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep_a = departamento(&pool, "Ventas", None, 5, 5).await;
+    let dep_b = departamento(&pool, "Soporte", None, 5, 5).await;
+    let (_, cookie_a) = persona_con_sesion(&pool, &app, "a@empresa.com", Rol::Colaborador, Some(dep_a)).await;
+    let (_, cookie_b) = persona_con_sesion(&pool, &app, "b@empresa.com", Rol::Colaborador, Some(dep_b)).await;
+    // Diez días laborables (lunes 2027-03-01 a viernes 2027-03-12); cada ciclo pide el mismo día en ambos.
+    let dias = ["01", "02", "03", "04", "05", "08", "09", "10", "11", "12"];
+    for dia in dias {
+        let fecha = format!("2027-03-{dia}");
+        let ((estado_a, _), (estado_b, _)) = tokio::join!(
+            pedir_vacaciones(&app, &cookie_a, &fecha, &fecha),
+            pedir_vacaciones(&app, &cookie_b, &fecha, &fecha),
+        );
+        assert_eq!((estado_a, estado_b), (StatusCode::CREATED, StatusCode::CREATED), "día {fecha}");
+    }
+}
