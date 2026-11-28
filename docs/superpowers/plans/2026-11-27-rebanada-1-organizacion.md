@@ -76,7 +76,7 @@ QA/pruebas/04-organizacion-rrhh.spec.ts, QA/ayudas/pantallas.ts (agregar objetos
 
 ---
 
-### Task 1: Esquema de organización y reglas puras
+### Task 1: Esquema de organización y reglas puras ✓
 
 **Files:**
 - Create: `api/migrations/0002_organizacion.sql`, `api/src/fechas.rs`, `api/src/departamentos/mod.rs`, `api/src/departamentos/reglas.rs`, `api/tests/organizacion_esquema.rs`
@@ -104,7 +104,7 @@ QA/pruebas/04-organizacion-rrhh.spec.ts, QA/ayudas/pantallas.ts (agregar objetos
     - `pub struct OcupacionDia { pub fecha: NaiveDate, pub personas: u32 }`, `pub struct OcupacionFranja { pub fecha: NaiveDate, pub inicio: NaiveTime, pub personas: u32 }`.
     - `validar_baja_de_limites(por_dia: u32, por_hora: u32, dias: &[OcupacionDia], franjas: &[OcupacionFranja]) -> Result<(), ErrorApi>` → 409 `limite_menor_que_aprobado` si alguna ocupación supera el límite nuevo. Mensaje exacto: `"No puedes bajar el límite: ya hay más personas aprobadas en: 03/12/2026 (2 personas), 04/12/2026 10:00 (3 personas)."` — primero los días, luego las franjas, cada grupo ordenado por fecha (y hora).
 
-- [ ] **Step 1: Pruebas unitarias en `reglas.rs` (`#[cfg(test)] mod pruebas`)**
+- [x] **Step 1: Pruebas unitarias en `reglas.rs` (`#[cfg(test)] mod pruebas`)**
 
 ```rust
 #[test] fn dias_se_ordenan_y_validan() {
@@ -139,18 +139,18 @@ QA/pruebas/04-organizacion-rrhh.spec.ts, QA/ayudas/pantallas.ts (agregar objetos
 
 Y en `jornada.rs`: `codigo_de_cada_tipo_de_jornada` (los 4 valores exactos).
 
-- [ ] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --lib departamentos::reglas` → no compila (funciones inexistentes).
+- [x] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --lib departamentos::reglas` → no compila (funciones inexistentes).
 
-- [ ] **Step 3: Implementar `fechas.rs`, `reglas.rs` y `TipoJornada::codigo`** según las Interfaces.
+- [x] **Step 3: Implementar `fechas.rs`, `reglas.rs` y `TipoJornada::codigo`** según las Interfaces.
 
-- [ ] **Step 4: Prueba de integración del esquema en `api/tests/organizacion_esquema.rs`** (`#[sqlx::test]` aplica las migraciones):
+- [x] **Step 4: Prueba de integración del esquema en `api/tests/organizacion_esquema.rs`** (`#[sqlx::test]` aplica las migraciones):
   - `migracion_precarga_feriados_de_2026_y_2027`: `SELECT COUNT(*) FROM feriados WHERE precargado` = 20 y existe `2026-12-20` con nombre `Día de Duelo Nacional`.
   - `migracion_precarga_recursos_humanos_con_horario`: hay un departamento `Recursos Humanos` con límites 1/1 y un horario `lun,mar,mie,jue,vie` 08:00:00–17:00:00.
   - `usuario_con_departamento_inexistente_falla_por_clave_foranea`: `UPDATE usuarios SET departamento_id = 9999` sobre un usuario creado con `comun::crear_usuario` → error de base de datos número 1452.
 
-- [ ] **Step 5: Correr todo** — `docker compose run --rm rust cargo test` → PASS (incluidas las pruebas de la rebanada 0); `docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"` sin avisos.
+- [x] **Step 5: Correr todo** — `docker compose run --rm rust cargo test` → PASS (incluidas las pruebas de la rebanada 0); `docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"` sin avisos.
 
-- [ ] **Step 6: Commit y push**
+- [x] **Step 6: Commit y push**
 
 ```bash
 git add api/migrations/0002_organizacion.sql api/src/fechas.rs api/src/departamentos api/src/lib.rs api/src/horas_extra/jornada.rs api/tests/organizacion_esquema.rs
