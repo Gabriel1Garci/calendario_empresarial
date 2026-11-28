@@ -1,7 +1,7 @@
 //! Patrón Controlador (controladores delgados): cada handler exige el rol permitido, traduce HTTP a una llamada
 //! del servicio y devuelve el resultado como JSON. Aquí no hay reglas de negocio ni SQL.
 
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
-use crate::extractores::{CuerpoJson, RutaJson};
+use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
 use crate::roles::Rol;
 use crate::usuarios::modelo::{
     CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, SolicitudContrasenaTemporal, UsuarioPublico,
@@ -31,7 +31,7 @@ pub fn rutas() -> Router<EstadoApp> {
 async fn listar(
     State(estado): State<EstadoApp>,
     actual: UsuarioActual,
-    Query(consulta): Query<ConsultaPaginada>,
+    ConsultaJson(consulta): ConsultaJson<ConsultaPaginada>,
 ) -> Result<Json<PaginaUsuarios>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
     Ok(Json(servicio::listar(&estado, consulta).await?))

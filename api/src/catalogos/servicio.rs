@@ -1,7 +1,8 @@
 //! Patrón Capa de servicio: reglas de los catálogos y de los recargos (validación, transacción y auditoría).
 //! Las rutas llaman a este módulo y este módulo llama al repositorio.
 
-use serde_json::Value;
+use rust_decimal::Decimal;
+use serde_json::{Map, Value};
 
 use crate::auditoria;
 use crate::catalogos::modelo::{DatosMotivo, DatosTipoPermiso, MotivoIncidencia, TipoPermiso};
@@ -75,7 +76,7 @@ pub async fn listar_motivos(estado: &EstadoApp, es_rrhh: bool) -> Result<Vec<Mot
     repo::listar_motivos(&estado.pool, !es_rrhh).await
 }
 
-/// Crea un motivo de incidencia; audita `motivo_incidencia_creado`.
+/// Crea un motivo de incidencia; audita `motivo_creado`.
 pub async fn crear_motivo(
     estado: &EstadoApp,
     actor_id: u64,
@@ -86,7 +87,7 @@ pub async fn crear_motivo(
     let mut transaccion = estado.pool.begin().await?;
     let id = repo::insertar_motivo(&mut *transaccion, &nombre, datos.activo).await?;
     let creado = repo::buscar_motivo(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-    let accion = "motivo_incidencia_creado";
+    let accion = "motivo_creado";
     let entidad = "motivo_incidencia";
     auditoria::registrar_creacion(&mut transaccion, actor_id, ip, accion, entidad, id.to_string(), a_json(&creado))
         .await?;
@@ -94,7 +95,7 @@ pub async fn crear_motivo(
     Ok(creado)
 }
 
-/// Reemplaza un motivo; audita `motivo_incidencia_editado` con lo que cambió.
+/// Reemplaza un motivo; audita `motivo_editado` con lo que cambió.
 pub async fn editar_motivo(
     estado: &EstadoApp,
     actor_id: u64,
@@ -107,7 +108,7 @@ pub async fn editar_motivo(
     let anterior = repo::buscar_motivo_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     repo::actualizar_motivo(&mut *transaccion, id, &nombre, datos.activo).await?;
     let guardado = repo::buscar_motivo(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-    let accion = "motivo_incidencia_editado";
+    let accion = "motivo_editado";
     let entidad = "motivo_incidencia";
     let (antes, despues) = (a_json(&anterior), a_json(&guardado));
     auditoria::registrar_cambios(&mut transaccion, actor_id, ip, accion, entidad, id.to_string(), &antes, &despues)
@@ -117,6 +118,32 @@ pub async fn editar_motivo(
 }
 
 // ---------- Recargos de horas extra ----------
+
+/// Campos de recargos que cambiaron de verdad, como (antes, después) en JSON.
+/// Se comparan como números normalizados ("1.5" y "1.50" son iguales) pero se muestran tal como se guardaron.
+/// Si no cambió nada, ambos objetos quedan vacíos y `registrar_cambios` no registra evento.
+fn cambios_de_recargos(anteriores: &ConfiguracionRecargos, nuevos: &ConfiguracionRecargos) -> (Value, Value) {
+    let (viejo, nuevo) = (a_json(anteriores), a_json(nuevos));
+    let (mut antes, mut despues) = (Map::new(), Map::new());
+    if let (Some(viejos), Some(actuales)) = (viejo.as_object(), nuevo.as_object()) {
+        for (campo, valor_nuevo) in actuales {
+            let valor_viejo = viejos.get(campo).unwrap_or(&Value::Null);
+            if normalizado(valor_viejo) != normalizado(valor_nuevo) {
+                antes.insert(campo.clone(), valor_viejo.clone());
+                despues.insert(campo.clone(), valor_nuevo.clone());
+            }
+        }
+    }
+    (Value::Object(antes), Value::Object(despues))
+}
+
+/// Si el valor es un número en texto, lo devuelve sin ceros finales ("1.50" -> "1.5"); si no, tal cual.
+fn normalizado(valor: &Value) -> Value {
+    match valor.as_str().and_then(|texto| texto.parse::<Decimal>().ok()) {
+        Some(numero) => Value::String(numero.normalize().to_string()),
+        None => valor.clone(),
+    }
+}
 
 /// Devuelve los recargos vigentes (los de fábrica si RRHH nunca los cambió).
 pub async fn leer_recargos(estado: &EstadoApp) -> Result<ConfiguracionRecargos, ErrorApi> {
@@ -132,9 +159,9 @@ pub async fn guardar_recargos(
 ) -> Result<ConfiguracionRecargos, ErrorApi> {
     validar_configuracion_recargos(&nuevos)?;
     let mut transaccion = estado.pool.begin().await?;
-    let anteriores = repo::leer_recargos(&mut *transaccion).await?;
+    let anteriores = repo::leer_recargos_para_actualizar(&mut transaccion).await?;
     repo::guardar_recargos(&mut transaccion, &nuevos).await?;
-    let (antes, despues) = (a_json(&anteriores), a_json(&nuevos));
+    let (antes, despues) = cambios_de_recargos(&anteriores, &nuevos);
     let entidad_id = repo::CLAVE_RECARGOS.to_string();
     auditoria::registrar_cambios(
         &mut transaccion,

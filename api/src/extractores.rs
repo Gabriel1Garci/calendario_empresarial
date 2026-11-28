@@ -2,7 +2,7 @@
 //! pero si el cuerpo es inválido responde con el `ErrorApi` JSON del proyecto en vez del texto plano de axum.
 //! `RutaJson<T>` hace lo mismo con los parámetros de la ruta (por ejemplo un `{id}` que no es número).
 
-use axum::extract::{FromRequest, FromRequestParts, Path, Request};
+use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::request::Parts;
 use axum::Json;
 use serde::de::DeserializeOwned;
@@ -40,5 +40,22 @@ where
     async fn from_request_parts(partes: &mut Parts, estado: &S) -> Result<Self, ErrorApi> {
         let Path(valor) = Path::<T>::from_request_parts(partes, estado).await?;
         Ok(RutaJson(valor))
+    }
+}
+
+/// Parámetros de consulta (`?a=1&b=2`) ya convertidos; úsese en lugar de `axum::extract::Query<T>`.
+pub struct ConsultaJson<T>(pub T);
+
+impl<T, S> FromRequestParts<S> for ConsultaJson<T>
+where
+    T: DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = ErrorApi;
+
+    /// Delega en `Query<T>` y convierte su rechazo en `ErrorApi::Validacion` (400 `consulta_invalida`).
+    async fn from_request_parts(partes: &mut Parts, estado: &S) -> Result<Self, ErrorApi> {
+        let Query(valor) = Query::<T>::from_request_parts(partes, estado).await?;
+        Ok(ConsultaJson(valor))
     }
 }

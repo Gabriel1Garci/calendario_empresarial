@@ -642,3 +642,12 @@ async fn desactivar_a_quien_no_es_supervisor_no_emite_supervisor_quitado(pool: M
     assert_eq!(estado, StatusCode::OK);
     assert_eq!(contar_supervisor_quitado(&pool).await, 0);
 }
+
+#[sqlx::test]
+async fn pagina_no_numerica_da_400_json(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let (estado, _, json) = pedir(&app, "GET", "/api/usuarios?pagina=abc", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "consulta_invalida");
+}

@@ -1,6 +1,6 @@
 //! Patrón Error centralizado: un solo tipo `ErrorApi` que se convierte a respuesta HTTP JSON con `IntoResponse`.
 
-use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -110,4 +110,14 @@ pub fn es_clave_duplicada(error: &sqlx::Error) -> bool {
         .as_database_error()
         .and_then(|e| e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
         .is_some_and(|e| e.number() == 1062)
+}
+
+impl From<QueryRejection> for ErrorApi {
+    /// Parámetros de consulta inválidos (por ejemplo `?anio=abc`): mismo formato JSON del proyecto.
+    fn from(_: QueryRejection) -> Self {
+        ErrorApi::Validacion {
+            codigo: "consulta_invalida",
+            mensaje: "Los parámetros de la consulta no son válidos.".into(),
+        }
+    }
 }

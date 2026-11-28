@@ -147,3 +147,81 @@ async fn colaborador_no_ve_recargos(pool: MySqlPool) {
     let (estado, _, _) = pedir(&app, "GET", "/api/catalogos/recargos", Some(&colab), None).await;
     assert_eq!(estado, StatusCode::FORBIDDEN);
 }
+
+/// Último evento de auditoría de esa acción: (entidad, valor_anterior, valor_nuevo).
+async fn ultimo_evento(pool: &MySqlPool, accion: &str) -> (String, Option<Value>, Option<Value>) {
+    let (entidad, anterior, nuevo): (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT entidad, CAST(valor_anterior AS CHAR), CAST(valor_nuevo AS CHAR) \
+         FROM auditoria WHERE accion = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(accion)
+    .fetch_one(pool)
+    .await
+    .unwrap_or_else(|_| panic!("evento {accion}"));
+    let convertir = |texto: Option<String>| texto.map(|t| serde_json::from_str(&t).unwrap());
+    (entidad, convertir(anterior), convertir(nuevo))
+}
+
+#[sqlx::test]
+async fn catalogos_auditan_creacion_y_edicion(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let rrhh = sesion_de(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (_, _, tipo) = pedir(
+        &app,
+        "POST",
+        "/api/catalogos/tipos-permiso",
+        Some(&rrhh),
+        Some(json!({"nombre": "Mudanza", "con_goce_por_defecto": false})),
+    )
+    .await;
+    let (entidad, _, nuevo) = ultimo_evento(&pool, "tipo_permiso_creado").await;
+    assert_eq!(entidad, "tipo_permiso");
+    assert_eq!(nuevo.unwrap()["nombre"], "Mudanza");
+    let id = tipo["id"].as_u64().unwrap();
+    pedir(
+        &app,
+        "PUT",
+        &format!("/api/catalogos/tipos-permiso/{id}"),
+        Some(&rrhh),
+        Some(json!({"nombre": "Mudanza", "con_goce_por_defecto": true})),
+    )
+    .await;
+    let (entidad, anterior, nuevo) = ultimo_evento(&pool, "tipo_permiso_editado").await;
+    assert_eq!(entidad, "tipo_permiso");
+    assert_eq!(anterior.unwrap(), json!({"con_goce_por_defecto": false}));
+    assert_eq!(nuevo.unwrap(), json!({"con_goce_por_defecto": true}));
+
+    let (_, _, motivo) =
+        pedir(&app, "POST", "/api/catalogos/motivos", Some(&rrhh), Some(json!({"nombre": "Clima"}))).await;
+    let (entidad, _, nuevo) = ultimo_evento(&pool, "motivo_creado").await;
+    assert_eq!(entidad, "motivo_incidencia");
+    assert_eq!(nuevo.unwrap()["nombre"], "Clima");
+    let id = motivo["id"].as_u64().unwrap();
+    pedir(
+        &app,
+        "PUT",
+        &format!("/api/catalogos/motivos/{id}"),
+        Some(&rrhh),
+        Some(json!({"nombre": "Clima", "activo": false})),
+    )
+    .await;
+    let (entidad, anterior, nuevo) = ultimo_evento(&pool, "motivo_editado").await;
+    assert_eq!(entidad, "motivo_incidencia");
+    assert_eq!(anterior.unwrap(), json!({"activo": true}));
+    assert_eq!(nuevo.unwrap(), json!({"activo": false}));
+}
+
+#[sqlx::test]
+async fn recargos_iguales_con_otra_escala_no_auditan(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let rrhh = sesion_de(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (_, _, mut recargos) = pedir(&app, "GET", "/api/catalogos/recargos", Some(&rrhh), None).await;
+    recargos["recargo_feriado"] = json!("1.5");
+    let (estado, _, _) = pedir(&app, "PUT", "/api/catalogos/recargos", Some(&rrhh), Some(recargos)).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE accion = 'recargos_cambiados'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, 0);
+}

@@ -186,6 +186,23 @@ pub async fn leer_recargos<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E) -> Resul
         .bind(CLAVE_RECARGOS)
         .fetch_optional(ejecutor)
         .await?;
+    interpretar_recargos(fila)
+}
+
+/// Igual que `leer_recargos`, pero bloquea la fila hasta el final de la transacción (si existe).
+pub async fn leer_recargos_para_actualizar(
+    conexion: &mut sqlx::MySqlConnection,
+) -> Result<ConfiguracionRecargos, ErrorApi> {
+    let fila: Option<(String,)> =
+        sqlx::query_as("SELECT CAST(valor AS CHAR) FROM configuracion WHERE clave = ? FOR UPDATE")
+            .bind(CLAVE_RECARGOS)
+            .fetch_optional(conexion)
+            .await?;
+    interpretar_recargos(fila)
+}
+
+/// Interpreta el texto JSON guardado (o los valores de fábrica si no hay fila).
+fn interpretar_recargos(fila: Option<(String,)>) -> Result<ConfiguracionRecargos, ErrorApi> {
     match fila {
         None => Ok(ConfiguracionRecargos::default()),
         Some((texto,)) => serde_json::from_str(&texto)

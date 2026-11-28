@@ -128,3 +128,12 @@ async fn anio_invalido(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     assert_eq!(json["error"], "anio_invalido");
 }
+
+#[sqlx::test]
+async fn anio_no_numerico_da_400_json(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let colab = sesion_de(&pool, &app, "colab@empresa.com", Rol::Colaborador).await;
+    let (estado, _, json) = pedir(&app, "GET", "/api/feriados?anio=abc", Some(&colab), None).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "consulta_invalida");
+}
