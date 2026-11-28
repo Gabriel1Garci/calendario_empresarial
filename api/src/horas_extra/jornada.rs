@@ -25,6 +25,16 @@ pub enum TipoJornada {
 }
 
 impl TipoJornada {
+    /// Código estable (snake_case) del tipo de jornada, para guardarlo o enviarlo por la API.
+    pub fn codigo(self) -> &'static str {
+        match self {
+            TipoJornada::Diurna => "diurna",
+            TipoJornada::MixtaIniciadaDeDia => "mixta_iniciada_de_dia",
+            TipoJornada::MixtaIniciadaDeNoche => "mixta_iniciada_de_noche",
+            TipoJornada::Nocturna => "nocturna",
+        }
+    }
+
     /// Nombre en español del tipo de jornada, para los mensajes.
     pub fn nombre(self) -> &'static str {
         match self {
@@ -158,6 +168,14 @@ mod pruebas {
             ErrorApi::Validacion { codigo, .. } => codigo,
             otro => panic!("se esperaba un error de validación y llegó {otro:?}"),
         }
+    }
+
+    #[test]
+    fn codigo_de_cada_tipo_de_jornada() {
+        assert_eq!(TipoJornada::Diurna.codigo(), "diurna");
+        assert_eq!(TipoJornada::MixtaIniciadaDeDia.codigo(), "mixta_iniciada_de_dia");
+        assert_eq!(TipoJornada::MixtaIniciadaDeNoche.codigo(), "mixta_iniciada_de_noche");
+        assert_eq!(TipoJornada::Nocturna.codigo(), "nocturna");
     }
 
     #[test]
