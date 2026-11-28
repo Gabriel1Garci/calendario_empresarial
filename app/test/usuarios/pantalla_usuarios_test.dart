@@ -178,7 +178,7 @@ void main() {
     return puts;
   }
 
-  testWidgets('editar solo el apellido envía el apellido y el departamento actual', (tester) async {
+  testWidgets('editar solo el apellido envía solo el apellido', (tester) async {
     final puts = await abrirEdicion(tester);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
@@ -186,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(puts, hasLength(1));
-    expect(jsonDecode(puts.single.body), {'apellido': 'Nuevo', 'departamento_id': null});
+    expect(jsonDecode(puts.single.body), {'apellido': 'Nuevo'});
   });
 
   testWidgets('admin_elige_departamento_al_editar', (tester) async {

@@ -14,7 +14,7 @@ final List<String> horasEnBloques = [
     for (final minuto in ['00', '30']) '${hora.toString().padLeft(2, '0')}:$minuto',
 ];
 
-const List<int> opcionesDeAlmuerzo = [0, 30, 60, 90, 120];
+const List<int> opcionesDeAlmuerzo = [0, 30, 60, 90, 120, 150, 180];
 
 /// Se cierra con `true` si guardó el horario.
 class DialogoHorario extends ConsumerStatefulWidget {
@@ -105,6 +105,8 @@ class _EstadoDialogoHorario extends ConsumerState<DialogoHorario> {
                     ),
                 ],
               ),
+              const SizedBox(height: 4),
+              Text('Elige 5 o 6 días (1 o 2 días libres por semana).', style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 8),
               _desplegableDeHora('Hora de entrada', _entrada, (valor) => setState(() => _entrada = valor)),
               _desplegableDeHora('Hora de salida', _salida, (valor) => setState(() => _salida = valor)),

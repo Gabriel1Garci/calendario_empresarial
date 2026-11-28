@@ -210,14 +210,14 @@ async fn horario_nocturno_valido_y_exceso_rechazado(pool: MySqlPool) {
     let id = crear_departamento(&app, &cookie, "Ventas").await;
     let ruta = format!("/api/departamentos/{id}/horario");
     let cuerpo = |entrada: &str, salida: &str| {
-        json!({"dias_laborables": ["lun", "mar"], "hora_entrada": entrada, "hora_salida": salida, "almuerzo_minutos": 60})
+        json!({"dias_laborables": ["lun", "mar", "mie", "jue", "vie"], "hora_entrada": entrada, "hora_salida": salida, "almuerzo_minutos": 60})
     };
 
     let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(cuerpo("22:00", "06:00"))).await;
     assert_eq!(estado, StatusCode::OK);
     assert_eq!(json["horario"]["tipo_jornada"], "nocturna");
     assert_eq!(json["horario"]["vigente_desde"], hoy_en_panama().to_string());
-    assert_eq!(json["horario"]["dias_laborables"], json!(["lun", "mar"]));
+    assert_eq!(json["horario"]["dias_laborables"], json!(["lun", "mar", "mie", "jue", "vie"]));
 
     let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(cuerpo("21:00", "06:00"))).await;
     assert_eq!(estado, StatusCode::BAD_REQUEST);
@@ -239,6 +239,21 @@ async fn horario_nocturno_valido_y_exceso_rechazado(pool: MySqlPool) {
     assert_eq!(filas, 1);
     let (_, nuevo, _) = ultimo_evento(&pool, "horario_cambiado").await;
     assert_eq!(nuevo.unwrap()["hora_entrada"], "07:00");
+}
+
+#[sqlx::test]
+async fn horario_con_7_dias_da_400(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = rrhh_con_sesion(&pool, &app).await;
+    let id = crear_departamento(&app, &cookie, "Ventas").await;
+    let ruta = format!("/api/departamentos/{id}/horario");
+    let cuerpo = json!({
+        "dias_laborables": ["lun", "mar", "mie", "jue", "vie", "sab", "dom"],
+        "hora_entrada": "08:00", "hora_salida": "17:00", "almuerzo_minutos": 60
+    });
+    let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(cuerpo)).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "dias_laborables_invalidos");
 }
 
 #[sqlx::test]

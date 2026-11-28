@@ -51,9 +51,9 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   /// Fecha y salario son opcionales al crear, pero la API no puede borrarlos al editar:
   /// si ya tenían valor, vaciarlos se rechaza aquí en vez de ignorarse sin avisar.
   String? Function(String?) _noVaciar(String? valorGuardado) => (valor) {
-        final tenia = valorGuardado != null && valorGuardado.isNotEmpty;
-        return (tenia && (valor == null || valor.trim().isEmpty)) ? 'Este dato no se puede dejar vacío.' : null;
-      };
+    final tenia = valorGuardado != null && valorGuardado.isNotEmpty;
+    return (tenia && (valor == null || valor.trim().isEmpty)) ? 'Este dato no se puede dejar vacío.' : null;
+  };
 
   Future<void> _elegirFecha() async {
     final actual = DateTime.tryParse(_fechaIngreso.text) ?? DateTime.now();
@@ -97,8 +97,8 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
     };
     return {
       for (final campo in todos.entries)
-        // `departamento_id` va siempre: la API lo trata como "sin cambio" si es el mismo y `null` quita el departamento.
-        if (campo.key == 'departamento_id' || campo.value != anteriores[campo.key]) campo.key: campo.value,
+        // `departamento_id` (también `null`, que quita el departamento) solo va si cambió: un formulario viejo no debe moverlo.
+        if (campo.value != anteriores[campo.key]) campo.key: campo.value,
     };
   }
 
@@ -170,8 +170,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   initialValue: _rol,
                   decoration: const InputDecoration(labelText: 'Rol'),
                   items: [
-                    for (final rol in nombresDeRol.entries)
-                      DropdownMenuItem(value: rol.key, child: Text(rol.value)),
+                    for (final rol in nombresDeRol.entries) DropdownMenuItem(value: rol.key, child: Text(rol.value)),
                   ],
                   onChanged: (valor) => setState(() => _rol = valor),
                   validator: _obligatorio,
@@ -224,10 +223,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancelar'),
-        ),
+        TextButton(onPressed: _enviando ? null : () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
           onPressed: _enviando ? null : _guardar,

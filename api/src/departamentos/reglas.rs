@@ -21,6 +21,8 @@ const DIAS_Y_CODIGOS: [(Weekday, &str); 7] = [
 pub const LIMITE_MINIMO: u32 = 1;
 /// Cupo máximo de personas ausentes a la vez.
 pub const LIMITE_MAXIMO: u32 = 999;
+/// Cantidad de días laborables permitida: la planilla solo define días trabajados con 1 o 2 días libres.
+const DIAS_LABORABLES_PERMITIDOS: [usize; 2] = [5, 6];
 /// Máximo de minutos de almuerzo de un horario.
 const ALMUERZO_MAXIMO_MINUTOS: u32 = 180;
 
@@ -102,10 +104,10 @@ pub fn validar_horario_base(
     salida: NaiveTime,
     almuerzo_minutos: u32,
 ) -> Result<TipoJornada, ErrorApi> {
-    if dias.is_empty() {
+    if !DIAS_LABORABLES_PERMITIDOS.contains(&dias.len()) {
         return Err(ErrorApi::Validacion {
             codigo: "dias_laborables_invalidos",
-            mensaje: "Elige al menos un día laborable.".into(),
+            mensaje: "El horario debe tener 5 o 6 días laborables (1 o 2 días libres por semana).".into(),
         });
     }
     if ![entrada, salida].iter().all(|hora| hora.minute() % 30 == 0 && hora.second() == 0) {
@@ -202,6 +204,25 @@ mod pruebas {
     #[test]
     fn horario_diurno_por_defecto_es_valido() {
         assert_eq!(validar_horario_base(&lun_vie(), h("08:00"), h("17:00"), 60).unwrap(), TipoJornada::Diurna);
+    }
+
+    #[test]
+    fn horario_con_4_o_7_dias_se_rechaza() {
+        let cuatro = &lun_vie()[..4];
+        let siete = [lun_vie(), vec![Weekday::Sat, Weekday::Sun]].concat();
+        for dias in [cuatro, &siete[..]] {
+            assert!(matches!(
+                validar_horario_base(dias, h("08:00"), h("17:00"), 60),
+                Err(ErrorApi::Validacion { codigo: "dias_laborables_invalidos", .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn horario_de_6_dias_es_valido() {
+        let seis = [lun_vie(), vec![Weekday::Sat]].concat();
+        assert_eq!(validar_horario_base(&seis, h("07:00"), h("15:00"), 60).unwrap(), TipoJornada::Diurna);
+        assert!(validar_horario_base(&lun_vie(), h("07:00"), h("15:00"), 60).is_ok());
     }
 
     #[test]
