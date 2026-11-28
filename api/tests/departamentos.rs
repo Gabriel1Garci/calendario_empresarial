@@ -9,6 +9,7 @@ use gestio_api::roles::Rol;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
+use comun::solicitudes::{departamento, pedir_vacaciones, persona_con_sesion};
 use comun::{app_de_prueba, crear_usuario, login, pedir};
 
 const CONTRASENA: &str = "clave-segura-123";
@@ -270,4 +271,27 @@ async fn departamento_inexistente_da_404(pool: MySqlPool) {
     .await;
     assert_eq!(estado, StatusCode::NOT_FOUND);
     assert_eq!(json["error"], "no_encontrado");
+}
+
+#[sqlx::test]
+async fn no_se_puede_bajar_el_limite_por_debajo_de_lo_aprobado(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = rrhh_con_sesion(&pool, &app).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 1).await;
+    // Dos personas de RRHH del departamento: sus solicitudes se autoaprueban y cuentan en él.
+    for correo in ["rrhh.uno@empresa.com", "rrhh.dos@empresa.com"] {
+        let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, correo, Rol::Rrhh, Some(dep)).await;
+        let (estado, json) = pedir_vacaciones(&app, &cookie_rrhh, "2027-03-03", "2027-03-03").await;
+        assert_eq!((estado, json["estado"].as_str()), (StatusCode::CREATED, Some("aprobada")));
+    }
+    let ruta = format!("/api/departamentos/{dep}/limites");
+
+    let (estado, _, json) =
+        pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"limite_por_dia": 1, "limite_por_hora": 1}))).await;
+    assert_eq!((estado, json["error"].as_str()), (StatusCode::CONFLICT, Some("limite_menor_que_aprobado")));
+    assert!(json["mensaje"].as_str().unwrap().contains("03/03/2027 (2 personas)"), "{json}");
+
+    let (estado, _, _) =
+        pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"limite_por_dia": 2, "limite_por_hora": 1}))).await;
+    assert_eq!(estado, StatusCode::OK);
 }

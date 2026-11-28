@@ -166,6 +166,22 @@ pub async fn pendientes_con_unidad(
     Ok(filas.into_iter().map(|(id,)| id).collect())
 }
 
+/// Solicitudes pendientes (de supervisor o de RRHH) de una persona, bloqueadas con `FOR UPDATE` hasta el final de
+/// la transacción. Es una lectura con bloqueo a propósito: no fija una lectura consistente antes de que el llamador
+/// haya bloqueado el departamento, y solo toca filas de esa persona (orden usuario, departamento, solicitudes).
+pub async fn pendientes_de_persona_para_actualizar(
+    conexion: &mut sqlx::MySqlConnection,
+    solicitante_id: u64,
+) -> Result<Vec<SolicitudFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, SolicitudFila>(
+        "SELECT * FROM solicitudes WHERE solicitante_id = ? AND estado IN ('pendiente_supervisor', 'pendiente_rrhh')          ORDER BY id FOR UPDATE",
+    )
+    .bind(solicitante_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas)
+}
+
 /// Solicitudes `pendiente_supervisor` de los departamentos que lidera esa persona (sin las suyas), por orden de envío.
 pub async fn pendientes_del_supervisor<'e, E: sqlx::MySqlExecutor<'e>>(
     ejecutor: E,

@@ -116,6 +116,40 @@ pub async fn aprobar_en_transaccion(
     devolver_a_las_que_compiten(conexion, actor_id, ip, solicitud, departamento, &unidades).await
 }
 
+/// Pasa una solicitud pendiente a `devuelta` con ese mensaje y audita `solicitud_devuelta`; si ya no está pendiente
+/// (p. ej. la devolvió una unidad anterior) no la toca. La solicitud ya está bloqueada por el llamador.
+async fn devolver_una(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    pendiente: &SolicitudFila,
+    mensaje: &str,
+) -> Result<(), ErrorApi> {
+    let Ok(estado_nuevo) = siguiente_estado(pendiente.estado, AccionSolicitud::Devolver) else { return Ok(()) };
+    let cambio = CambioDeEstado { mensaje_devolucion: Some(mensaje.to_string()), ..CambioDeEstado::a(estado_nuevo) };
+    repo::cambiar_estado(&mut *conexion, pendiente.id, &cambio).await?;
+    let anterior = Some(json!({"estado": pendiente.estado.codigo()}));
+    let nuevo = json!({"estado": estado_nuevo.codigo(), "mensaje_devolucion": mensaje});
+    auditar(&mut *conexion, actor_id, ip, "solicitud_devuelta", pendiente.id, anterior, nuevo).await
+}
+
+/// Devuelve todas las solicitudes pendientes de una persona con ese mensaje (p. ej. al cambiarla de departamento)
+/// y devuelve los ids. Las aprobadas no se tocan. El llamador ya bloqueó a la persona y su departamento anterior.
+pub async fn devolver_pendientes_de(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    solicitante_id: u64,
+    mensaje: &str,
+) -> Result<Vec<u64>, ErrorApi> {
+    let mut devueltas = Vec::new();
+    for pendiente in repo::pendientes_de_persona_para_actualizar(&mut *conexion, solicitante_id).await? {
+        devolver_una(&mut *conexion, actor_id, ip.clone(), &pendiente, mensaje).await?;
+        devueltas.push(pendiente.id);
+    }
+    Ok(devueltas)
+}
+
 /// Para cada unidad que con esta aprobación llegó al límite, devuelve (con su mensaje) a las solicitudes
 /// pendientes del departamento que la contienen; cada una recibe el mensaje de la primera unidad llena que tiene.
 async fn devolver_a_las_que_compiten(
@@ -129,14 +163,7 @@ async fn devolver_a_las_que_compiten(
     for unidad in unidades_llenas_del_departamento(&mut *conexion, departamento, unidades).await? {
         for id in repo::pendientes_con_unidad(&mut *conexion, departamento.id, unidad, aprobada.id).await? {
             let pendiente = repo::buscar_por_id_para_actualizar(&mut *conexion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-            // Ya no está pendiente (p. ej. la devolvió una unidad anterior): no se toca.
-            let Ok(estado_nuevo) = siguiente_estado(pendiente.estado, AccionSolicitud::Devolver) else { continue };
-            let mensaje = mensaje_devolucion(unidad);
-            let cambio = CambioDeEstado { mensaje_devolucion: Some(mensaje.clone()), ..CambioDeEstado::a(estado_nuevo) };
-            repo::cambiar_estado(&mut *conexion, id, &cambio).await?;
-            let anterior = Some(json!({"estado": pendiente.estado.codigo()}));
-            let nuevo = json!({"estado": estado_nuevo.codigo(), "mensaje_devolucion": mensaje});
-            auditar(&mut *conexion, actor_id, ip.clone(), "solicitud_devuelta", id, anterior, nuevo).await?;
+            devolver_una(conexion, actor_id, ip.clone(), &pendiente, &mensaje_devolucion(unidad)).await?;
         }
     }
     Ok(())

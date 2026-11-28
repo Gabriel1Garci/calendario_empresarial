@@ -11,6 +11,8 @@ use crate::departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::roles::Rol;
+use crate::solicitudes::reglas::MENSAJE_CAMBIO_DE_DEPARTAMENTO;
+use crate::solicitudes;
 use crate::usuarios::modelo::{
     normalizar_correo, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
 };
@@ -199,6 +201,9 @@ pub async fn editar(
     if se_muda || deja_de_ser_supervisor {
         quitar_supervisor_auditado(&mut transaccion, actor_id, &ip, id).await?;
     }
+    if se_muda {
+        devolver_pendientes_al_mudarse(&mut transaccion, actor_id, &ip, id, actual.departamento_id).await?;
+    }
     // Se relee la fila para comparar contra lo que realmente guardó la base (por ejemplo el escalado del salario).
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let (antes, despues) = diferencias(&a_json(&actual), &a_json(&guardado));
@@ -328,6 +333,29 @@ async fn quitar_supervisor_auditado(
         },
     )
     .await
+}
+
+/// Al cambiar de departamento, devuelve las solicitudes pendientes de la persona (las aprobadas no se tocan).
+/// Orden de bloqueo: la fila del usuario ya está bloqueada; luego el departamento anterior; luego las solicitudes.
+async fn devolver_pendientes_al_mudarse(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: &Option<String>,
+    usuario_id: u64,
+    departamento_anterior: Option<u64>,
+) -> Result<(), ErrorApi> {
+    if let Some(departamento_id) = departamento_anterior {
+        departamentos::repo::buscar_por_id_para_actualizar(&mut *conexion, departamento_id).await?;
+    }
+    solicitudes::aprobaciones::devolver_pendientes_de(
+        conexion,
+        actor_id,
+        ip.clone(),
+        usuario_id,
+        MENSAJE_CAMBIO_DE_DEPARTAMENTO,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Registra un evento de auditoría sobre un usuario, hecho por el usuario `actor_id`, dentro de la transacción.

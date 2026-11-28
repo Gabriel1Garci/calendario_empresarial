@@ -8,6 +8,7 @@ use gestio_api::roles::Rol;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
+use comun::solicitudes::{departamento, pedir_vacaciones, persona_con_sesion};
 use comun::{app_de_prueba, crear_usuario, login, pedir};
 
 const CONTRASENA: &str = "clave-segura-123";
@@ -650,4 +651,52 @@ async fn pagina_no_numerica_da_400_json(pool: MySqlPool) {
     let (estado, _, json) = pedir(&app, "GET", "/api/usuarios?pagina=abc", Some(&cookie), None).await;
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     assert_eq!(json["error"], "consulta_invalida");
+}
+
+#[sqlx::test]
+async fn cambiar_de_departamento_devuelve_las_pendientes(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (admin, cookie_admin) = admin_con_sesion(&pool, &app).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let origen = departamento(&pool, "Ventas", None, 2, 2).await;
+    let destino = departamento(&pool, "Soporte", None, 2, 2).await;
+    let (persona, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(origen)).await;
+    let (_, aprobada) = pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-01").await;
+    let aprobada = aprobada["id"].as_u64().unwrap();
+    let ruta = format!("/api/solicitudes/{aprobada}/aprobar-rrhh");
+    let (estado, _, _) = pedir(&app, "POST", &ruta, Some(&cookie_rrhh), Some(json!({}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (_, pendiente) = pedir_vacaciones(&app, &cookie, "2027-03-03", "2027-03-03").await;
+    let pendiente = pendiente["id"].as_u64().unwrap();
+
+    let ruta = format!("/api/usuarios/{persona}");
+    let (estado, _, _) = pedir(&app, "PUT", &ruta, Some(&cookie_admin), Some(json!({"departamento_id": destino}))).await;
+    assert_eq!(estado, StatusCode::OK);
+
+    let leer = |id: u64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>, u64)>(
+                "SELECT estado, mensaje_devolucion, departamento_id FROM solicitudes WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (estado, mensaje, dep) = leer(pendiente).await;
+    assert_eq!(estado, "devuelta");
+    assert_eq!(mensaje.as_deref(), Some("Cambiaste de departamento; vuelve a enviarla."));
+    assert_eq!(dep, origen);
+    let (estado, mensaje, dep) = leer(aprobada).await;
+    assert_eq!((estado.as_str(), mensaje, dep), ("aprobada", None, origen));
+    let (nuevo, actor) = comun::solicitudes::ultimo_evento(&pool, "solicitud_devuelta").await;
+    assert_eq!(actor, Some(admin));
+    assert_eq!(nuevo.unwrap()["estado"], "devuelta");
+    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE accion = 'solicitud_devuelta'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, 1);
 }
