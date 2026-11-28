@@ -173,7 +173,7 @@ test.describe('Solicitudes y cupos: dos personas, un cupo y la devolución autom
     await solicitudes.esperarEstado('Permiso de día', textoDia, `El día ${textoDia} ya no está disponible en tu departamento`);
 
     await solicitudes.abrirAjuste('Permiso de día', textoDia);
-    await solicitudes.esperarDiaBloqueadoEnElCalendario(dia);
+    await solicitudes.esperarDiaBloqueadoEnElCalendario(dia, diaSiguiente);
     await solicitudes.elegirNuevoDiaYReenviar(diaSiguiente);
     await solicitudes.esperarEstado('Permiso de día', textoDiaSiguiente, 'Pendiente del supervisor');
   });

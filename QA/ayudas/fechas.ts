@@ -1,5 +1,6 @@
 // Patrón Ayudante de prueba: fechas para los recorridos de solicitudes (días laborables lejos en el futuro).
-// Solo conoce los feriados fijos de Panamá (§6.4); los movibles caen en febrero–abril, lejos de los días que se piden.
+// Solo conoce los feriados fijos de Panamá (§6.4): en la base de QA solo están precargados esos (el Carnaval de la prueba 04
+// es de 2026 y queda desactivado). Si algún día se precargan feriados movibles, D podría caer en uno y la API rechazaría el permiso.
 
 /** Feriados fijos de Panamá como "MM-DD". */
 const feriadosFijos = new Set(['01-01', '01-09', '05-01', '11-03', '11-05', '11-10', '11-28', '12-08', '12-20', '12-25']);

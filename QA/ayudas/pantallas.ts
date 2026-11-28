@@ -329,9 +329,14 @@ class SelectorDeFecha {
     await this.pagina.getByRole('button', { name: /^(Aceptar|OK)$/ }).click();
   }
 
-  /** Un día bloqueado no se puede pulsar: o no aparece como botón o aparece deshabilitado. */
-  async esperarDiaBloqueado(fecha: Date) {
+  /**
+   * Prueba positiva de que `fecha` está bloqueado: en el mismo calendario abierto, un día vecino que sí se puede
+   * elegir aparece como botón habilitado (así se demuestra que la etiqueta y el mes son correctos), y `fecha`
+   * no aparece como botón o aparece deshabilitada.
+   */
+  async esperarDiaBloqueado(fecha: Date, vecinoElegible: Date) {
     await this.irAlMes(fecha);
+    await expect(this.botonDelDia(vecinoElegible)).toBeEnabled();
     const boton = this.botonDelDia(fecha);
     if ((await boton.count()) > 0) await expect(boton).toBeDisabled();
   }
@@ -392,15 +397,16 @@ export class PantallaMisSolicitudes {
     await this.enviar();
   }
 
-  /** Abre "Ajustar y reenviar" de una devuelta y comprueba que su día original ya no se puede elegir. */
+  /** Abre el formulario "Ajustar y reenviar" de una devuelta. */
   async abrirAjuste(tipo: string, fechas: string) {
     await this.fila(tipo, fechas).getByRole('button', { name: 'Ajustar y reenviar' }).click();
     await expect(this.dialogo).toBeVisible();
   }
 
-  async esperarDiaBloqueadoEnElCalendario(fecha: Date) {
+  /** Abre el calendario de inicio y comprueba que `fecha` no se puede elegir mientras `vecinoElegible` sí. */
+  async esperarDiaBloqueadoEnElCalendario(fecha: Date, vecinoElegible: Date) {
     await this.dialogo.getByLabel('Fecha de inicio', { exact: true }).click();
-    await this.selector.esperarDiaBloqueado(fecha);
+    await this.selector.esperarDiaBloqueado(fecha, vecinoElegible);
   }
 
   /** Con el calendario de inicio abierto elige el nuevo día, elige el mismo como fin y reenvía. */
