@@ -68,6 +68,7 @@ MockClient _cliente({http.Response Function(http.Request)? alEscribir}) {
 }
 
 Future<void> _abrirCatalogos(WidgetTester tester, MockClient red) async {
+  // flutter_test pinta con la fuente Ahem (~2x más ancha que las reales): a 1280 no caben los 5 botones del menú de RRHH.
   tester.view.physicalSize = const Size(1600, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

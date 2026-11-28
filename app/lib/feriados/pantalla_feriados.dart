@@ -43,6 +43,7 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
     } catch (_) {
       if (mounted) setState(() => _errorDeAccion = mensajeSinConexion);
     }
+    if (!mounted) return;
     ref.invalidate(listaFeriadosProvider(_anio));
   }
 
@@ -141,7 +142,10 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
                 for (final anio in [_anioActual - 1, _anioActual, _anioActual + 1])
                   DropdownMenuItem(value: anio, child: Text('Año $anio')),
               ],
-              onChanged: (anio) => setState(() => _anio = anio ?? _anio),
+              onChanged: (anio) => setState(() {
+                _anio = anio ?? _anio;
+                _errorDeAccion = null;
+              }),
             ),
             if (_errorDeAccion != null)
               Padding(
