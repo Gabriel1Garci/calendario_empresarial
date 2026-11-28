@@ -117,7 +117,12 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
   }
 
   Future<DateTime?> _elegirDia({required DateTime primero, DateTime? actual}) {
-    final inicial = (actual != null && (_disponibilidad?.seleccionable(actual, _tipo) ?? true))
+    // La fecha actual solo sirve de inicio si está dentro de la ventana y se puede elegir (el selector lo exige).
+    final ultimo = _hoy.add(const Duration(days: _diasPorAdelante));
+    final inicial = (actual != null &&
+            !actual.isBefore(primero) &&
+            !actual.isAfter(ultimo) &&
+            (_disponibilidad?.seleccionable(actual, _tipo) ?? true))
         ? actual
         : _primerDiaElegible(primero);
     if (inicial == null) return Future.value();

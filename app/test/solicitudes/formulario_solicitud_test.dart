@@ -91,4 +91,17 @@ void main() {
     expect(find.textContaining('09:30'), findsOneWidget);
     expect(find.textContaining('ya no está disponible'), findsOneWidget);
   });
+
+  test('franjas_del_horario_diurno_van_de_30_en_30', () {
+    final franjas = franjasDelHorario('08:00', '10:00');
+    expect(franjas, ['08:00', '08:30', '09:00', '09:30', '10:00']);
+  });
+
+  test('franjas_del_horario_que_cruza_medianoche', () {
+    final franjas = franjasDelHorario('22:00', '06:00');
+    expect(franjas.length, 17);
+    expect(franjas.first, '22:00');
+    expect(franjas.sublist(0, 5), ['22:00', '22:30', '23:00', '23:30', '00:00']);
+    expect(franjas.last, '06:00');
+  });
 }

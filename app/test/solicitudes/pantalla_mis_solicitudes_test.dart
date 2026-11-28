@@ -10,19 +10,26 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
+import 'package:app/feriados/feriados_api.dart';
 import 'package:app/solicitudes/pantalla_mis_solicitudes.dart';
 import 'package:app/solicitudes/solicitudes_api.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
-Map<String, Object?> _solicitud(int id, String estado, {String? motivo, String? mensaje, String tipo = 'vacaciones'}) => {
+Map<String, Object?> _solicitud(int id, String estado, {
+  String? motivo,
+  String? mensaje,
+  String tipo = 'vacaciones',
+  String inicio = '2027-03-01',
+  String fin = '2027-03-05',
+}) => {
   'id': id,
   'solicitante': {'id': 1, 'nombre_completo': 'Ana Prueba'},
   'departamento': {'id': 1, 'nombre': 'Ventas'},
   'tipo': tipo,
   'tipo_permiso': null,
-  'fecha_inicio': '2027-03-01',
-  'fecha_fin': '2027-03-05',
+  'fecha_inicio': inicio,
+  'fecha_fin': fin,
   'hora_inicio': null,
   'hora_fin': null,
   'comentario': null,
@@ -172,5 +179,63 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(registro, ['POST /api/solicitudes/7/cancelar', 'GET /api/solicitudes/mias']);
+  });
+
+  testWidgets('cancelar_se_ofrece_en_pendientes_devueltas_y_aprobadas_futuras', (tester) async {
+    final permitidas = [
+      _solicitud(1, 'pendiente_supervisor'),
+      _solicitud(2, 'pendiente_rrhh'),
+      _solicitud(3, 'devuelta', mensaje: 'x'),
+      _solicitud(4, 'aprobada'),
+    ];
+    await _abrirPantalla(tester, _cliente([], permitidas));
+    expect(find.widgetWithText(OutlinedButton, 'Cancelar'), findsNWidgets(4));
+  });
+
+  testWidgets('cancelar_no_se_ofrece_en_aprobadas_que_ya_empezaron_ni_en_rechazadas_o_canceladas', (tester) async {
+    final ahora = DateTime.now();
+    final hoy = fechaParaApi(DateTime(ahora.year, ahora.month, ahora.day));
+    final noPermitidas = [
+      _solicitud(5, 'aprobada', inicio: '2020-01-01', fin: '2020-01-02'),
+      _solicitud(6, 'aprobada', inicio: hoy, fin: hoy),
+      _solicitud(7, 'rechazada', motivo: 'x'),
+      _solicitud(8, 'cancelada'),
+    ];
+    await _abrirPantalla(tester, _cliente([], noPermitidas));
+    expect(find.widgetWithText(OutlinedButton, 'Cancelar'), findsNothing);
+  });
+
+  testWidgets('ajustar_y_reenviar_precarga_el_formulario_y_envia_put', (tester) async {
+    final registro = <String>[];
+    final cuerpos = <String>[];
+    final red = _cliente(registro, [_solicitud(7, 'devuelta', mensaje: 'Sin cupo.')], cuerpos: cuerpos);
+    await _abrirPantalla(tester, red);
+    registro.clear();
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Ajustar y reenviar'));
+    await tester.pumpAndSettle();
+    expect(find.text('01/03/2027'), findsOneWidget);
+    expect(find.text('05/03/2027'), findsOneWidget);
+    expect(find.text('Vacaciones'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+    await tester.pumpAndSettle();
+
+    expect(registro, ['GET /api/solicitudes/disponibilidad', 'PUT /api/solicitudes/7', 'GET /api/solicitudes/mias']);
+    final cuerpo = jsonDecode(cuerpos.single) as Map<String, dynamic>;
+    expect(cuerpo['fecha_inicio'], '2027-03-01');
+    expect(cuerpo['fecha_fin'], '2027-03-05');
+  });
+
+  testWidgets('reenviar_una_devuelta_con_fechas_pasadas_abre_el_calendario_sin_fallar', (tester) async {
+    final red = _cliente([], [_solicitud(7, 'devuelta', mensaje: 'x', inicio: '2020-01-01', fin: '2020-01-02')]);
+    await _abrirPantalla(tester, red);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Ajustar y reenviar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextFormField, '01/01/2020'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DatePickerDialog), findsOneWidget);
   });
 }
