@@ -265,7 +265,7 @@ git push
 
 ---
 
-### Task 5: Web — departamentos, menú de RRHH y departamento en el formulario de usuario
+### Task 5: Web — departamentos, menú de RRHH y departamento en el formulario de usuario ✓
 
 **Files:**
 - Create: `app/lib/departamentos/{departamentos_api,lista_departamentos,pantalla_departamentos,formulario_departamento,dialogo_limites,dialogo_horario}.dart`, `app/test/departamentos/pantalla_departamentos_test.dart`
@@ -281,7 +281,7 @@ git push
   - `UsuarioAdmin.departamentoId: int?`. El formulario de usuario (solo Admin) tiene un desplegable **Departamento** con "Sin departamento" + `listar()`; al editar envía `departamento_id` (número o `null`). La tabla de usuarios muestra la columna **Departamento** (nombre, o "—").
 - Pantalla: tabla con columnas *Nombre, Supervisor, Límite por día, Límite por hora, Horario, Personas, Acciones* (botones *Editar*, *Límites*, *Horario*) y botón *Nuevo departamento*. Los diálogos muestran dentro el `mensaje` de la API ante 400/409 (mismo patrón que `FormularioUsuario`). El diálogo de horario usa 7 `FilterChip` (Lun…Dom) y desplegables de horas en pasos de 30 min (`00:00`…`23:30`) y de almuerzo (`0, 30, 60, 90, 120`), así no se pueden elegir horas fuera de bloque.
 
-- [ ] **Step 1: Pruebas de widgets** (`MockClient` como en `pantalla_usuarios_test.dart`):
+- [x] **Step 1: Pruebas de widgets** (`MockClient` como en `pantalla_usuarios_test.dart`):
   - `rrhh_ve_departamentos_en_el_menu_y_la_tabla`: con sesión rrhh, el menú tiene *Departamentos* y la tabla muestra `Ventas`, `Lun–Vie 08:00–17:00 · diurna` y `Sin supervisor`.
   - `limite_rechazado_muestra_el_mensaje_de_la_api`: el PUT de límites responde 409 `limite_menor_que_aprobado` y el diálogo sigue abierto mostrando el `mensaje`.
   - `horario_que_excede_el_maximo_muestra_el_mensaje`: 400 `horario_excede_maximo_legal` → se ve el mensaje.
@@ -289,10 +289,10 @@ git push
   - En `rutas_test.dart`: `colaborador_y_admin_no_entran_a_departamentos` (redirige a `/`).
   - En `pantalla_usuarios_test.dart`: `admin_elige_departamento_al_editar` (el PUT lleva `departamento_id`).
   - `resumen_de_horario`: `["lun","mie","vie"]` → `"Lun, Mié, Vie …"`; `["lun".."sab"]` → `"Lun–Sáb …"`.
-- [ ] **Step 2: Correr y ver que fallan** — `Push-Location app; flutter test; Pop-Location`.
-- [ ] **Step 3: Implementar** los archivos de las Interfaces.
-- [ ] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
-- [ ] **Step 5: Commit y push** — `feat(app): pantalla de departamentos, menú de RRHH y departamento del usuario`.
+- [x] **Step 2: Correr y ver que fallan** — `Push-Location app; flutter test; Pop-Location`.
+- [x] **Step 3: Implementar** los archivos de las Interfaces.
+- [x] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
+- [x] **Step 5: Commit y push** — `feat(app): pantalla de departamentos, menú de RRHH y departamento del usuario`.
 
 ---
 
