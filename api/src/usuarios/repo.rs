@@ -112,6 +112,7 @@ pub async fn buscar_por_id_para_actualizar(
 }
 
 /// Bloquea la fila del usuario en modo compartido (`LOCK IN SHARE MODE`, el `FOR SHARE` de MariaDB) hasta el final de
+/// la transacción. Se usa para quien decide una solicitud: escribir `decidida_*_por` (clave foránea a `usuarios`) ya
 /// toma ese bloqueo compartido, y tomarlo antes que el del departamento evita un deadlock con `editar` (que bloquea
 /// usuario y luego departamento).
 pub async fn bloquear_para_lectura(conexion: &mut sqlx::MySqlConnection, id: u64) -> Result<(), ErrorApi> {
