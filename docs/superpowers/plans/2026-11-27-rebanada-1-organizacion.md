@@ -160,7 +160,7 @@ git push
 
 ---
 
-### Task 2: API de departamentos (supervisor, límites y horario)
+### Task 2: API de departamentos (supervisor, límites y horario) ✓
 
 **Files:**
 - Create: `api/src/departamentos/{modelo,repo,servicio,rutas}.rs`, `api/tests/departamentos.rs`
@@ -193,7 +193,7 @@ git push
   - Horario: `dias_desde_codigos` + `hora_desde_texto` + `validar_horario_base`; guardar con `INSERT … ON DUPLICATE KEY UPDATE` sobre `(departamento_id, hoy)`.
   - Departamento inexistente → 404. Cada cambio audita (entidad `departamento`) solo los campos que cambiaron; sin cambios, sin evento.
 
-- [ ] **Step 1: Pruebas de integración en `api/tests/departamentos.rs`** (ayudante local `rrhh_con_sesion` como `admin_con_sesion` de `usuarios.rs`):
+- [x] **Step 1: Pruebas de integración en `api/tests/departamentos.rs`** (ayudante local `rrhh_con_sesion` como `admin_con_sesion` de `usuarios.rs`):
   - `rrhh_crea_departamento_con_valores_por_defecto`: POST `{"nombre":"  Ventas "}` → 201, `nombre == "Ventas"`, límites 1/1, `horario.dias_laborables == ["lun","mar","mie","jue","vie"]`, `hora_entrada == "08:00"`, `tipo_jornada == "diurna"`, `horas_efectivas == "8"`; hay evento `departamento_creado`.
   - `nombre_repetido_sin_importar_mayusculas_da_409`: crear `"Ventas"` y luego `"ventas"` → 409 `departamento_duplicado`.
   - `solo_rrhh_escribe_y_admin_lee`: colaborador → GET 403; admin → GET 200 y POST 403.
@@ -202,10 +202,10 @@ git push
   - `limites_validos_e_invalidos`: `{2,3}` → 200 y evento `limites_cambiados` con `valor_anterior == {"limite_por_dia":1,"limite_por_hora":1}`; `{0,1}` → 400 `limite_invalido`; `{-1,1}` y `{"dos",1}` → 400 `cuerpo_invalido`.
   - `horario_nocturno_valido_y_exceso_rechazado`: `22:00–06:00` almuerzo 60 → 200 `tipo_jornada == "nocturna"`, `vigente_desde == hoy`; `21:00–06:00` → 400 `horario_excede_maximo_legal`; `08:15` → 400 `horario_fuera_de_bloques`; dos cambios el mismo día dejan **una sola** fila de hoy en `horarios_base`.
   - `departamento_inexistente_da_404`: `PUT /api/departamentos/9999/limites` → 404.
-- [ ] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --test departamentos` → 404 en todas.
-- [ ] **Step 3: Implementar `modelo.rs`, `repo.rs`, `servicio.rs`, `rutas.rs`** y registrar las rutas en `app.rs`.
-- [ ] **Step 4: Correr todo** — `cargo test` y `cargo clippy --all-targets -- -D warnings` (dentro de Docker) → PASS.
-- [ ] **Step 5: Commit y push** — `feat(departamentos): API de departamentos, supervisor, límites y horario base`.
+- [x] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test --test departamentos` → 404 en todas.
+- [x] **Step 3: Implementar `modelo.rs`, `repo.rs`, `servicio.rs`, `rutas.rs`** y registrar las rutas en `app.rs`.
+- [x] **Step 4: Correr todo** — `cargo test` y `cargo clippy --all-targets -- -D warnings` (dentro de Docker) → PASS.
+- [x] **Step 5: Commit y push** — `feat(departamentos): API de departamentos, supervisor, límites y horario base`.
 
 ---
 
