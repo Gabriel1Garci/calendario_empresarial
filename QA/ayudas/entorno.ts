@@ -36,3 +36,23 @@ export const rrhh = {
   /** La que el Admin le asigna cuando la olvida. */
   contrasenaTemporal: 'TemporalRrhh12345',
 };
+
+/** Persona de RRHH que usa el recorrido de organización (la crea el admin; solo existe en la base de QA). */
+export const rrhhOrganizacion = {
+  nombre: 'Olga',
+  apellido: 'Organiza',
+  cedula: '8-111-2222',
+  correo: 'olga.organiza@gestio.test',
+  contrasenaInicial: 'InicialOlga12345',
+  contrasenaNueva: 'DefinitivaOlga12345',
+};
+
+/** Supervisor que el recorrido de organización ubica en Ventas y luego asigna como su supervisor. */
+export const supervisorVentas = {
+  nombre: 'Sergio',
+  apellido: 'Supervisa',
+  cedula: '8-333-4444',
+  correo: 'sergio.supervisa@gestio.test',
+  contrasenaInicial: 'InicialSergio12345',
+  contrasenaNueva: 'DefinitivaSergio12345',
+};

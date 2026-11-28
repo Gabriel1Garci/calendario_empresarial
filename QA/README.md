@@ -7,6 +7,7 @@ Pruebas con [Playwright](https://playwright.dev) que recorren la aplicación rea
 - `pruebas/01-salud-y-seguridad.spec.ts`: la web responde 200 con CSP, `X-Content-Type-Options` y `Referrer-Policy`; `/api/salud`; un login sin `X-Gestio` se rechaza (403 `csrf`); una ruta interna como `/usuarios` entrega la app.
 - `pruebas/02-recorrido-admin-colaborador.spec.ts`: el admin inicial entra y cambia su contraseña, la cookie `gl_sesion` es `httpOnly`, el admin falla 6 veces y nunca se bloquea, crea un colaborador; el colaborador entra en otra ventana, cambia su contraseña y no ve el menú Usuarios; falla 5 veces y queda bloqueado; el admin lo desbloquea; el admin crea una persona de RRHH que ve Usuarios de solo lectura y asigna una contraseña temporal al colaborador; el admin se la asigna a RRHH; al final el admin desactiva al colaborador (su sesión se cierra); la auditoría registró todas esas acciones.
 - `pruebas/03-consola-sin-errores-csp.spec.ts`: la consola del navegador no muestra violaciones de CSP ni excepciones.
+- `pruebas/04-organizacion-rrhh.spec.ts`: el admin crea una persona de RRHH y un supervisor; RRHH ve las cinco opciones de su menú, crea el departamento Ventas, ve rechazado un horario nocturno de 8 h efectivas, guarda 22:00–06:00 (nocturna) y sube los límites a 2/3; el admin ubica al supervisor en Ventas y RRHH lo asigna como supervisor; RRHH ve los feriados precargados de 2026, agrega Carnaval y lo desactiva, y crea el tipo de permiso Mudanza sin goce; la auditoría registró todo.
 
 ## Requisitos
 
