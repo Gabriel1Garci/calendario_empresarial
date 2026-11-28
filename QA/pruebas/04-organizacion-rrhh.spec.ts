@@ -80,9 +80,15 @@ test.describe('Organización: departamentos, feriados y catálogos con RRHH', ()
     const inicio = new PantallaInicio(paginaRrhh);
     await inicio.esperarSaludo(rrhhOrganizacion.nombre, 'Recursos Humanos');
     // Con la ventana de 1280 px las cinco opciones deben caber en la barra superior.
-    for (const opcion of ['Inicio', 'Usuarios', 'Departamentos', 'Feriados', 'Catálogos']) {
+    for (const opcion of ['Inicio', 'Usuarios', 'Organización', 'Mis solicitudes', 'Aprobaciones']) {
       await expect(inicio.menu(opcion)).toBeVisible();
     }
+    // Departamentos, Feriados y Catálogos se llegan por el desplegable "Organización".
+    await inicio.menu('Organización').click();
+    for (const entrada of PantallaInicio.entradasDeOrganizacion) {
+      await expect(paginaRrhh.getByRole('menuitem', { name: entrada, exact: true })).toBeVisible();
+    }
+    await paginaRrhh.keyboard.press('Escape');
   });
 
   test('RRHH crea el departamento Ventas', async () => {

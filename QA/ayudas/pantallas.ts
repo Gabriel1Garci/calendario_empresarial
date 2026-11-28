@@ -52,7 +52,16 @@ export class PantallaInicio {
     return this.pagina.getByRole('button', { name: nombre, exact: true });
   }
 
+  /** Pantallas de configuración que el menú agrupa bajo el desplegable "Organización". */
+  static readonly entradasDeOrganizacion = ['Departamentos', 'Feriados', 'Catálogos'];
+
+  /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización". */
   async irA(nombre: string) {
+    if (PantallaInicio.entradasDeOrganizacion.includes(nombre)) {
+      await this.menu('Organización').click();
+      await this.pagina.getByRole('menuitem', { name: nombre, exact: true }).click();
+      return;
+    }
     await this.menu(nombre).click();
   }
 }
@@ -287,18 +296,6 @@ export class PantallaCatalogos {
   }
 }
 
-/**
- * Abre una pantalla desde el menú superior. Con 7 entradas (RRHH) las últimas pueden quedar fuera de la ventana de
- * 1280 px dentro del menú desplazable de Flutter, donde Playwright no logra pulsarlas: en ese caso se navega a la ruta.
- */
-async function abrirDesdeMenu(pagina: Page, nombre: string, ruta: string) {
-  try {
-    await pagina.getByRole('button', { name: nombre, exact: true }).click({ timeout: 3000 });
-  } catch {
-    await pagina.goto(ruta);
-  }
-}
-
 /** El selector de fecha de Flutter (en inglés): se avanza de mes hasta ver el mes pedido y se pulsa o inspecciona el día. */
 class SelectorDeFecha {
   constructor(private readonly pagina: Page) {}
@@ -354,7 +351,7 @@ export class PantallaMisSolicitudes {
   }
 
   async abrirDesdeMenu() {
-    await abrirDesdeMenu(this.pagina, 'Mis solicitudes', '/solicitudes');
+    await new PantallaInicio(this.pagina).irA('Mis solicitudes');
     await this.esperarVisible();
   }
 
@@ -431,7 +428,7 @@ export class PantallaAprobaciones {
   }
 
   async abrirDesdeMenu() {
-    await abrirDesdeMenu(this.pagina, 'Aprobaciones', '/aprobaciones');
+    await new PantallaInicio(this.pagina).irA('Aprobaciones');
     await expect(texto(this.pagina, /Bandeja del supervisor|Aprobación final de RRHH/)).toBeVisible();
   }
 

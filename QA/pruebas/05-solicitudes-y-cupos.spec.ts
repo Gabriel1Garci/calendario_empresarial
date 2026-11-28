@@ -155,8 +155,10 @@ test.describe('Solicitudes y cupos: dos personas, un cupo y la devolución autom
     await bandeja.esperarEnBandeja(nombreBeto, 'Permiso de día');
     await expect(bandeja.fila(nombreAna, 'Vacaciones').getByRole('cell').first()).toHaveText('1');
     await expect(bandeja.fila(nombreBeto, 'Permiso de día').getByRole('cell').first()).toHaveText('2');
-    await expect(bandeja.fila(nombreAna, 'Vacaciones')).toContainText(new RegExp(`personas? fuera el ${textoDia}`));
-    await expect(bandeja.fila(nombreBeto, 'Permiso de día')).toContainText(new RegExp(`personas? fuera el ${textoDia}`));
+    // Total fuera = aprobadas de día completo (0) + franja más ocupada (0) + la propia solicitud (1). Las dos están
+    // pendientes de RRHH, así que ninguna cuenta a la otra: cada fila avisa exactamente "1 persona fuera".
+    await expect(bandeja.fila(nombreAna, 'Vacaciones')).toContainText(`1 persona fuera el ${textoDia}`);
+    await expect(bandeja.fila(nombreBeto, 'Permiso de día')).toContainText(`1 persona fuera el ${textoDia}`);
 
     await bandeja.aprobar(nombreAna, 'Vacaciones');
     await bandeja.esperarFueraDeLaBandeja(nombreAna, 'Vacaciones');
