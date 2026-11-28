@@ -103,3 +103,11 @@ impl From<sqlx::Error> for ErrorApi {
         ErrorApi::Interno(error.into())
     }
 }
+
+/// Indica si el error de SQLx es "clave unica repetida" (error 1062 de MariaDB).
+pub fn es_clave_duplicada(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|e| e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+        .is_some_and(|e| e.number() == 1062)
+}
