@@ -76,6 +76,21 @@ void main() {
     }
   });
 
+  testWidgets('gerencia_no_entra_a_solicitudes_y_colaborador_no_entra_a_aprobaciones', (tester) async {
+    for (final (rol, ruta) in [('gerencia', '/solicitudes'), ('colaborador', '/aprobaciones')]) {
+      await _abrirAplicacion(tester, _clienteConSesion(rol));
+      final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+
+      contenedor.read(rutasProvider).go(ruta);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hola, Ana'), findsOneWidget, reason: rol);
+      expect(find.text('Próximamente'), findsNothing, reason: rol);
+      expect(find.text('Nueva solicitud'), findsNothing, reason: rol);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('refrescar en /usuarios como admin vuelve a la pantalla de usuarios', (tester) async {
     // Simula abrir el navegador directamente en /usuarios (deep link / refresco).
     tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';

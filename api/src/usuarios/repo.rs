@@ -111,6 +111,15 @@ pub async fn buscar_por_id_para_actualizar(
     Ok(usuario)
 }
 
+/// Bloquea la fila del usuario en modo compartido (`LOCK IN SHARE MODE`, el `FOR SHARE` de MariaDB) hasta el final de
+/// la transacción. Se usa para quien decide una solicitud: escribir `decidida_*_por` (clave foránea a `usuarios`) ya
+/// toma ese bloqueo compartido, y tomarlo antes que el del departamento evita un deadlock con `editar` (que bloquea
+/// usuario y luego departamento).
+pub async fn bloquear_para_lectura(conexion: &mut sqlx::MySqlConnection, id: u64) -> Result<(), ErrorApi> {
+    sqlx::query("SELECT id FROM usuarios WHERE id = ? LOCK IN SHARE MODE").bind(id).fetch_optional(conexion).await?;
+    Ok(())
+}
+
 /// Ids de los administradores que pueden entrar (activos y no bloqueados), bloqueando esas filas hasta el final
 /// de la transacción. Un admin bloqueado no cuenta: si fuera el único que quedara, nadie podría desbloquearlo.
 /// El bloqueo hace que dos peticiones simultáneas no puedan quitar a la vez a los dos últimos admins.
@@ -124,7 +133,8 @@ pub async fn bloquear_admins_utilizables(conexion: &mut sqlx::MySqlConnection) -
 /// Guarda los campos editables del usuario (ya validados) y actualiza `actualizado_en`.
 pub async fn actualizar<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E, usuario: &Usuario) -> Result<(), ErrorApi> {
     sqlx::query(
-        "UPDATE usuarios SET nombre = ?, apellido = ?, cedula = ?, correo = ?, rol = ?, departamento_id = ?,          fecha_ingreso = ?, salario_mensual = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+        "UPDATE usuarios SET nombre = ?, apellido = ?, cedula = ?, correo = ?, rol = ?, departamento_id = ?, \
+         fecha_ingreso = ?, salario_mensual = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
     )
     .bind(&usuario.nombre)
     .bind(&usuario.apellido)
@@ -175,7 +185,8 @@ pub async fn guardar_contrasena_temporal<'e, E: sqlx::MySqlExecutor<'e>>(
     hash: &str,
 ) -> Result<(), ErrorApi> {
     sqlx::query(
-        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = TRUE, intentos_fallidos = 0,          bloqueado = FALSE, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+        "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = TRUE, intentos_fallidos = 0, \
+         bloqueado = FALSE, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
     )
     .bind(hash)
     .bind(id)

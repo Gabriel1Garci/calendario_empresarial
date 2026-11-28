@@ -12,6 +12,8 @@ import '../catalogos/pantalla_catalogos.dart';
 import '../departamentos/pantalla_departamentos.dart';
 import '../feriados/pantalla_feriados.dart';
 import '../inicio/pantalla_inicio.dart';
+import '../solicitudes/pantalla_aprobaciones.dart';
+import '../solicitudes/pantalla_mis_solicitudes.dart';
 import '../usuarios/pantalla_usuarios.dart';
 import '../usuarios/roles.dart';
 
@@ -23,6 +25,8 @@ const _rutaUsuarios = '/usuarios';
 const _rutaDepartamentos = '/departamentos';
 const _rutaFeriados = '/feriados';
 const _rutaCatalogos = '/catalogos';
+const _rutaSolicitudes = '/solicitudes';
+const _rutaAprobaciones = '/aprobaciones';
 const _parametroDesde = 'desde';
 
 /// Roles que pueden abrir cada ruta protegida; las rutas que no están aquí las ve cualquier sesión válida.
@@ -31,6 +35,8 @@ const rolesPorRuta = {
   _rutaDepartamentos: rolesConAccesoAOrganizacion,
   _rutaFeriados: rolesConAccesoAOrganizacion,
   _rutaCatalogos: rolesConAccesoAOrganizacion,
+  _rutaSolicitudes: rolesQueSolicitan,
+  _rutaAprobaciones: rolesQueAprueban,
 };
 
 /// El enrutador vive en un provider para crearse una sola vez y poder leerlo desde la app y las pruebas.
@@ -55,6 +61,8 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaDepartamentos, builder: (_, _) => const PantallaDepartamentos()),
       GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaFeriados()),
       GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaCatalogos()),
+      GoRoute(path: _rutaSolicitudes, builder: (_, _) => const PantallaMisSolicitudes()),
+      GoRoute(path: _rutaAprobaciones, builder: (_, _) => const PantallaAprobaciones()),
     ],
   );
   ref.onDispose(() {

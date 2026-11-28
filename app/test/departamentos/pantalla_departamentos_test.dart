@@ -13,6 +13,8 @@ import 'package:app/auth/sesion.dart';
 import 'package:app/departamentos/departamentos_api.dart';
 import 'package:app/main.dart';
 
+import '../apoyo/menu_organizacion.dart';
+
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
 const _ventas = {
@@ -66,8 +68,7 @@ Future<void> _abrirDepartamentos(WidgetTester tester, MockClient red) async {
     ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(TextButton, 'Departamentos'));
-  await tester.pumpAndSettle();
+  await irAOrganizacion(tester, 'Departamentos');
 }
 
 http.Response _rechazo(int estado, String codigo, String mensaje) =>
@@ -77,7 +78,7 @@ void main() {
   testWidgets('rrhh_ve_departamentos_en_el_menu_y_la_tabla', (tester) async {
     await _abrirDepartamentos(tester, _cliente([]));
 
-    expect(find.widgetWithText(TextButton, 'Departamentos'), findsOneWidget);
+    expect(find.text('Organización'), findsOneWidget);
     expect(find.text('Ventas'), findsOneWidget);
     expect(find.text('Lun–Vie 08:00–17:00 · diurna'), findsOneWidget);
     expect(find.text('Sin supervisor'), findsOneWidget);

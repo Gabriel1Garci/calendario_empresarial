@@ -132,6 +132,21 @@ pub async fn horario_vigente<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(horario)
 }
 
+/// Todos los horarios base de un departamento, del más antiguo al más reciente (por `vigente_desde`).
+pub async fn horarios_del_departamento<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    departamento_id: u64,
+) -> Result<Vec<HorarioBaseFila>, ErrorApi> {
+    let horarios = sqlx::query_as::<_, HorarioBaseFila>(
+        "SELECT departamento_id, vigente_desde, dias_laborables, hora_entrada, hora_salida, almuerzo_minutos \
+         FROM horarios_base WHERE departamento_id = ? ORDER BY vigente_desde",
+    )
+    .bind(departamento_id)
+    .fetch_all(ejecutor)
+    .await?;
+    Ok(horarios)
+}
+
 /// Guarda el horario que rige desde `vigente_desde`; si ya había uno para esa fecha, lo reemplaza.
 pub async fn guardar_horario<'e, E: sqlx::MySqlExecutor<'e>>(
     ejecutor: E,
@@ -202,13 +217,34 @@ pub async fn candidatos_a_supervisor<'e, E: sqlx::MySqlExecutor<'e>>(
 }
 
 /// Ausencias aprobadas desde `desde`, por día y por franja, para no bajar los cupos por debajo de ellas.
+/// Cuenta personas distintas por unidad (`cupos_solicitud`) solo de solicitudes `aprobada` de este departamento.
+/// Dependencia en un solo sentido: `solicitudes` ya usa `departamentos`, así que aquí se consulta la tabla con SQL
+/// propio en vez de llamar a `solicitudes::repo` (que crearía un ciclo entre módulos).
 pub async fn ocupacion_aprobada_futura(
-    _conexion: &mut sqlx::MySqlConnection,
-    _departamento_id: u64,
-    _desde: NaiveDate,
+    conexion: &mut sqlx::MySqlConnection,
+    departamento_id: u64,
+    desde: NaiveDate,
 ) -> Result<(Vec<OcupacionDia>, Vec<OcupacionFranja>), ErrorApi> {
-    // La tabla de solicitudes nace en la rebanada 2; allí se completa esta consulta.
-    Ok((vec![], vec![]))
+    let filas: Vec<(NaiveDate, Option<NaiveTime>, i64)> = sqlx::query_as(
+        "SELECT c.fecha, c.franja_inicio, COUNT(DISTINCT s.solicitante_id) FROM cupos_solicitud c \
+         JOIN solicitudes s ON s.id = c.solicitud_id \
+         WHERE s.departamento_id = ? AND s.estado = 'aprobada' AND c.fecha >= ? \
+         GROUP BY c.fecha, c.franja_inicio ORDER BY c.fecha, c.franja_inicio",
+    )
+    .bind(departamento_id)
+    .bind(desde)
+    .fetch_all(&mut *conexion)
+    .await?;
+    let mut dias = Vec::new();
+    let mut franjas = Vec::new();
+    for (fecha, franja, personas) in filas {
+        let personas = u32::try_from(personas).unwrap_or(u32::MAX);
+        match franja {
+            None => dias.push(OcupacionDia { fecha, personas }),
+            Some(inicio) => franjas.push(OcupacionFranja { fecha, inicio, personas }),
+        }
+    }
+    Ok((dias, franjas))
 }
 
 /// Si el usuario lidera un departamento, le quita el supervisor y devuelve el id de ese departamento.

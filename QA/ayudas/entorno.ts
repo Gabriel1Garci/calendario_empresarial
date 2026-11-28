@@ -56,3 +56,43 @@ export const supervisorVentas = {
   contrasenaInicial: 'InicialSergio12345',
   contrasenaNueva: 'DefinitivaSergio12345',
 };
+
+/** Persona de RRHH que usa el recorrido de solicitudes y cupos (solo existe en la base de QA). */
+export const rrhhSolicitudes = {
+  nombre: 'Raúl',
+  apellido: 'Revisa',
+  cedula: '8-555-6666',
+  correo: 'raul.revisa@gestio.test',
+  contrasenaInicial: 'InicialRaul12345',
+  contrasenaNueva: 'DefinitivaRaul12345',
+};
+
+/** Supervisora del departamento Operaciones. */
+export const supervisoraOperaciones = {
+  nombre: 'Sonia',
+  apellido: 'Supervisora',
+  cedula: '8-777-8888',
+  correo: 'sonia.supervisora@gestio.test',
+  contrasenaInicial: 'InicialSonia12345',
+  contrasenaNueva: 'DefinitivaSonia12345',
+};
+
+/** Colaboradora que pide vacaciones el día D. */
+export const colaboradoraAna = {
+  nombre: 'Ana',
+  apellido: 'Alvarado',
+  cedula: '8-999-1010',
+  correo: 'ana.alvarado@gestio.test',
+  contrasenaInicial: 'InicialAna12345',
+  contrasenaNueva: 'DefinitivaAna12345',
+};
+
+/** Colaborador que pide un permiso de día el mismo día D. */
+export const colaboradorBeto = {
+  nombre: 'Beto',
+  apellido: 'Benítez',
+  cedula: '8-121-3434',
+  correo: 'beto.benitez@gestio.test',
+  contrasenaInicial: 'InicialBeto12345',
+  contrasenaNueva: 'DefinitivaBeto12345',
+};

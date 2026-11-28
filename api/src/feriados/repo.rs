@@ -1,5 +1,7 @@
 //! Patrón Repositorio: único lugar con el SQL de `feriados`; el resto del código pide datos por función.
 
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
 
 use crate::error::{es_clave_duplicada, ErrorApi};
@@ -94,4 +96,18 @@ pub async fn actualizar<'e, E: sqlx::MySqlExecutor<'e>>(
         .await
         .map_err(traducir_error_de_unicidad)?;
     Ok(())
+}
+
+/// Fechas de los feriados activos entre `desde` y `hasta` (ambas incluidas).
+pub async fn feriados_activos_entre<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<HashSet<NaiveDate>, ErrorApi> {
+    let filas: Vec<(NaiveDate,)> = sqlx::query_as("SELECT fecha FROM feriados WHERE activo = TRUE AND fecha BETWEEN ? AND ?")
+        .bind(desde)
+        .bind(hasta)
+        .fetch_all(ejecutor)
+        .await?;
+    Ok(filas.into_iter().map(|(fecha,)| fecha).collect())
 }
