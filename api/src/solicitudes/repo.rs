@@ -7,7 +7,7 @@ use chrono::{NaiveDate, NaiveTime};
 use sqlx::QueryBuilder;
 
 use crate::error::ErrorApi;
-use crate::solicitudes::modelo::{DatosSolicitud, PersonaResumen, SolicitudFila};
+use crate::solicitudes::modelo::{CambioDeEstado, DatosSolicitud, PersonaResumen, SolicitudFila};
 use crate::solicitudes::reglas::{EstadoSolicitud, SolicitudActiva, TipoSolicitud, UnidadCupo};
 
 /// Inserta una solicitud con el estado dado y devuelve su id.
@@ -123,23 +123,70 @@ pub async fn listar_de_solicitante<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(filas)
 }
 
-/// Cambia el estado de una solicitud; si llega `decidida_rrhh_por` también registra quién decidió por RRHH.
+/// Cambia el estado de una solicitud y registra lo que venga en `cambio` (quién decidió, goce, motivo o mensaje).
 pub async fn cambiar_estado<'e, E: sqlx::MySqlExecutor<'e>>(
     ejecutor: E,
     id: u64,
-    estado: EstadoSolicitud,
-    decidida_rrhh_por: Option<u64>,
+    cambio: &CambioDeEstado,
 ) -> Result<(), ErrorApi> {
     sqlx::query(
-        "UPDATE solicitudes SET estado = ?, decidida_rrhh_por = COALESCE(?, decidida_rrhh_por), \
-         actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+        "UPDATE solicitudes SET estado = ?,          decidida_supervisor_por = COALESCE(?, decidida_supervisor_por),          decidida_rrhh_por = COALESCE(?, decidida_rrhh_por),          con_goce = COALESCE(?, con_goce),          motivo_rechazo = COALESCE(?, motivo_rechazo),          mensaje_devolucion = COALESCE(?, mensaje_devolucion),          actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
     )
-    .bind(estado.codigo())
-    .bind(decidida_rrhh_por)
+    .bind(cambio.estado.codigo())
+    .bind(cambio.decidida_supervisor_por)
+    .bind(cambio.decidida_rrhh_por)
+    .bind(cambio.con_goce)
+    .bind(&cambio.motivo_rechazo)
+    .bind(&cambio.mensaje_devolucion)
     .bind(id)
     .execute(ejecutor)
     .await?;
     Ok(())
+}
+
+/// Ids de las solicitudes pendientes del departamento que contienen exactamente esa unidad (el día completo solo
+/// coincide con día completo y una franja solo con la misma franja), bloqueadas con `FOR UPDATE`.
+pub async fn pendientes_con_unidad(
+    conexion: &mut sqlx::MySqlConnection,
+    departamento_id: u64,
+    unidad: UnidadCupo,
+    excluir_id: u64,
+) -> Result<Vec<u64>, ErrorApi> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT s.id FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id          WHERE s.departamento_id = ? AND s.estado IN ('pendiente_supervisor', 'pendiente_rrhh') AND s.id <> ?          AND c.fecha = ? AND c.franja_inicio <=> ? ORDER BY s.id FOR UPDATE",
+    )
+    .bind(departamento_id)
+    .bind(excluir_id)
+    .bind(unidad.fecha)
+    .bind(unidad.franja)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|(id,)| id).collect())
+}
+
+/// Solicitudes `pendiente_supervisor` de los departamentos que lidera esa persona (sin las suyas), por orden de envío.
+pub async fn pendientes_del_supervisor<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    supervisor_id: u64,
+) -> Result<Vec<SolicitudFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, SolicitudFila>(
+        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id          WHERE d.supervisor_id = ? AND s.estado = 'pendiente_supervisor' AND s.solicitante_id <> ?          ORDER BY s.enviada_en, s.id",
+    )
+    .bind(supervisor_id)
+    .bind(supervisor_id)
+    .fetch_all(ejecutor)
+    .await?;
+    Ok(filas)
+}
+
+/// Solicitudes que decide RRHH: `pendiente_rrhh` y las `pendiente_supervisor` de departamentos sin supervisor.
+pub async fn pendientes_de_rrhh<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E) -> Result<Vec<SolicitudFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, SolicitudFila>(
+        "SELECT s.* FROM solicitudes s JOIN departamentos d ON d.id = s.departamento_id          WHERE s.estado = 'pendiente_rrhh' OR (s.estado = 'pendiente_supervisor' AND d.supervisor_id IS NULL)          ORDER BY s.enviada_en, s.id",
+    )
+    .fetch_all(ejecutor)
+    .await?;
+    Ok(filas)
 }
 
 /// Solicitudes activas (pendientes o aprobada) de una persona que tocan el rango `desde`..`hasta`, con sus franjas.

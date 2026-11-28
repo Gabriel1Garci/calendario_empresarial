@@ -1,55 +1,95 @@
-//! Patrón Servicio de dominio (verificación de cupos): decide si una solicitud cabe en el departamento y la
-//! pasa a aprobada. Lo usan la autoaprobación de RRHH al pedir y (tarea 3) las bandejas de aprobación.
+//! Patrón Servicio de dominio (verificación de cupos y aprobación en dos niveles): decide si una solicitud cabe
+//! en el departamento, la aprueba o rechaza y devuelve a las pendientes que compiten por el último cupo.
+//! Lo usan la autoaprobación de RRHH al pedir y las bandejas del supervisor y de RRHH.
 
 use serde_json::json;
+use sqlx::MySqlPool;
 
-use crate::auditoria::{self, EventoAuditoria};
 use crate::departamentos::modelo::Departamento;
+use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
-use crate::solicitudes::modelo::SolicitudFila;
+use crate::estado::EstadoApp;
+use crate::roles::Rol;
+use crate::solicitudes::modelo::{Aprobacion, CambioDeEstado, Rechazo, SolicitudEnBandeja, SolicitudFila, SolicitudPublica};
 use crate::solicitudes::reglas::{
-    mensaje_cupo_lleno_al_aprobar, primera_unidad_llena, EstadoSolicitud, UnidadCupo,
+    aviso_total, mensaje_cupo_lleno_al_aprobar, mensaje_devolucion, siguiente_estado, AccionSolicitud, EstadoSolicitud,
+    TipoSolicitud, UnidadCupo,
 };
 use crate::solicitudes::repo;
+use crate::solicitudes::servicio::{armar_publica, auditar};
+use crate::usuarios::modelo::Usuario;
 
-/// Primera unidad (en orden de fecha y franja) que ya alcanzó el límite del departamento: los días completos
+/// Máximo de caracteres del motivo de rechazo.
+const MAXIMO_MOTIVO: usize = 300;
+
+/// Lee la solicitud, bloquea su departamento y la relee `FOR UPDATE` (orden de bloqueo departamento, solicitud).
+/// La primera lectura va por el pool, fuera de la transacción, para que las lecturas de cupo posteriores vean
+/// lo último confirmado. Si la solicitud cambió de departamento mientras tanto, 409 `transicion_invalida`.
+pub async fn bloquear_solicitud_con_su_departamento(
+    pool: &MySqlPool,
+    conexion: &mut sqlx::MySqlConnection,
+    id: u64,
+) -> Result<(SolicitudFila, Departamento), ErrorApi> {
+    let departamento_id = repo::buscar_por_id(pool, id).await?.ok_or(ErrorApi::NoEncontrado)?.departamento_id;
+    let departamento = repo_departamentos::buscar_por_id_para_actualizar(&mut *conexion, departamento_id)
+        .await?
+        .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} de la solicitud no existe")))?;
+    let solicitud = repo::buscar_por_id_para_actualizar(&mut *conexion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    if solicitud.departamento_id != departamento_id {
+        return Err(ErrorApi::Conflicto {
+            codigo: "transicion_invalida",
+            mensaje: "La solicitud cambió mientras se procesaba. Vuelve a intentarlo.".into(),
+        });
+    }
+    Ok((solicitud, departamento))
+}
+
+/// Unidades (en orden de fecha y franja) que ya alcanzaron el límite del departamento: los días completos
 /// contra `limite_por_dia` y las franjas contra `limite_por_hora` (dos contadores independientes).
 /// Solo cuentan las solicitudes ya aprobadas, así que una solicitud pendiente nunca se cuenta a sí misma.
+pub async fn unidades_llenas_del_departamento(
+    conexion: &mut sqlx::MySqlConnection,
+    departamento: &Departamento,
+    unidades: &[UnidadCupo],
+) -> Result<Vec<UnidadCupo>, ErrorApi> {
+    let (Some(desde), Some(hasta)) = (
+        unidades.iter().map(|unidad| unidad.fecha).min(),
+        unidades.iter().map(|unidad| unidad.fecha).max(),
+    ) else {
+        return Ok(Vec::new());
+    };
+    let mut llenas = Vec::new();
+    if unidades.iter().any(|unidad| unidad.franja.is_none()) {
+        let ocupacion = repo::ocupacion_por_dia(&mut *conexion, departamento.id, desde, hasta).await?;
+        llenas.extend(unidades.iter().filter(|unidad| {
+            unidad.franja.is_none() && ocupacion.get(&unidad.fecha).copied().unwrap_or(0) >= departamento.limite_por_dia
+        }));
+    }
+    if unidades.iter().any(|unidad| unidad.franja.is_some()) {
+        let ocupacion = repo::ocupacion_por_franja(&mut *conexion, departamento.id, desde, hasta).await?;
+        llenas.extend(unidades.iter().filter(|unidad| {
+            unidad.franja.is_some_and(|franja| {
+                ocupacion.get(&(unidad.fecha, franja)).copied().unwrap_or(0) >= departamento.limite_por_hora
+            })
+        }));
+    }
+    let mut llenas: Vec<UnidadCupo> = llenas.into_iter().copied().collect();
+    llenas.sort_by_key(|unidad| (unidad.fecha, unidad.franja));
+    Ok(llenas)
+}
+
+/// Primera unidad (en orden de fecha y franja) que ya alcanzó el límite del departamento.
 pub async fn primera_unidad_llena_del_departamento(
     conexion: &mut sqlx::MySqlConnection,
     departamento: &Departamento,
     unidades: &[UnidadCupo],
 ) -> Result<Option<UnidadCupo>, ErrorApi> {
-    let (Some(desde), Some(hasta)) = (
-        unidades.iter().map(|unidad| unidad.fecha).min(),
-        unidades.iter().map(|unidad| unidad.fecha).max(),
-    ) else {
-        return Ok(None);
-    };
-    let (por_franja, por_dia): (Vec<UnidadCupo>, Vec<UnidadCupo>) =
-        unidades.iter().copied().partition(|unidad| unidad.franja.is_some());
-    let llena_de_dia = if por_dia.is_empty() {
-        None
-    } else {
-        let ocupacion = repo::ocupacion_por_dia(&mut *conexion, departamento.id, desde, hasta).await?;
-        let ocupacion = ocupacion.into_iter().map(|(fecha, personas)| (UnidadCupo { fecha, franja: None }, personas)).collect();
-        primera_unidad_llena(&por_dia, &ocupacion, departamento.limite_por_dia)
-    };
-    let llena_de_franja = if por_franja.is_empty() {
-        None
-    } else {
-        let ocupacion = repo::ocupacion_por_franja(&mut *conexion, departamento.id, desde, hasta).await?;
-        let ocupacion = ocupacion
-            .into_iter()
-            .map(|((fecha, franja), personas)| (UnidadCupo { fecha, franja: Some(franja) }, personas))
-            .collect();
-        primera_unidad_llena(&por_franja, &ocupacion, departamento.limite_por_hora)
-    };
-    Ok([llena_de_dia, llena_de_franja].into_iter().flatten().min_by_key(|unidad| (unidad.fecha, unidad.franja)))
+    Ok(unidades_llenas_del_departamento(conexion, departamento, unidades).await?.first().copied())
 }
 
 /// Aprueba la solicitud dentro de la transacción del llamador: verifica el cupo de sus unidades (409 `cupo_lleno`),
-/// la pasa a `aprobada`, registra quién la aprobó y audita `solicitud_aprobada`.
+/// la pasa a `aprobada`, registra quién la aprobó, audita `solicitud_aprobada` y devuelve a las pendientes que
+/// competían por una unidad que con esta aprobación llegó al límite.
 /// El llamador ya bloqueó el departamento y la solicitud (orden usuario, departamento, solicitudes).
 pub async fn aprobar_en_transaccion(
     conexion: &mut sqlx::MySqlConnection,
@@ -63,20 +103,172 @@ pub async fn aprobar_en_transaccion(
     if let Some(unidad) = primera_unidad_llena_del_departamento(conexion, departamento, &unidades).await? {
         return Err(ErrorApi::Conflicto { codigo: "cupo_lleno", mensaje: mensaje_cupo_lleno_al_aprobar(unidad) });
     }
-    repo::cambiar_estado(&mut *conexion, solicitud.id, EstadoSolicitud::Aprobada, Some(actor_id)).await?;
-    // La devolución automática se agrega en la tarea 3
-    auditoria::registrar(
-        conexion,
-        EventoAuditoria {
-            usuario_id: Some(actor_id),
-            en_nombre_de: None,
-            accion: "solicitud_aprobada",
-            entidad: "solicitud",
-            entidad_id: Some(solicitud.id.to_string()),
-            valor_anterior: Some(json!({"estado": solicitud.estado.codigo()})),
-            valor_nuevo: Some(json!({"estado": EstadoSolicitud::Aprobada.codigo(), "autoaprobada": autoaprobada})),
-            ip,
-        },
-    )
-    .await
+    let cambio = CambioDeEstado { decidida_rrhh_por: Some(actor_id), ..CambioDeEstado::a(EstadoSolicitud::Aprobada) };
+    repo::cambiar_estado(&mut *conexion, solicitud.id, &cambio).await?;
+    let anterior = Some(json!({"estado": solicitud.estado.codigo()}));
+    let nuevo = json!({"estado": EstadoSolicitud::Aprobada.codigo(), "autoaprobada": autoaprobada});
+    auditar(&mut *conexion, actor_id, ip.clone(), "solicitud_aprobada", solicitud.id, anterior, nuevo).await?;
+    devolver_a_las_que_compiten(conexion, actor_id, ip, solicitud, departamento, &unidades).await
+}
+
+/// Para cada unidad que con esta aprobación llegó al límite, devuelve (con su mensaje) a las solicitudes
+/// pendientes del departamento que la contienen; cada una recibe el mensaje de la primera unidad llena que tiene.
+async fn devolver_a_las_que_compiten(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    aprobada: &SolicitudFila,
+    departamento: &Departamento,
+    unidades: &[UnidadCupo],
+) -> Result<(), ErrorApi> {
+    for unidad in unidades_llenas_del_departamento(&mut *conexion, departamento, unidades).await? {
+        for id in repo::pendientes_con_unidad(&mut *conexion, departamento.id, unidad, aprobada.id).await? {
+            let pendiente = repo::buscar_por_id_para_actualizar(&mut *conexion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+            let estado_nuevo = siguiente_estado(pendiente.estado, AccionSolicitud::Devolver)?;
+            let mensaje = mensaje_devolucion(unidad);
+            let cambio = CambioDeEstado { mensaje_devolucion: Some(mensaje.clone()), ..CambioDeEstado::a(estado_nuevo) };
+            repo::cambiar_estado(&mut *conexion, id, &cambio).await?;
+            let anterior = Some(json!({"estado": pendiente.estado.codigo()}));
+            let nuevo = json!({"estado": estado_nuevo.codigo(), "mensaje_devolucion": mensaje});
+            auditar(&mut *conexion, actor_id, ip.clone(), "solicitud_devuelta", id, anterior, nuevo).await?;
+        }
+    }
+    Ok(())
+}
+
+/// El supervisor solo decide sobre solicitudes de su departamento y nunca sobre la suya.
+fn supervisor_puede_decidir(actor: &Usuario, solicitud: &SolicitudFila, departamento: &Departamento) -> bool {
+    departamento.supervisor_id == Some(actor.id) && solicitud.solicitante_id != actor.id
+}
+
+/// Goce que se guarda al aprobar: solo cuenta en permisos; en vacaciones o si no llega, no cambia.
+fn goce_al_aprobar(solicitud: &SolicitudFila, aprobacion: &Aprobacion) -> Option<bool> {
+    if solicitud.tipo == TipoSolicitud::Vacaciones {
+        None
+    } else {
+        aprobacion.con_goce
+    }
+}
+
+/// Entrega la solicitud ya actualizada, tal como la ve el cliente.
+async fn publica_actualizada(conexion: &mut sqlx::MySqlConnection, id: u64) -> Result<SolicitudPublica, ErrorApi> {
+    let fila = repo::buscar_por_id(&mut *conexion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    armar_publica(conexion, fila).await
+}
+
+/// Bandeja del supervisor: sus `pendiente_supervisor` por orden de envío (vacía si no lidera ningún departamento).
+pub async fn bandeja_supervisor(estado: &EstadoApp, actor: &Usuario) -> Result<Vec<SolicitudPublica>, ErrorApi> {
+    let mut conexion = estado.pool.acquire().await?;
+    let mut publicas = Vec::new();
+    for fila in repo::pendientes_del_supervisor(&mut *conexion, actor.id).await? {
+        publicas.push(armar_publica(&mut conexion, fila).await?);
+    }
+    Ok(publicas)
+}
+
+/// Bandeja de RRHH: orden de llegada y aviso de cuántas personas faltarían si se aprueba cada solicitud.
+pub async fn bandeja_rrhh(estado: &EstadoApp) -> Result<Vec<SolicitudEnBandeja>, ErrorApi> {
+    let mut conexion = estado.pool.acquire().await?;
+    let mut bandeja = Vec::new();
+    for (posicion, fila) in repo::pendientes_de_rrhh(&mut *conexion).await?.into_iter().enumerate() {
+        let unidades = repo::unidades_de(&mut *conexion, fila.id).await?;
+        let por_dia = repo::ocupacion_por_dia(&mut *conexion, fila.departamento_id, fila.fecha_inicio, fila.fecha_fin).await?;
+        let por_franja =
+            repo::ocupacion_por_franja(&mut *conexion, fila.departamento_id, fila.fecha_inicio, fila.fecha_fin).await?;
+        let aviso = aviso_total(&unidades, &por_dia, &por_franja);
+        bandeja.push(SolicitudEnBandeja {
+            solicitud: armar_publica(&mut conexion, fila).await?,
+            orden_de_llegada: u32::try_from(posicion + 1).unwrap_or(u32::MAX),
+            aviso_total: aviso,
+        });
+    }
+    Ok(bandeja)
+}
+
+/// El supervisor aprueba su nivel: la solicitud pasa a `pendiente_rrhh`.
+pub async fn aprobar_supervisor(
+    estado: &EstadoApp,
+    actor: &Usuario,
+    ip: Option<String>,
+    id: u64,
+    aprobacion: Aprobacion,
+) -> Result<SolicitudPublica, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    if !supervisor_puede_decidir(actor, &solicitud, &departamento) {
+        return Err(ErrorApi::NoEncontrado);
+    }
+    let nuevo_estado = siguiente_estado(solicitud.estado, AccionSolicitud::AprobarSupervisor)?;
+    let cambio = CambioDeEstado {
+        decidida_supervisor_por: Some(actor.id),
+        con_goce: goce_al_aprobar(&solicitud, &aprobacion),
+        ..CambioDeEstado::a(nuevo_estado)
+    };
+    repo::cambiar_estado(&mut *transaccion, id, &cambio).await?;
+    let anterior = Some(json!({"estado": solicitud.estado.codigo()}));
+    let nuevo = json!({"estado": nuevo_estado.codigo(), "con_goce": cambio.con_goce.or(solicitud.con_goce)});
+    auditar(&mut transaccion, actor.id, ip, "solicitud_aprobada_supervisor", id, anterior, nuevo).await?;
+    let publica = publica_actualizada(&mut transaccion, id).await?;
+    transaccion.commit().await?;
+    Ok(publica)
+}
+
+/// RRHH da la aprobación final (también de las huérfanas sin supervisor); verifica cupo y devuelve a las que compiten.
+pub async fn aprobar_rrhh(
+    estado: &EstadoApp,
+    actor: &Usuario,
+    ip: Option<String>,
+    id: u64,
+    aprobacion: Aprobacion,
+) -> Result<SolicitudPublica, ErrorApi> {
+    let mut transaccion = estado.pool.begin().await?;
+    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let accion = AccionSolicitud::AprobarRrhh { departamento_sin_supervisor: departamento.supervisor_id.is_none() };
+    siguiente_estado(solicitud.estado, accion)?;
+    if let Some(con_goce) = goce_al_aprobar(&solicitud, &aprobacion) {
+        let solo_goce = CambioDeEstado { con_goce: Some(con_goce), ..CambioDeEstado::a(solicitud.estado) };
+        repo::cambiar_estado(&mut *transaccion, id, &solo_goce).await?;
+    }
+    aprobar_en_transaccion(&mut transaccion, actor.id, ip, &solicitud, &departamento, false).await?;
+    let publica = publica_actualizada(&mut transaccion, id).await?;
+    transaccion.commit().await?;
+    Ok(publica)
+}
+
+/// Rechaza con motivo obligatorio: el supervisor de ese departamento (en `pendiente_supervisor`) o RRHH.
+pub async fn rechazar(
+    estado: &EstadoApp,
+    actor: &Usuario,
+    ip: Option<String>,
+    id: u64,
+    rechazo: Rechazo,
+) -> Result<SolicitudPublica, ErrorApi> {
+    let motivo = rechazo.motivo.trim().to_string();
+    if motivo.is_empty() || motivo.chars().count() > MAXIMO_MOTIVO {
+        return Err(ErrorApi::Validacion {
+            codigo: "motivo_obligatorio",
+            mensaje: "Escribe el motivo del rechazo (máximo 300 caracteres).".into(),
+        });
+    }
+    let mut transaccion = estado.pool.begin().await?;
+    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let por_rrhh = actor.rol == Rol::Rrhh;
+    if !por_rrhh && !supervisor_puede_decidir(actor, &solicitud, &departamento) {
+        return Err(ErrorApi::NoEncontrado);
+    }
+    let accion = AccionSolicitud::Rechazar { por_rrhh, departamento_sin_supervisor: departamento.supervisor_id.is_none() };
+    let nuevo_estado = siguiente_estado(solicitud.estado, accion)?;
+    let cambio = CambioDeEstado {
+        decidida_supervisor_por: (!por_rrhh).then_some(actor.id),
+        decidida_rrhh_por: por_rrhh.then_some(actor.id),
+        motivo_rechazo: Some(motivo.clone()),
+        ..CambioDeEstado::a(nuevo_estado)
+    };
+    repo::cambiar_estado(&mut *transaccion, id, &cambio).await?;
+    let anterior = Some(json!({"estado": solicitud.estado.codigo()}));
+    let nuevo = json!({"estado": nuevo_estado.codigo(), "motivo": motivo});
+    auditar(&mut transaccion, actor.id, ip, "solicitud_rechazada", id, anterior, nuevo).await?;
+    let publica = publica_actualizada(&mut transaccion, id).await?;
+    transaccion.commit().await?;
+    Ok(publica)
 }

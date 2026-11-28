@@ -15,9 +15,11 @@ use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
 use crate::feriados::repo as repo_feriados;
 use crate::roles::Rol;
-use crate::solicitudes::aprobaciones::{aprobar_en_transaccion, primera_unidad_llena_del_departamento};
+use crate::solicitudes::aprobaciones::{
+    aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, primera_unidad_llena_del_departamento,
+};
 use crate::solicitudes::modelo::{
-    DatosSolicitud, DepartamentoResumen, DiaDisponible, Disponibilidad, FranjaLlena, NuevaSolicitud, SolicitudFila,
+    CambioDeEstado, DatosSolicitud, DepartamentoResumen, DiaDisponible, Disponibilidad, FranjaLlena, NuevaSolicitud, SolicitudFila,
     SolicitudPublica, TipoPermisoResumen,
 };
 use crate::solicitudes::reglas::{
@@ -228,7 +230,7 @@ fn datos_de_auditoria(fila: &SolicitudFila) -> Value {
 }
 
 /// Registra un evento de auditoría sobre una solicitud, hecho por `actor_id`, dentro de la transacción.
-async fn auditar(
+pub async fn auditar(
     conexion: &mut sqlx::MySqlConnection,
     actor_id: u64,
     ip: Option<String>,
@@ -254,7 +256,7 @@ async fn auditar(
 }
 
 /// Arma la solicitud para el cliente: quién pide, su departamento, el tipo de permiso, los días y las horas.
-async fn armar_publica(conexion: &mut sqlx::MySqlConnection, fila: SolicitudFila) -> Result<SolicitudPublica, ErrorApi> {
+pub async fn armar_publica(conexion: &mut sqlx::MySqlConnection, fila: SolicitudFila) -> Result<SolicitudPublica, ErrorApi> {
     let solicitante = repo::resumen_de_persona(&mut *conexion, fila.solicitante_id)
         .await?
         .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("la solicitud {} no tiene solicitante", fila.id)))?;
@@ -359,10 +361,7 @@ pub async fn cancelar(
     id: u64,
 ) -> Result<SolicitudPublica, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
-    // Orden de bloqueo: primero el departamento de la solicitud y después la solicitud misma.
-    let departamento_id = repo::buscar_por_id(&mut *transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?.departamento_id;
-    repo_departamentos::buscar_por_id_para_actualizar(&mut transaccion, departamento_id).await?;
-    let fila = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let (fila, _) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
     let es_la_solicitante = fila.solicitante_id == actor.id;
     let es_rrhh_sobre_aprobada = actor.rol == Rol::Rrhh && fila.estado == EstadoSolicitud::Aprobada;
     if !es_la_solicitante && !es_rrhh_sobre_aprobada {
@@ -375,7 +374,7 @@ pub async fn cancelar(
             mensaje: "Solo puedes cancelar una solicitud aprobada antes de su fecha de inicio.".into(),
         });
     }
-    repo::cambiar_estado(&mut *transaccion, id, nuevo_estado, None).await?;
+    repo::cambiar_estado(&mut *transaccion, id, &CambioDeEstado::a(nuevo_estado)).await?;
     let anterior = json!({"estado": fila.estado.codigo()});
     auditar(&mut transaccion, actor.id, ip, "solicitud_cancelada", id, Some(anterior), json!({"estado": nuevo_estado.codigo()}))
         .await?;

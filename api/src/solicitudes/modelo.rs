@@ -5,7 +5,7 @@ use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::solicitudes::reglas::{EstadoSolicitud, TipoSolicitud, UnidadCupo};
+use crate::solicitudes::reglas::{AvisoTotal, EstadoSolicitud, TipoSolicitud, UnidadCupo};
 
 /// Fila de la tabla `solicitudes`.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -137,4 +137,51 @@ pub struct Disponibilidad {
     pub limite_por_hora: u32,
     pub dias: Vec<DiaDisponible>,
     pub franjas_llenas: Vec<FranjaLlena>,
+}
+
+/// Lo que se recibe al aprobar: `con_goce` solo cuenta en permisos; ausente, se conserva el que ya tenía.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Aprobacion {
+    pub con_goce: Option<bool>,
+}
+
+/// Lo que se recibe al rechazar: el motivo es obligatorio.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Rechazo {
+    pub motivo: String,
+}
+
+/// Solicitud en la bandeja de RRHH: con su posición de llegada y el aviso de ausencia total.
+#[derive(Debug, Clone, Serialize)]
+pub struct SolicitudEnBandeja {
+    #[serde(flatten)]
+    pub solicitud: SolicitudPublica,
+    /// Posición en la bandeja (1, 2, 3…) por fecha de envío.
+    pub orden_de_llegada: u32,
+    pub aviso_total: Option<AvisoTotal>,
+}
+
+/// Cambio de estado de una solicitud junto con lo que se registra al decidir; lo que viene en `None` se conserva.
+#[derive(Debug, Clone)]
+pub struct CambioDeEstado {
+    pub estado: EstadoSolicitud,
+    pub decidida_supervisor_por: Option<u64>,
+    pub decidida_rrhh_por: Option<u64>,
+    pub con_goce: Option<bool>,
+    pub motivo_rechazo: Option<String>,
+    pub mensaje_devolucion: Option<String>,
+}
+
+impl CambioDeEstado {
+    /// Cambio solo de estado, sin registrar nada más.
+    pub fn a(estado: EstadoSolicitud) -> Self {
+        Self {
+            estado,
+            decidida_supervisor_por: None,
+            decidida_rrhh_por: None,
+            con_goce: None,
+            motivo_rechazo: None,
+            mensaje_devolucion: None,
+        }
+    }
 }
