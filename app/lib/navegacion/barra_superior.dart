@@ -65,7 +65,8 @@ class _DesplegableOrganizacion extends StatelessWidget {
   Widget build(BuildContext context) {
     final estiloBoton = Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary);
     return PopupMenuButton<String>(
-      tooltip: etiquetaMenuOrganizacion,
+      // Sin tooltip: el texto del botón ya es su nombre accesible (con tooltip se leería "Organización Organización").
+      tooltip: '',
       onSelected: context.go,
       itemBuilder: (_) => [for (final entrada in entradas) PopupMenuItem(value: entrada.ruta, child: Text(entrada.etiqueta))],
       child: Padding(
