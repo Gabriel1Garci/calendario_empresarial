@@ -17,7 +17,16 @@ Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las s
 - Feriados: ya vienen precargados los de Panamá 2026–2027; RRHH puede agregar, editar y desactivar.
 - Catálogos: tipos de permiso (con o sin goce), motivos de ausencia y tardanza, y los recargos de horas extra.
 
-Todavía no se piden ni se aprueban vacaciones, permisos, ausencias ni horas extra: eso llega en las siguientes rebanadas.
+Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y horas extra, en las siguientes.
+
+## Qué pueden hacer todos (Rebanada 2: solicitudes y cupos)
+
+- Colaboradores, supervisores y RRHH piden vacaciones, permisos de día y permisos por horas desde *Mis solicitudes*; el calendario bloquea los días y las franjas que ya alcanzaron el límite del departamento.
+- Aprobación en dos niveles: el supervisor da el primer visto bueno (y decide si el permiso es con o sin goce) y RRHH aprueba o rechaza con motivo, viendo el orden de llegada y el total de personas fuera. Las de un supervisor o de un departamento sin supervisor van directo a RRHH, y las de RRHH se autoaprueban.
+- Devolución automática: si al aprobar una solicitud se llena el día o la franja, las demás pendientes de ese cupo vuelven *Devueltas* con un aviso y la persona las ajusta y reenvía.
+- Cada persona puede cancelar sus solicitudes pendientes, devueltas o aprobadas que aún no empiezan.
+
+Todavía no se piden ausencias ni horas extra, ni se descuenta saldo de vacaciones: eso llega en las siguientes rebanadas.
 
 ## Tecnologías
 

@@ -269,7 +269,7 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
 
 ---
 
-### Task 4: Integración con organización — regla 11 y cambio de departamento
+### Task 4: Integración con organización — regla 11 y cambio de departamento ✓
 
 **Files:**
 - Modify: `api/src/departamentos/repo.rs` (`ocupacion_aprobada_futura`), `api/src/usuarios/servicio.rs`, `api/src/solicitudes/repo.rs`, `api/tests/departamentos.rs`, `api/tests/usuarios.rs`
@@ -280,17 +280,17 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
   - `ocupacion_aprobada_futura(conexion, departamento_id, desde)`: días y franjas con fecha `>= desde` de solicitudes **aprobadas** del departamento, con personas distintas; se quita el comentario de "rebanada 2".
   - `solicitudes::repo::devolver_pendientes_de(conexion, solicitante_id, mensaje) -> Vec<u64>` (bloquea con `FOR UPDATE` y pasa a `devuelta`).
   - En `usuarios::servicio::editar`, si `se_muda`: después de `quitar_supervisor_auditado`, bloquear el departamento **anterior** y devolver las pendientes de esa persona con `MENSAJE_CAMBIO_DE_DEPARTAMENTO`; auditar `solicitud_devuelta` por cada una (actor = quien edita). Las aprobadas no se tocan (siguen contando en el departamento original).
-- [ ] **Step 1: Pruebas:**
+- [x] **Step 1: Pruebas:**
   - En `departamentos.rs`, `no_se_puede_bajar_el_limite_por_debajo_de_lo_aprobado`: límite por día 2; dos autoaprobaciones de RRHH (dos personas de RRHH del departamento) el 03/03 → `PUT …/limites {1,1}` → 409 `limite_menor_que_aprobado` con mensaje que contiene `03/03/2027 (2 personas)`; `{2,1}` → 200.
   - En `usuarios.rs`, `cambiar_de_departamento_devuelve_las_pendientes`: colaborador con una pendiente y una aprobada; el Admin lo mueve → la pendiente queda `devuelta` con `"Cambiaste de departamento; vuelve a enviarla."`, la aprobada sigue `aprobada` con su `departamento_id` original; evento `solicitud_devuelta`.
-- [ ] **Step 2: Correr y ver que fallan.**
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
-- [ ] **Step 5: Commit** — `feat(organizacion): regla 11 con aprobaciones reales y devolución al cambiar de departamento`.
+- [x] **Step 2: Correr y ver que fallan.**
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
+- [x] **Step 5: Commit** — `feat(organizacion): regla 11 con aprobaciones reales y devolución al cambiar de departamento`.
 
 ---
 
-### Task 5: Web — Mis solicitudes y formulario con días bloqueados
+### Task 5: Web — Mis solicitudes y formulario con días bloqueados ✓
 
 **Files:**
 - Create: `app/lib/solicitudes/{solicitudes_api,mis_solicitudes,pantalla_mis_solicitudes,formulario_solicitud}.dart`, `app/test/solicitudes/{formulario_solicitud_test,pantalla_mis_solicitudes_test}.dart`
@@ -306,21 +306,21 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
   - Etiquetas: tipos `Vacaciones`, `Permiso de día`, `Permiso por horas`; estados `Pendiente del supervisor`, `Pendiente de RRHH`, `Aprobada`, `Rechazada`, `Devuelta`, `Cancelada`.
 - Pantalla *Mis solicitudes*: botón *Nueva solicitud*; tabla *Tipo, Fechas (DD/MM/AAAA, o fecha + "HH:MM–HH:MM"), Estado, Goce, Detalle (motivo de rechazo o mensaje de devolución), Acciones*: *Cancelar* (pendientes, devueltas, y aprobadas con inicio futuro; con confirmación) y *Ajustar y reenviar* (devueltas; abre el formulario precargado).
 - Formulario (diálogo): `SegmentedButton` o desplegable de tipo; desplegable *Tipo de permiso* (solo permisos, solo activos); *Fecha de inicio* / *Fecha de fin* con `showDatePicker(selectableDayPredicate: disponibilidad.seleccionable)` sobre los próximos 366 días (la disponibilidad se pide al abrir); en permiso por horas, *Desde* y *Hasta* con horas de 30 min dentro del horario de ese día, y un aviso si alguna franja elegida está llena; *Comentario* opcional (máximo 300). Si el rango elegido incluye un día lleno, se muestra *"El día DD/MM/AAAA ya no tiene cupo en tu departamento. Ajusta las fechas."* sin enviar. Ante 400/409 muestra el `mensaje` de la API dentro del diálogo.
-- [ ] **Step 1: Pruebas de widgets** (`MockClient` como en `pantalla_departamentos_test.dart`):
+- [x] **Step 1: Pruebas de widgets** (`MockClient` como en `pantalla_departamentos_test.dart`):
   - `seleccionable_bloquea_llenos_y_no_laborables` (prueba de la clase `Disponibilidad`): con `03` lleno y `06` no laborable: vacaciones → 03 no, 06 sí; permiso de día → 03 no, 06 no.
   - `mis_solicitudes_muestra_estado_y_mensaje_de_devolucion`: una devuelta muestra *Devuelta*, el mensaje y el botón *Ajustar y reenviar*; una rechazada muestra su motivo.
   - `pedir_vacaciones_envia_las_fechas_y_recarga`: el registro de peticiones contiene `GET /api/solicitudes/disponibilidad`, `POST /api/solicitudes` (cuerpo con `tipo == "vacaciones"`) y luego `GET /api/solicitudes/mias`. (Las fechas se fijan con una función de prueba del formulario, p. ej. pasando `fechaInicial` y `fechaFinal` iniciales al widget, para no manejar el calendario en la prueba.)
   - `dia_no_disponible_muestra_el_mensaje_de_la_api`: el POST responde 409 `dia_no_disponible` → el diálogo sigue abierto con el mensaje.
   - `cancelar_pide_confirmacion_y_envia`: `POST /api/solicitudes/7/cancelar`.
   - En `rutas_test.dart`: `gerencia_no_entra_a_solicitudes_y_colaborador_no_entra_a_aprobaciones`.
-- [ ] **Step 2: Correr y ver que fallan** — `Push-Location app; flutter test; Pop-Location`.
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
-- [ ] **Step 5: Commit** — `feat(app): mis solicitudes y formulario con días y franjas bloqueados`.
+- [x] **Step 2: Correr y ver que fallan** — `Push-Location app; flutter test; Pop-Location`.
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
+- [x] **Step 5: Commit** — `feat(app): mis solicitudes y formulario con días y franjas bloqueados`.
 
 ---
 
-### Task 6: Web — bandeja de aprobaciones (supervisor y RRHH)
+### Task 6: Web — bandeja de aprobaciones (supervisor y RRHH) ✓
 
 **Files:**
 - Create: `app/lib/solicitudes/{bandeja,pantalla_aprobaciones,dialogo_aprobar,dialogo_rechazar}.dart`, `app/test/solicitudes/pantalla_aprobaciones_test.dart`
@@ -332,26 +332,26 @@ QA/pruebas/05-solicitudes-y-cupos.spec.ts, QA/ayudas/{pantallas,entorno,fechas}.
 - Pantalla *Aprobaciones*: título *Bandeja del supervisor* o *Aprobación final de RRHH*; tabla *Orden* (solo RRHH), *Persona, Departamento, Tipo, Fechas, Enviada (DD/MM/AAAA HH:MM, hora de Panamá), Total fuera* (solo RRHH: *"3 personas fuera el 03/03/2027"* o con la franja), *Acciones* (*Aprobar*, *Rechazar*). Lista vacía → *"No hay solicitudes pendientes."*
 - *Aprobar* (diálogo): resumen de la solicitud; en permisos un `SwitchListTile` *Con goce de sueldo* precargado con `conGoce`; en RRHH el aviso de total en un recuadro de advertencia (no bloquea). Ante 409 (`cupo_lleno`, `transicion_invalida`) muestra el mensaje y al cerrar recarga la bandeja.
 - *Rechazar* (diálogo): campo *Motivo* obligatorio (máximo 300); vacío → no envía y muestra *"Escribe el motivo del rechazo."*.
-- [ ] **Step 1: Pruebas de widgets:**
+- [x] **Step 1: Pruebas de widgets:**
   - `rrhh_ve_orden_de_llegada_y_total_fuera`: dos solicitudes con `orden_de_llegada` 1 y 2 y `aviso_total {fecha:"2027-03-03", franja:null, personas:3}` → se ven *1*, *2* y *3 personas fuera el 03/03/2027*.
   - `supervisor_aprueba_permiso_sin_goce`: el POST a `/api/solicitudes/5/aprobar-supervisor` lleva `{"con_goce": false}` tras apagar el interruptor; luego se pide de nuevo la bandeja.
   - `rechazar_sin_motivo_no_envia`: no hay POST a `/rechazar`; con motivo sí, con `{"motivo": "Cierre de mes"}`.
   - `cupo_lleno_muestra_el_mensaje`: `aprobar-rrhh` responde 409 `cupo_lleno` → se ve el mensaje.
-- [ ] **Step 2: Correr y ver que fallan.**
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
-- [ ] **Step 5: Commit** — `feat(app): bandeja de aprobaciones del supervisor y de RRHH`.
+- [x] **Step 2: Correr y ver que fallan.**
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr** — `flutter test` y `flutter analyze` sin avisos.
+- [x] **Step 5: Commit** — `feat(app): bandeja de aprobaciones del supervisor y de RRHH`.
 
 ---
 
-### Task 7: QA de punta a punta, documentación y verificación final
+### Task 7: QA de punta a punta, documentación y verificación final ✓
 
 **Files:**
 - Create: `QA/pruebas/05-solicitudes-y-cupos.spec.ts`, `QA/ayudas/fechas.ts`
 - Modify: `QA/ayudas/pantallas.ts` (objetos de página `PantallaMisSolicitudes`, `PantallaAprobaciones`), `QA/ayudas/entorno.ts` (personas nuevas), `README.md` (qué se puede hacer en esta rebanada), este plan (marcar ✓) y la issue #3 (casillas)
 
-- [ ] **Step 1: `QA/ayudas/fechas.ts`:** `proximoDiaLaborable(desdeDias: number): Date` — el primer lunes a viernes a partir de hoy + `desdeDias` que no sea feriado fijo de Panamá (lista de §6.4), y `formatoDDMMAAAA(fecha)`.
-- [ ] **Step 2: Escribir el recorrido** (estilo de `04-organizacion-rrhh.spec.ts`, en serie, contextos separados por persona): el Admin crea RRHH *Raúl*, supervisor *Sonia* y colaboradores *Ana* y *Beto*; RRHH crea *Operaciones* (límites 1/1, horario por defecto) y el Admin ubica a los cuatro; RRHH asigna a Sonia como supervisora. Ana pide vacaciones de un día `D` (≥ 30 días adelante) y Beto pide permiso de día *Cita médica* ese mismo día. Sonia ve las dos en su bandeja, aprueba la de Beto **sin goce** y la de Ana. RRHH ve las dos en orden de llegada (Ana 1, Beto 2) con el total de personas fuera, aprueba la de Ana → la de Beto desaparece de su bandeja. Beto ve su solicitud *Devuelta* con *"El día DD/MM/AAAA ya no está disponible en tu departamento…"*, abre *Ajustar y reenviar* y el día `D` no se puede elegir en el calendario; elige `D+1 laborable` y la reenvía (*Pendiente del supervisor*). Ana cancela su vacación aprobada (*Cancelada*). La auditoría contiene `solicitud_creada`, `solicitud_aprobada_supervisor`, `solicitud_aprobada`, `solicitud_devuelta`, `solicitud_reenviada` y `solicitud_cancelada`.
-- [ ] **Step 3: Correr** — `.\QA\correr.ps1` → todas las pruebas (01–05) en verde.
-- [ ] **Step 4: Verificación final** — `cargo test`, clippy y `cargo deny check` (en Docker, comandos del README), `flutter test`, `flutter analyze`.
-- [ ] **Step 5: Commit** (sin push ni PR) — `test(qa): recorrido de solicitudes y cupos de punta a punta`; marcar ✓ en este plan. El push, el PR con "Closes #3" y el cierre de la issue se hacen **cuando Gabriel lo apruebe**.
+- [x] **Step 1: `QA/ayudas/fechas.ts`:** `proximoDiaLaborable(desdeDias: number): Date` — el primer lunes a viernes a partir de hoy + `desdeDias` que no sea feriado fijo de Panamá (lista de §6.4), y `formatoDDMMAAAA(fecha)`.
+- [x] **Step 2: Escribir el recorrido** (estilo de `04-organizacion-rrhh.spec.ts`, en serie, contextos separados por persona): el Admin crea RRHH *Raúl*, supervisor *Sonia* y colaboradores *Ana* y *Beto*; RRHH crea *Operaciones* (límites 1/1, horario por defecto) y el Admin ubica a los cuatro; RRHH asigna a Sonia como supervisora. Ana pide vacaciones de un día `D` (≥ 30 días adelante) y Beto pide permiso de día *Cita médica* ese mismo día. Sonia ve las dos en su bandeja, aprueba la de Beto **sin goce** y la de Ana. RRHH ve las dos en orden de llegada (Ana 1, Beto 2) con el total de personas fuera, aprueba la de Ana → la de Beto desaparece de su bandeja. Beto ve su solicitud *Devuelta* con *"El día DD/MM/AAAA ya no está disponible en tu departamento…"*, abre *Ajustar y reenviar* y el día `D` no se puede elegir en el calendario; elige `D+1 laborable` y la reenvía (*Pendiente del supervisor*). Ana cancela su vacación aprobada (*Cancelada*). La auditoría contiene `solicitud_creada`, `solicitud_aprobada_supervisor`, `solicitud_aprobada`, `solicitud_devuelta`, `solicitud_reenviada` y `solicitud_cancelada`.
+- [x] **Step 3: Correr** — `.\QA\correr.ps1` → todas las pruebas (01–05) en verde.
+- [x] **Step 4: Verificación final** — `cargo test`, clippy y `cargo deny check` (en Docker, comandos del README), `flutter test`, `flutter analyze`.
+- [x] **Step 5: Commit** (sin push ni PR) — `test(qa): recorrido de solicitudes y cupos de punta a punta`; marcar ✓ en este plan. El push, el PR con "Closes #3" y el cierre de la issue se hacen **cuando Gabriel lo apruebe**.

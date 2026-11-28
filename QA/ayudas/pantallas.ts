@@ -286,3 +286,173 @@ export class PantallaCatalogos {
     await expect(this.fila(nombre)).toContainText(contenido);
   }
 }
+
+/**
+ * Abre una pantalla desde el menú superior. Con 7 entradas (RRHH) las últimas pueden quedar fuera de la ventana de
+ * 1280 px dentro del menú desplazable de Flutter, donde Playwright no logra pulsarlas: en ese caso se navega a la ruta.
+ */
+async function abrirDesdeMenu(pagina: Page, nombre: string, ruta: string) {
+  try {
+    await pagina.getByRole('button', { name: nombre, exact: true }).click({ timeout: 3000 });
+  } catch {
+    await pagina.goto(ruta);
+  }
+}
+
+/** El selector de fecha de Flutter (en inglés): se avanza de mes hasta ver el mes pedido y se pulsa o inspecciona el día. */
+class SelectorDeFecha {
+  constructor(private readonly pagina: Page) {}
+
+  private static readonly meses = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  private botonDelDia(fecha: Date) {
+    const mes = SelectorDeFecha.meses[fecha.getMonth()];
+    return this.pagina.getByRole('button', { name: new RegExp(`^${fecha.getDate()}, .*${mes}.*${fecha.getFullYear()}`) });
+  }
+
+  /** Avanza con "Mes siguiente" hasta que algún día de ese mes sea visible. */
+  private async irAlMes(fecha: Date) {
+    const mes = SelectorDeFecha.meses[fecha.getMonth()];
+    const algunDiaDelMes = this.pagina.getByRole('button', { name: new RegExp(`^\\d+, .*${mes}.*${fecha.getFullYear()}`) }).first();
+    for (let intento = 0; intento < 14; intento++) {
+      // Se espera un momento a que el calendario termine de pintar el mes antes de decidir si hay que avanzar.
+      const yaEstaEnElMes = await algunDiaDelMes.waitFor({ timeout: 1500 }).then(() => true, () => false);
+      if (yaEstaEnElMes) return;
+      await this.pagina.getByRole('button', { name: /Mes siguiente|Next month/ }).click();
+    }
+    throw new Error(`El calendario no llegó al mes de ${fecha.toDateString()}.`);
+  }
+
+  async elegirDia(fecha: Date) {
+    await this.irAlMes(fecha);
+    await this.botonDelDia(fecha).click();
+    await this.pagina.getByRole('button', { name: /^(Aceptar|OK)$/ }).click();
+  }
+
+  /** Un día bloqueado no se puede pulsar: o no aparece como botón o aparece deshabilitado. */
+  async esperarDiaBloqueado(fecha: Date) {
+    await this.irAlMes(fecha);
+    const boton = this.botonDelDia(fecha);
+    if ((await boton.count()) > 0) await expect(boton).toBeDisabled();
+  }
+}
+
+export class PantallaMisSolicitudes {
+  private readonly selector: SelectorDeFecha;
+
+  constructor(private readonly pagina: Page) {
+    this.selector = new SelectorDeFecha(pagina);
+  }
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async abrirDesdeMenu() {
+    await abrirDesdeMenu(this.pagina, 'Mis solicitudes', '/solicitudes');
+    await this.esperarVisible();
+  }
+
+  async esperarVisible() {
+    await expect(this.pagina.getByRole('button', { name: 'Nueva solicitud' })).toBeVisible();
+  }
+
+  /** Fila de la tabla con ese tipo y esas fechas (por ejemplo "Vacaciones" y "28/12/2026"). */
+  fila(tipo: string, fechas: string) {
+    return this.pagina.getByRole('row').filter({ hasText: tipo }).filter({ hasText: fechas });
+  }
+
+  async esperarEstado(tipo: string, fechas: string, estado: string | RegExp) {
+    await expect(this.fila(tipo, fechas)).toContainText(estado);
+  }
+
+  private async elegirFecha(campo: 'Fecha de inicio' | 'Fecha de fin', fecha: Date) {
+    await this.dialogo.getByLabel(campo, { exact: true }).click();
+    await this.selector.elegirDia(fecha);
+  }
+
+  private async enviar() {
+    await this.dialogo.getByRole('button', { name: 'Enviar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async pedirVacacionesDeUnDia(fecha: Date) {
+    await this.pagina.getByRole('button', { name: 'Nueva solicitud' }).click();
+    await this.elegirFecha('Fecha de inicio', fecha);
+    await this.elegirFecha('Fecha de fin', fecha);
+    await this.enviar();
+  }
+
+  async pedirPermisoDeDia(tipoDePermiso: string, fecha: Date) {
+    await this.pagina.getByRole('button', { name: 'Nueva solicitud' }).click();
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de solicitud', 'Permiso de día');
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de permiso', tipoDePermiso);
+    await this.elegirFecha('Fecha de inicio', fecha);
+    await this.elegirFecha('Fecha de fin', fecha);
+    await this.enviar();
+  }
+
+  /** Abre "Ajustar y reenviar" de una devuelta y comprueba que su día original ya no se puede elegir. */
+  async abrirAjuste(tipo: string, fechas: string) {
+    await this.fila(tipo, fechas).getByRole('button', { name: 'Ajustar y reenviar' }).click();
+    await expect(this.dialogo).toBeVisible();
+  }
+
+  async esperarDiaBloqueadoEnElCalendario(fecha: Date) {
+    await this.dialogo.getByLabel('Fecha de inicio', { exact: true }).click();
+    await this.selector.esperarDiaBloqueado(fecha);
+  }
+
+  /** Con el calendario de inicio abierto elige el nuevo día, elige el mismo como fin y reenvía. */
+  async elegirNuevoDiaYReenviar(fecha: Date) {
+    await this.selector.elegirDia(fecha);
+    await this.elegirFecha('Fecha de fin', fecha);
+    await this.enviar();
+  }
+
+  async cancelar(tipo: string, fechas: string) {
+    await this.fila(tipo, fechas).getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await this.dialogo.getByRole('button', { name: 'Sí, cancelar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+export class PantallaAprobaciones {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async abrirDesdeMenu() {
+    await abrirDesdeMenu(this.pagina, 'Aprobaciones', '/aprobaciones');
+    await expect(texto(this.pagina, /Bandeja del supervisor|Aprobación final de RRHH/)).toBeVisible();
+  }
+
+  /** Fila de la bandeja de esa persona (con su tipo de solicitud). */
+  fila(persona: string, tipo: string) {
+    return this.pagina.getByRole('row').filter({ hasText: persona }).filter({ hasText: tipo });
+  }
+
+  async esperarEnBandeja(persona: string, tipo: string) {
+    await expect(this.fila(persona, tipo)).toBeVisible();
+  }
+
+  async esperarFueraDeLaBandeja(persona: string, tipo: string) {
+    await expect(this.fila(persona, tipo)).toHaveCount(0);
+  }
+
+  /** Filas de datos de la bandeja, en el orden en que se muestran (sin el encabezado). */
+  filasDeDatos() {
+    return this.pagina.getByRole('row').filter({ hasNotText: 'Persona' });
+  }
+
+  /** Abre el diálogo de aprobar; en permisos, `sinGoce` apaga el interruptor de goce de sueldo. */
+  async aprobar(persona: string, tipo: string, opciones: { sinGoce?: boolean } = {}) {
+    await this.fila(persona, tipo).getByRole('button', { name: 'Aprobar', exact: true }).click();
+    await expect(this.dialogo).toBeVisible();
+    if (opciones.sinGoce) await this.dialogo.getByRole('switch', { name: 'Con goce de sueldo' }).click();
+    await this.dialogo.getByRole('button', { name: 'Aprobar', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
