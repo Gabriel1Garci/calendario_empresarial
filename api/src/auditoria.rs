@@ -1,6 +1,8 @@
 //! Patrón Repository (registro de eventos append-only): único punto que escribe en la tabla `auditoria`,
 //! que solo admite inserciones porque la base de datos bloquea UPDATE y DELETE con triggers.
 
+use serde_json::{Map, Value};
+
 use crate::error::ErrorApi;
 
 /// Datos de un evento a auditar. `usuario_id` en `None` significa sistema o login fallido de un correo inexistente.
@@ -36,4 +38,90 @@ pub async fn registrar<'e, E: sqlx::MySqlExecutor<'e>>(
     .execute(ejecutor)
     .await?;
     Ok(())
+}
+
+/// Compara dos JSON objeto y devuelve (valores anteriores, valores nuevos) solo de las claves que difieren.
+pub fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<String, Value>) {
+    let (mut antes, mut despues) = (Map::new(), Map::new());
+    if let (Some(viejo), Some(actual)) = (anterior.as_object(), nuevo.as_object()) {
+        for (clave, valor_nuevo) in actual {
+            let valor_viejo = viejo.get(clave).unwrap_or(&Value::Null);
+            if valor_viejo != valor_nuevo {
+                antes.insert(clave.clone(), valor_viejo.clone());
+                despues.insert(clave.clone(), valor_nuevo.clone());
+            }
+        }
+    }
+    (antes, despues)
+}
+
+/// Audita solo los campos que cambiaron entre `antes` y `despues` (un único evento); si no cambió nada, no registra nada.
+#[allow(clippy::too_many_arguments)]
+pub async fn registrar_cambios(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    accion: &str,
+    entidad: &str,
+    entidad_id: String,
+    antes: &Value,
+    despues: &Value,
+) -> Result<(), ErrorApi> {
+    let (valores_antes, valores_despues) = diferencias(antes, despues);
+    if valores_antes.is_empty() {
+        return Ok(());
+    }
+    registrar(
+        conexion,
+        EventoAuditoria {
+            usuario_id: Some(actor_id),
+            en_nombre_de: None,
+            accion,
+            entidad,
+            entidad_id: Some(entidad_id),
+            valor_anterior: Some(Value::Object(valores_antes)),
+            valor_nuevo: Some(Value::Object(valores_despues)),
+            ip,
+        },
+    )
+    .await
+}
+
+/// Audita la creación de una entidad: `valor_nuevo` es la fila creada.
+pub async fn registrar_creacion(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: Option<String>,
+    accion: &str,
+    entidad: &str,
+    entidad_id: String,
+    creado: Value,
+) -> Result<(), ErrorApi> {
+    registrar(
+        conexion,
+        EventoAuditoria {
+            usuario_id: Some(actor_id),
+            en_nombre_de: None,
+            accion,
+            entidad,
+            entidad_id: Some(entidad_id),
+            valor_anterior: None,
+            valor_nuevo: Some(creado),
+            ip,
+        },
+    )
+    .await
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn diferencias_conserva_solo_las_claves_cambiadas() {
+        let (antes, despues) = diferencias(&json!({"a": 1, "b": 2}), &json!({"a": 1, "b": 3}));
+        assert_eq!(Value::Object(antes), json!({"b": 2}));
+        assert_eq!(Value::Object(despues), json!({"b": 3}));
+    }
 }

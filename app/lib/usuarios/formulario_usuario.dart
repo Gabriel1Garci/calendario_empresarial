@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../departamentos/lista_departamentos.dart';
 import '../tema/tema.dart';
 import 'roles.dart';
 import 'usuarios_api.dart';
@@ -29,6 +30,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   late final _salario = TextEditingController(text: widget.usuario?.salarioMensual);
   final _contrasena = TextEditingController();
   late String? _rol = widget.usuario?.rol;
+  late int? _departamentoId = widget.usuario?.departamentoId;
 
   /// Mensaje de la API (400/409) que se muestra dentro del diálogo.
   String? _error;
@@ -49,9 +51,9 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   /// Fecha y salario son opcionales al crear, pero la API no puede borrarlos al editar:
   /// si ya tenían valor, vaciarlos se rechaza aquí en vez de ignorarse sin avisar.
   String? Function(String?) _noVaciar(String? valorGuardado) => (valor) {
-        final tenia = valorGuardado != null && valorGuardado.isNotEmpty;
-        return (tenia && (valor == null || valor.trim().isEmpty)) ? 'Este dato no se puede dejar vacío.' : null;
-      };
+    final tenia = valorGuardado != null && valorGuardado.isNotEmpty;
+    return (tenia && (valor == null || valor.trim().isEmpty)) ? 'Este dato no se puede dejar vacío.' : null;
+  };
 
   Future<void> _elegirFecha() async {
     final actual = DateTime.tryParse(_fechaIngreso.text) ?? DateTime.now();
@@ -76,6 +78,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
       'cedula': _cedula.text.trim(),
       'correo': _correo.text.trim(),
       'rol': _rol,
+      'departamento_id': _departamentoId,
       if (_fechaIngreso.text.isNotEmpty) 'fecha_ingreso': _fechaIngreso.text,
       // Se envía como cadena: rust_decimal la acepta y no se pierden decimales.
       if (_salario.text.trim().isNotEmpty) 'salario_mensual': _salario.text.trim(),
@@ -88,11 +91,13 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
       'cedula': original.cedula,
       'correo': original.correo,
       'rol': original.rol,
+      'departamento_id': original.departamentoId,
       'fecha_ingreso': original.fechaIngreso,
       'salario_mensual': original.salarioMensual,
     };
     return {
       for (final campo in todos.entries)
+        // `departamento_id` (también `null`, que quita el departamento) solo va si cambió: un formulario viejo no debe moverlo.
         if (campo.value != anteriores[campo.key]) campo.key: campo.value,
     };
   }
@@ -128,6 +133,8 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
 
   @override
   Widget build(BuildContext context) {
+    // Si la lista de departamentos no cargó, el desplegable se omite y se conserva el departamento actual.
+    final departamentos = ref.watch(listaDepartamentosProvider).value;
     return AlertDialog(
       title: Text(_esEdicion ? 'Editar usuario' : 'Nuevo usuario'),
       content: SizedBox(
@@ -163,12 +170,22 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   initialValue: _rol,
                   decoration: const InputDecoration(labelText: 'Rol'),
                   items: [
-                    for (final rol in nombresDeRol.entries)
-                      DropdownMenuItem(value: rol.key, child: Text(rol.value)),
+                    for (final rol in nombresDeRol.entries) DropdownMenuItem(value: rol.key, child: Text(rol.value)),
                   ],
                   onChanged: (valor) => setState(() => _rol = valor),
                   validator: _obligatorio,
                 ),
+                if (departamentos != null)
+                  DropdownButtonFormField<int?>(
+                    initialValue: departamentos.any((d) => d.id == _departamentoId) ? _departamentoId : null,
+                    decoration: const InputDecoration(labelText: 'Departamento'),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('Sin departamento')),
+                      for (final departamento in departamentos)
+                        DropdownMenuItem<int?>(value: departamento.id, child: Text(departamento.nombre)),
+                    ],
+                    onChanged: (valor) => setState(() => _departamentoId = valor),
+                  ),
                 TextFormField(
                   controller: _fechaIngreso,
                   readOnly: true,
@@ -206,10 +223,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancelar'),
-        ),
+        TextButton(onPressed: _enviando ? null : () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
           onPressed: _enviando ? null : _guardar,

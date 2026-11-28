@@ -178,7 +178,7 @@ void main() {
     return puts;
   }
 
-  testWidgets('editar solo el apellido envía únicamente el apellido', (tester) async {
+  testWidgets('editar solo el apellido envía solo el apellido', (tester) async {
     final puts = await abrirEdicion(tester);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
@@ -187,6 +187,54 @@ void main() {
 
     expect(puts, hasLength(1));
     expect(jsonDecode(puts.single.body), {'apellido': 'Nuevo'});
+  });
+
+  testWidgets('admin_elige_departamento_al_editar', (tester) async {
+    final puts = <http.Request>[];
+    final ventas = {
+      'id': 5,
+      'nombre': 'Ventas',
+      'supervisor': null,
+      'limite_por_dia': 1,
+      'limite_por_hora': 1,
+      'horario': {
+        'dias_laborables': ['lun', 'mar', 'mie', 'jue', 'vie'],
+        'hora_entrada': '08:00',
+        'hora_salida': '17:00',
+        'almuerzo_minutos': 60,
+        'tipo_jornada': 'diurna',
+        'horas_efectivas': '8',
+        'vigente_desde': '2026-11-27',
+      },
+      'cantidad_personas': 0,
+    };
+    final red = _cliente('admin', [], alResponder: (peticion) {
+      if (peticion.method == 'PUT') {
+        puts.add(peticion);
+        return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+      }
+      if (peticion.url.path == '/api/departamentos') {
+        return http.Response(jsonEncode([ventas]), 200, headers: _cabeceras);
+      }
+      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+    });
+    await _abrir(tester, red);
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    expect(find.text('Departamento'), findsOneWidget); // encabezado de la tabla
+    await tester.ensureVisible(find.text('Editar'));
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, 'Departamento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ventas').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(puts, hasLength(1));
+    expect(jsonDecode(puts.single.body), {'departamento_id': 5});
   });
 
   testWidgets('vaciar un salario guardado muestra error y no envía nada', (tester) async {

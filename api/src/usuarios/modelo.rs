@@ -3,7 +3,7 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::roles::Rol;
 
@@ -107,7 +107,18 @@ pub struct NuevoUsuario {
     pub contrasena_inicial: String,
 }
 
+/// Distingue "campo ausente" de "campo en null": ausente = `None` (no cambia), `null` = `Some(None)` (se vacía),
+/// valor = `Some(Some(valor))`. Sin esto serde convertiría ambos casos en `None`.
+fn doble_opcion<'de, D, T>(deserializador: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializador).map(Some)
+}
+
 /// Cambios para editar un usuario: solo se modifican los campos presentes (`Some`).
+/// `departamento_id` admite además `null` para dejar al usuario sin departamento.
 #[derive(Deserialize)]
 pub struct CambiosUsuario {
     pub nombre: Option<String>,
@@ -115,7 +126,8 @@ pub struct CambiosUsuario {
     pub cedula: Option<String>,
     pub correo: Option<String>,
     pub rol: Option<Rol>,
-    pub departamento_id: Option<u64>,
+    #[serde(default, deserialize_with = "doble_opcion")]
+    pub departamento_id: Option<Option<u64>>,
     pub fecha_ingreso: Option<NaiveDate>,
     pub salario_mensual: Option<Decimal>,
 }

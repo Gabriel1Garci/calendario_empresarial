@@ -1,0 +1,137 @@
+// Pruebas de la pantalla de feriados (RRHH). Se simula solo la red con un MockClient;
+// el resto (providers, rutas, widgets) es el real.
+
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:app/auth/sesion.dart';
+import 'package:app/main.dart';
+
+const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
+
+const _anioNuevo = {'id': 1, 'fecha': '2026-01-01', 'nombre': 'Año Nuevo', 'activo': true, 'precargado': true};
+
+String _sesionRrhh() => jsonEncode({
+  'id': 1,
+  'nombre': 'Ana',
+  'apellido': 'Prueba',
+  'cedula': '8-1-100',
+  'correo': 'ana@empresa.com',
+  'rol': 'rrhh',
+  'departamento_id': null,
+  'fecha_ingreso': null,
+  'salario_mensual': null,
+  'debe_cambiar_contrasena': false,
+  'bloqueado': false,
+  'activo': true,
+});
+
+/// Cliente simulado: sesión rrhh, lista con "Año Nuevo" y las escrituras que indique `alEscribir`.
+MockClient _cliente(List<String> registro, {http.Response Function(http.Request)? alEscribir}) {
+  return MockClient((peticion) async {
+    registro.add('${peticion.method} ${peticion.url.path}');
+    if (peticion.url.path == '/api/auth/yo') return http.Response(_sesionRrhh(), 200, headers: _cabeceras);
+    if (peticion.method == 'GET') return http.Response(jsonEncode([_anioNuevo]), 200, headers: _cabeceras);
+    return alEscribir?.call(peticion) ?? http.Response(jsonEncode(_anioNuevo), 200, headers: _cabeceras);
+  });
+}
+
+Future<void> _abrirFeriados(WidgetTester tester, MockClient red) async {
+  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(TextButton, 'Feriados'));
+  await tester.pumpAndSettle();
+}
+
+http.Response _rechazo(int estado, String codigo, String mensaje) =>
+    http.Response(jsonEncode({'error': codigo, 'mensaje': mensaje}), estado, headers: _cabeceras);
+
+/// Abre "Agregar feriado", escribe el nombre y elige el 16 de febrero del año mostrado con el selector de fecha.
+Future<void> _agregarFeriadoDel16DeFebrero(WidgetTester tester) async {
+  await tester.tap(find.text('Agregar feriado'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.widgetWithText(TextFormField, 'Nombre'), 'Carnaval');
+  await tester.tap(find.widgetWithText(TextFormField, 'Fecha'));
+  await tester.pumpAndSettle();
+  // El selector abre en enero; un mes adelante está febrero.
+  await tester.tap(find.byTooltip('Next month'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('16'));
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final anio = DateTime.now().year;
+
+  testWidgets('feriados_muestra_precargados_y_agrega_uno', (tester) async {
+    final registro = <String>[];
+    final cuerpos = <String>[];
+    final red = _cliente(
+      registro,
+      alEscribir: (peticion) {
+        cuerpos.add(peticion.body);
+        return http.Response(jsonEncode(_anioNuevo), 201, headers: _cabeceras);
+      },
+    );
+    await _abrirFeriados(tester, red);
+
+    expect(find.text('01/01/2026'), findsOneWidget);
+    expect(find.text('Año Nuevo'), findsOneWidget);
+    expect(find.text('Precargado'), findsOneWidget);
+    expect(find.text('Activo'), findsOneWidget);
+    expect(registro.last, 'GET /api/feriados');
+
+    registro.clear();
+    await _agregarFeriadoDel16DeFebrero(tester);
+
+    expect(jsonDecode(cuerpos.single), {'fecha': '$anio-02-16', 'nombre': 'Carnaval'});
+    expect(registro, ['POST /api/feriados', 'GET /api/feriados']);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('fecha_repetida_muestra_el_mensaje', (tester) async {
+    final red = _cliente(
+      [],
+      alEscribir: (_) => _rechazo(409, 'feriado_duplicado', 'Ya hay un feriado registrado en esa fecha.'),
+    );
+    await _abrirFeriados(tester, red);
+
+    await _agregarFeriadoDel16DeFebrero(tester);
+
+    expect(find.text('Ya hay un feriado registrado en esa fecha.'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('desactivar_feriado_envia_activo_false', (tester) async {
+    final registro = <String>[];
+    final cuerpos = <String>[];
+    final red = _cliente(
+      registro,
+      alEscribir: (peticion) {
+        cuerpos.add(peticion.body);
+        return http.Response(jsonEncode(_anioNuevo), 200, headers: _cabeceras);
+      },
+    );
+    await _abrirFeriados(tester, red);
+    registro.clear();
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Desactivar'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(cuerpos.single), {'fecha': '2026-01-01', 'nombre': 'Año Nuevo', 'activo': false});
+    expect(registro, ['PUT /api/feriados/1', 'GET /api/feriados']);
+  });
+}

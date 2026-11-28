@@ -9,7 +9,9 @@ use super::calculo::TipoDia;
 use super::jornada::{Periodo, TipoJornada};
 
 /// Todos los valores de recargo configurables por RRHH.
+// `serde(default)`: un campo agregado después no debe hacer fallar la lectura del JSON guardado (daría 500 siempre).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ConfiguracionRecargos {
     /// Art. 33, jornada diurna: factor de la hora extra en período diurno.
     pub diurna_periodo_diurno: Decimal,
@@ -130,5 +132,14 @@ mod pruebas {
         let json = serde_json::to_string(&config).unwrap();
         let leida: ConfiguracionRecargos = serde_json::from_str(&json).unwrap();
         assert_eq!(leida, config);
+    }
+
+    #[test]
+    fn json_sin_algun_campo_usa_el_valor_de_fabrica() {
+        let mut json = serde_json::to_value(ConfiguracionRecargos { recargo_feriado: d("2.00"), ..Default::default() }).unwrap();
+        json.as_object_mut().unwrap().remove("tope_semanal_horas");
+        let leida: ConfiguracionRecargos = serde_json::from_value(json).unwrap();
+        assert_eq!(leida.tope_semanal_horas, ConfiguracionRecargos::default().tope_semanal_horas);
+        assert_eq!(leida.recargo_feriado, d("2.00"));
     }
 }

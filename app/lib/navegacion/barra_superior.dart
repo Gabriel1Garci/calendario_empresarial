@@ -22,6 +22,11 @@ class EntradaMenu {
 List<EntradaMenu> entradasMenu(String rol) => [
       const EntradaMenu('Inicio', '/'),
       if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
+      if (rolesConAccesoAOrganizacion.contains(rol)) ...const [
+        EntradaMenu('Departamentos', '/departamentos'),
+        EntradaMenu('Feriados', '/feriados'),
+        EntradaMenu('Catálogos', '/catalogos'),
+      ],
     ];
 
 /// Por debajo de este ancho el menú pasa a un botón desplegable y se oculta el nombre.
@@ -48,8 +53,18 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
             const SizedBox(width: 8),
             const Text('Gestio Libre'),
             const SizedBox(width: 24),
-            for (final entrada in entradas)
-              TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)),
+            // Con muchas entradas (RRHH) el menú se desplaza en horizontal en vez de desbordar la barra.
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entrada in entradas)
+                      TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)),
+                  ],
+                ),
+              ),
+            ),
           ],
         ],
       ),

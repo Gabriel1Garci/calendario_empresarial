@@ -2,11 +2,12 @@
 //! auditoría y la regla del último administrador). Las rutas llaman a este módulo y este módulo llama al repositorio.
 
 use rust_decimal::Decimal;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use crate::auditoria::{self, EventoAuditoria};
+use crate::auditoria::{self, diferencias, EventoAuditoria};
 use crate::auth::contrasena::{hashear, validar_politica};
 use crate::auth::sesion;
+use crate::departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::roles::Rol;
@@ -14,20 +15,11 @@ use crate::usuarios::modelo::{
     normalizar_correo, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
 };
 use crate::usuarios::repo;
+use crate::validacion::validar_texto;
 
 /// Arma un error 400 con código específico.
 fn invalido(codigo: &'static str, mensaje: &str) -> ErrorApi {
     ErrorApi::Validacion { codigo, mensaje: mensaje.into() }
-}
-
-/// Valida un texto de 1 a `maximo` caracteres tras `trim` y lo devuelve ya recortado.
-fn validar_texto(texto: &str, maximo: usize, codigo: &'static str, mensaje: &str) -> Result<String, ErrorApi> {
-    let recortado = texto.trim();
-    let largo = recortado.chars().count();
-    if largo == 0 || largo > maximo {
-        return Err(invalido(codigo, mensaje));
-    }
-    Ok(recortado.to_string())
 }
 
 /// Nombre: 1 a 80 caracteres.
@@ -96,8 +88,8 @@ fn aplicar_cambios(usuario: &mut Usuario, cambios: CambiosUsuario) -> Result<(),
     if let Some(rol) = cambios.rol {
         usuario.rol = rol;
     }
-    if let Some(departamento_id) = cambios.departamento_id {
-        usuario.departamento_id = Some(departamento_id);
+    if let Some(nuevo) = cambios.departamento_id {
+        usuario.departamento_id = nuevo;
     }
     if let Some(fecha_ingreso) = cambios.fecha_ingreso {
         usuario.fecha_ingreso = Some(fecha_ingreso);
@@ -130,21 +122,6 @@ fn exigir_otro_admin(admins: &[u64], usuario: &Usuario) -> Result<(), ErrorApi> 
 /// Convierte un usuario en JSON para auditar (sin el hash, porque pasa por `UsuarioPublico`).
 fn a_json(usuario: &Usuario) -> Value {
     serde_json::to_value(UsuarioPublico::from(usuario.clone())).unwrap_or(Value::Null)
-}
-
-/// Compara dos JSON objeto y devuelve (valores anteriores, valores nuevos) solo de las claves que difieren.
-fn diferencias(anterior: &Value, nuevo: &Value) -> (Map<String, Value>, Map<String, Value>) {
-    let (mut antes, mut despues) = (Map::new(), Map::new());
-    if let (Some(viejo), Some(actual)) = (anterior.as_object(), nuevo.as_object()) {
-        for (clave, valor_nuevo) in actual {
-            let valor_viejo = viejo.get(clave).unwrap_or(&Value::Null);
-            if valor_viejo != valor_nuevo {
-                antes.insert(clave.clone(), valor_viejo.clone());
-                despues.insert(clave.clone(), valor_nuevo.clone());
-            }
-        }
-    }
-    (antes, despues)
 }
 
 /// Cantidad de usuarios por página si el cliente no envía `por_pagina`.
@@ -215,6 +192,13 @@ pub async fn editar(
         exigir_otro_admin(&admins, &actual)?;
     }
     repo::actualizar(&mut *transaccion, &modificado).await?;
+    // Un supervisor solo puede liderar el departamento donde trabaja: si se muda o deja de ser supervisor,
+    // su departamento queda sin supervisor. Va después de bloquear al usuario (orden: usuario, luego departamento).
+    let se_muda = modificado.departamento_id != actual.departamento_id;
+    let deja_de_ser_supervisor = actual.rol == Rol::Supervisor && modificado.rol != Rol::Supervisor;
+    if se_muda || deja_de_ser_supervisor {
+        quitar_supervisor_auditado(&mut transaccion, actor_id, &ip, id).await?;
+    }
     // Se relee la fila para comparar contra lo que realmente guardó la base (por ejemplo el escalado del salario).
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let (antes, despues) = diferencias(&a_json(&actual), &a_json(&guardado));
@@ -240,6 +224,8 @@ pub async fn desactivar(
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     exigir_otro_admin(&admins, &actual)?;
     repo::poner_activo(&mut *transaccion, id, false).await?;
+    // Un usuario desactivado no puede seguir liderando un departamento.
+    quitar_supervisor_auditado(&mut transaccion, actor_id, &ip, id).await?;
     sesion::cerrar_todas(&mut *transaccion, id).await?;
     let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": false})));
     registrar_evento(&mut transaccion, actor_id, ip, "usuario_desactivado", id, antes, despues).await?;
@@ -316,6 +302,32 @@ pub async fn asignar_contrasena_temporal(
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
+}
+
+/// Si el usuario lidera un departamento, lo deja sin supervisor y audita `supervisor_quitado` sobre ese departamento.
+async fn quitar_supervisor_auditado(
+    conexion: &mut sqlx::MySqlConnection,
+    actor_id: u64,
+    ip: &Option<String>,
+    usuario_id: u64,
+) -> Result<(), ErrorApi> {
+    let Some(departamento_id) = departamentos::repo::quitar_supervisor(conexion, usuario_id).await? else {
+        return Ok(());
+    };
+    auditoria::registrar(
+        conexion,
+        EventoAuditoria {
+            usuario_id: Some(actor_id),
+            en_nombre_de: None,
+            accion: "supervisor_quitado",
+            entidad: "departamento",
+            entidad_id: Some(departamento_id.to_string()),
+            valor_anterior: Some(json!({"supervisor_id": usuario_id})),
+            valor_nuevo: Some(json!({"supervisor_id": null})),
+            ip: ip.clone(),
+        },
+    )
+    .await
 }
 
 /// Registra un evento de auditoría sobre un usuario, hecho por el usuario `actor_id`, dentro de la transacción.

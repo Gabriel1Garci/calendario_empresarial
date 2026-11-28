@@ -11,6 +11,14 @@ Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ause
 
 Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las siguientes rebanadas.
 
+## Qué puede hacer RRHH (Rebanada 1: organización)
+
+- Departamentos: crear, editar y asignar supervisor; subir los límites de ausencias por día y por hora; definir el horario base (días, entrada, salida y almuerzo, validado contra el máximo legal de horas efectivas).
+- Feriados: ya vienen precargados los de Panamá 2026–2027; RRHH puede agregar, editar y desactivar.
+- Catálogos: tipos de permiso (con o sin goce), motivos de ausencia y tardanza, y los recargos de horas extra.
+
+Todavía no se piden ni se aprueban vacaciones, permisos, ausencias ni horas extra: eso llega en las siguientes rebanadas.
+
 ## Tecnologías
 
 - **API:** Rust (Axum + SQLx), todo el backend corre en Docker.

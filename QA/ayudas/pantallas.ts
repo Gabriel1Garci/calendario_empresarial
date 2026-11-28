@@ -1,7 +1,7 @@
 // Patrón Objeto de página (Page Object): una clase por pantalla, con acciones con nombre de negocio,
 // para que las pruebas se lean como el recorrido manual.
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { escribirEnCampo, texto } from './campos';
 
 export class PantallaLogin {
@@ -110,8 +110,179 @@ export class PantallaUsuarios {
     await expect(this.fila(correoSinBoton).getByRole('button', { name: 'Contraseña temporal' })).toHaveCount(0);
   }
 
+  /** Admin: abre "Editar" en la fila y cambia solo el departamento del usuario. */
+  async ubicarEnDepartamento(correo: string, departamento: string) {
+    await this.fila(correo).getByRole('button', { name: 'Editar', exact: true }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await elegirEnDesplegable(this.pagina, dialogo, 'Departamento', departamento);
+    await dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialogo).toHaveCount(0);
+  }
+
   async desactivar(correo: string) {
     await this.fila(correo).getByRole('button', { name: 'Desactivar' }).click();
     await this.pagina.getByRole('alertdialog').getByRole('button', { name: 'Desactivar' }).click();
+  }
+}
+
+/** Abre el desplegable con esa etiqueta y elige la opción (un `menuitem`, igual que el Rol del formulario de usuarios). */
+async function elegirEnDesplegable(pagina: Page, dentroDe: Locator, etiqueta: string, opcion: string) {
+  await dentroDe.getByRole('button', { name: new RegExp(etiqueta) }).click();
+  // Las listas largas (horas) solo construyen las opciones visibles: se rueda el menú hasta que aparezca la pedida.
+  const elemento = pagina.getByRole('menuitem', { name: opcion, exact: true });
+  const viewport = pagina.viewportSize() ?? { width: 1280, height: 800 };
+  await pagina.mouse.move(viewport.width / 2, viewport.height / 2);
+  for (const sentido of [400, -400]) {
+    for (let intento = 0; intento < 25; intento++) {
+      if ((await elemento.count()) > 0) {
+        await elemento.click();
+        return;
+      }
+      await pagina.mouse.wheel(0, sentido);
+      await pagina.waitForTimeout(100);
+    }
+  }
+  await elemento.click();
+}
+
+export class PantallaDepartamentos {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async esperarVisible() {
+    await expect(this.pagina.getByRole('button', { name: 'Nuevo departamento' })).toBeVisible();
+  }
+
+  async crear(nombre: string) {
+    await this.pagina.getByRole('button', { name: 'Nuevo departamento' }).click();
+    await escribirEnCampo(this.pagina, 'Nombre', nombre, this.dialogo);
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  /** Fila de la tabla del departamento con ese nombre. */
+  fila(nombre: string) {
+    return this.pagina.getByRole('row').filter({ hasText: nombre });
+  }
+
+  async esperarEnFila(nombre: string, contenido: string | RegExp) {
+    await expect(this.fila(nombre)).toContainText(contenido);
+  }
+
+  /** Abre el diálogo de horario y marca los días, las horas y el almuerzo; no guarda. */
+  async prepararHorario(departamento: string, datos: { entrada: string; salida: string; almuerzo: number }) {
+    await this.fila(departamento).getByRole('button', { name: 'Horario', exact: true }).click();
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Hora de entrada', datos.entrada);
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Hora de salida', datos.salida);
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Almuerzo', `${datos.almuerzo}`);
+  }
+
+  async guardarDialogo() {
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+  }
+
+  async esperarMensajeEnDialogo(mensaje: string) {
+    await expect(texto(this.pagina, mensaje)).toBeVisible();
+  }
+
+  async cancelarDialogo() {
+    await this.dialogo.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async cambiarHorario(departamento: string, datos: { entrada: string; salida: string; almuerzo: number }) {
+    await this.prepararHorario(departamento, datos);
+    await this.guardarDialogo();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async cambiarLimites(departamento: string, porDia: string, porHora: string) {
+    await this.fila(departamento).getByRole('button', { name: 'Límites', exact: true }).click();
+    await escribirEnCampo(this.pagina, 'Límite por día', porDia, this.dialogo);
+    await escribirEnCampo(this.pagina, 'Límite por hora', porHora, this.dialogo);
+    await this.guardarDialogo();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async asignarSupervisor(departamento: string, nombreCompleto: string) {
+    await this.fila(departamento).getByRole('button', { name: 'Editar', exact: true }).click();
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Supervisor', nombreCompleto);
+    await this.guardarDialogo();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+export class PantallaFeriados {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async esperarVisible() {
+    await expect(this.pagina.getByRole('button', { name: 'Agregar feriado' })).toBeVisible();
+  }
+
+  fila(nombre: string) {
+    return this.pagina.getByRole('row').filter({ hasText: nombre });
+  }
+
+  /** El selector de fecha de Flutter se abre en modo calendario; se escribe la fecha en modo texto (dd/mm/aaaa). */
+  async agregar(nombre: string, fecha: { dia: number; mes: number; anio: number }) {
+    await this.pagina.getByRole('button', { name: 'Agregar feriado' }).click();
+    await escribirEnCampo(this.pagina, 'Nombre', nombre, this.dialogo);
+    await this.dialogo.getByLabel('Fecha', { exact: true }).click();
+    await this.elegirFechaEnCalendario(fecha);
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  private async elegirFechaEnCalendario(fecha: { dia: number; mes: number; anio: number }) {
+    // El selector se abre en enero del año de la pantalla: se avanza con "Mes siguiente" hasta el mes pedido.
+    const mesesDesdeEnero = fecha.mes - 1;
+    for (let i = 0; i < mesesDesdeEnero; i++) {
+      await this.pagina.getByRole('button', { name: /Mes siguiente|Next month/ }).click();
+    }
+    await this.pagina.getByRole('button', { name: new RegExp(`^${fecha.dia}, `) }).first().click();
+    await this.pagina.getByRole('button', { name: /^(Aceptar|OK)$/ }).click();
+  }
+
+  async esperarEnFila(nombre: string, contenido: string | RegExp) {
+    await expect(this.fila(nombre)).toContainText(contenido);
+  }
+
+  async desactivar(nombre: string) {
+    await this.fila(nombre).getByRole('button', { name: 'Desactivar' }).click();
+  }
+}
+
+export class PantallaCatalogos {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async esperarVisible() {
+    await expect(this.pagina.getByRole('tab', { name: 'Tipos de permiso' })).toBeVisible();
+  }
+
+  fila(nombre: string) {
+    return this.pagina.getByRole('row').filter({ hasText: nombre });
+  }
+
+  /** Agrega un tipo de permiso; el interruptor "Con goce por defecto" empieza apagado (sin goce). */
+  async agregarTipoPermisoSinGoce(nombre: string) {
+    await this.pagina.getByRole('button', { name: 'Agregar tipo de permiso' }).click();
+    await escribirEnCampo(this.pagina, 'Nombre', nombre, this.dialogo);
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async esperarEnFila(nombre: string, contenido: string | RegExp) {
+    await expect(this.fila(nombre)).toContainText(contenido);
   }
 }

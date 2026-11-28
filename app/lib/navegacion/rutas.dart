@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/pantalla_cambiar_contrasena.dart';
 import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
+import '../catalogos/pantalla_catalogos.dart';
+import '../departamentos/pantalla_departamentos.dart';
+import '../feriados/pantalla_feriados.dart';
 import '../inicio/pantalla_inicio.dart';
 import '../usuarios/pantalla_usuarios.dart';
 import '../usuarios/roles.dart';
@@ -17,7 +20,18 @@ const _rutaLogin = '/login';
 const _rutaCambiarContrasena = '/cambiar-contrasena';
 const _rutaInicio = '/';
 const _rutaUsuarios = '/usuarios';
+const _rutaDepartamentos = '/departamentos';
+const _rutaFeriados = '/feriados';
+const _rutaCatalogos = '/catalogos';
 const _parametroDesde = 'desde';
+
+/// Roles que pueden abrir cada ruta protegida; las rutas que no están aquí las ve cualquier sesión válida.
+const rolesPorRuta = {
+  _rutaUsuarios: rolesConAccesoAUsuarios,
+  _rutaDepartamentos: rolesConAccesoAOrganizacion,
+  _rutaFeriados: rolesConAccesoAOrganizacion,
+  _rutaCatalogos: rolesConAccesoAOrganizacion,
+};
 
 /// El enrutador vive en un provider para crearse una sola vez y poder leerlo desde la app y las pruebas.
 final rutasProvider = Provider<GoRouter>(crearRutas);
@@ -38,6 +52,9 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaCambiarContrasena, builder: (_, _) => const PantallaCambiarContrasena()),
       GoRoute(path: _rutaInicio, builder: (_, _) => const PantallaInicio()),
       GoRoute(path: _rutaUsuarios, builder: (_, _) => const PantallaUsuarios()),
+      GoRoute(path: _rutaDepartamentos, builder: (_, _) => const PantallaDepartamentos()),
+      GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaFeriados()),
+      GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaCatalogos()),
     ],
   );
   ref.onDispose(() {
@@ -67,7 +84,8 @@ String? _decidirRedireccion(AsyncValue<UsuarioSesion?> sesion, String ruta, Uri 
   if (ruta == _rutaLogin || ruta == _rutaCambiarContrasena) {
     return _rutaInicio;
   }
-  if (ruta == _rutaUsuarios && !rolesConAccesoAUsuarios.contains(usuario.rol)) {
+  final rolesPermitidos = rolesPorRuta[ruta];
+  if (rolesPermitidos != null && !rolesPermitidos.contains(usuario.rol)) {
     return _rutaInicio;
   }
   return null;
@@ -78,8 +96,7 @@ class _PantallaCargando extends StatelessWidget {
   const _PantallaCargando();
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
 /// Ruta guardada en `/cargando?desde=...`. Solo se aceptan rutas internas (`/x`, nunca `//x` ni

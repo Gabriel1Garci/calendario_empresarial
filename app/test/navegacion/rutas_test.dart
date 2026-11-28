@@ -62,6 +62,20 @@ void main() {
     expect(find.text('Hola, Ana'), findsOneWidget);
   });
 
+  testWidgets('colaborador_y_admin_no_entran_a_departamentos', (tester) async {
+    for (final rol in ['colaborador', 'admin']) {
+      await _abrirAplicacion(tester, _clienteConSesion(rol));
+      final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+
+      contenedor.read(rutasProvider).go('/departamentos');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hola, Ana'), findsOneWidget, reason: rol);
+      expect(find.text('Nuevo departamento'), findsNothing, reason: rol);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('refrescar en /usuarios como admin vuelve a la pantalla de usuarios', (tester) async {
     // Simula abrir el navegador directamente en /usuarios (deep link / refresco).
     tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';

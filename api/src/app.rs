@@ -7,6 +7,9 @@ use crate::auth::middleware::csrf;
 use crate::auth::rutas;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
+use crate::catalogos::rutas as rutas_catalogos;
+use crate::departamentos::rutas as rutas_departamentos;
+use crate::feriados::rutas as rutas_feriados;
 use crate::usuarios::rutas as rutas_usuarios;
 
 /// Construye el router de la API con el estado inyectado.
@@ -15,6 +18,9 @@ pub fn construir_app(estado: EstadoApp) -> Router {
         .route("/api/salud", get(salud))
         .merge(rutas::rutas())
         .merge(rutas_usuarios::rutas())
+        .merge(rutas_departamentos::rutas())
+        .merge(rutas_feriados::rutas())
+        .merge(rutas_catalogos::rutas())
         .fallback(ruta_no_encontrada)
         .method_not_allowed_fallback(metodo_no_permitido)
         .layer(middleware::from_fn(csrf))
