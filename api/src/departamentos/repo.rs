@@ -132,6 +132,21 @@ pub async fn horario_vigente<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(horario)
 }
 
+/// Todos los horarios base de un departamento, del más antiguo al más reciente (por `vigente_desde`).
+pub async fn horarios_del_departamento<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    departamento_id: u64,
+) -> Result<Vec<HorarioBaseFila>, ErrorApi> {
+    let horarios = sqlx::query_as::<_, HorarioBaseFila>(
+        "SELECT departamento_id, vigente_desde, dias_laborables, hora_entrada, hora_salida, almuerzo_minutos \
+         FROM horarios_base WHERE departamento_id = ? ORDER BY vigente_desde",
+    )
+    .bind(departamento_id)
+    .fetch_all(ejecutor)
+    .await?;
+    Ok(horarios)
+}
+
 /// Guarda el horario que rige desde `vigente_desde`; si ya había uno para esa fecha, lo reemplaza.
 pub async fn guardar_horario<'e, E: sqlx::MySqlExecutor<'e>>(
     ejecutor: E,
