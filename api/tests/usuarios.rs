@@ -482,3 +482,125 @@ async fn rrhh_solo_lista_y_asigna_temporal(pool: MySqlPool) {
         assert_eq!(estado, esperado, "{metodo} {ruta}");
     }
 }
+
+/// Crea un departamento directo en la base y devuelve su id.
+async fn crear_departamento(pool: &MySqlPool, nombre: &str) -> u64 {
+    sqlx::query("INSERT INTO departamentos (nombre, creado_en, actualizado_en) VALUES (?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+        .bind(nombre)
+        .execute(pool)
+        .await
+        .expect("crear departamento")
+        .last_insert_id()
+}
+
+/// Crea un supervisor que lidera un departamento nuevo y devuelve (supervisor_id, departamento_id).
+async fn supervisor_con_departamento(pool: &MySqlPool) -> (u64, u64) {
+    let supervisor = crear_usuario(pool, "sup@empresa.com", CONTRASENA, Rol::Supervisor, false).await;
+    let departamento = crear_departamento(pool, "Ventas").await;
+    sqlx::query("UPDATE usuarios SET departamento_id = ? WHERE id = ?")
+        .bind(departamento)
+        .bind(supervisor)
+        .execute(pool)
+        .await
+        .expect("ubicar supervisor");
+    sqlx::query("UPDATE departamentos SET supervisor_id = ? WHERE id = ?")
+        .bind(supervisor)
+        .bind(departamento)
+        .execute(pool)
+        .await
+        .expect("asignar supervisor");
+    (supervisor, departamento)
+}
+
+/// Comprueba que el departamento quedó sin supervisor y que se auditó `supervisor_quitado`.
+async fn verificar_supervisor_quitado(pool: &MySqlPool, supervisor: u64, departamento: u64, admin: u64) {
+    let (supervisor_actual,): (Option<u64>,) = sqlx::query_as("SELECT supervisor_id FROM departamentos WHERE id = ?")
+        .bind(departamento)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(supervisor_actual, None);
+    let (anterior, nuevo, actor) = ultimo_evento(pool, "supervisor_quitado").await;
+    assert_eq!(anterior.unwrap()["supervisor_id"], supervisor);
+    assert_eq!(nuevo.unwrap()["supervisor_id"], Value::Null);
+    assert_eq!(actor, Some(admin));
+    let (entidad, entidad_id): (String, Option<String>) =
+        sqlx::query_as("SELECT entidad, entidad_id FROM auditoria WHERE accion = 'supervisor_quitado' LIMIT 1")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(entidad, "departamento");
+    assert_eq!(entidad_id, Some(departamento.to_string()));
+}
+
+#[sqlx::test]
+async fn admin_asigna_y_quita_departamento(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let ventas = crear_departamento(&pool, "Ventas").await;
+    let usuario = crear_usuario(&pool, "luis@x.com", CONTRASENA, Rol::Colaborador, false).await;
+    let ruta = format!("/api/usuarios/{usuario}");
+
+    let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"departamento_id": ventas}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["departamento_id"], ventas);
+
+    let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"nombre": "Luis"}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["departamento_id"], ventas);
+
+    let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"departamento_id": null}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["departamento_id"], Value::Null);
+}
+
+#[sqlx::test]
+async fn departamento_inexistente_da_400(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = admin_con_sesion(&pool, &app).await;
+    let mut cuerpo = cuerpo_nuevo("luis@x.com", "123");
+    cuerpo["departamento_id"] = json!(9999);
+    let (estado, _, json) = pedir(&app, "POST", "/api/usuarios", Some(&cookie), Some(cuerpo)).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "departamento_inexistente");
+
+    let usuario = crear_usuario(&pool, "otro@x.com", CONTRASENA, Rol::Colaborador, false).await;
+    let ruta = format!("/api/usuarios/{usuario}");
+    let (estado, _, json) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"departamento_id": 9999}))).await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(json["error"], "departamento_inexistente");
+}
+
+#[sqlx::test]
+async fn supervisor_que_cambia_de_departamento_deja_el_suyo_sin_supervisor(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (admin, cookie) = admin_con_sesion(&pool, &app).await;
+    let (supervisor, departamento) = supervisor_con_departamento(&pool).await;
+    let otro = crear_departamento(&pool, "Compras").await;
+    let ruta = format!("/api/usuarios/{supervisor}");
+    let (estado, _, _) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"departamento_id": otro}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    verificar_supervisor_quitado(&pool, supervisor, departamento, admin).await;
+}
+
+#[sqlx::test]
+async fn supervisor_que_cambia_de_rol_deja_su_departamento_sin_supervisor(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (admin, cookie) = admin_con_sesion(&pool, &app).await;
+    let (supervisor, departamento) = supervisor_con_departamento(&pool).await;
+    let ruta = format!("/api/usuarios/{supervisor}");
+    let (estado, _, _) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({"rol": "colaborador"}))).await;
+    assert_eq!(estado, StatusCode::OK);
+    verificar_supervisor_quitado(&pool, supervisor, departamento, admin).await;
+}
+
+#[sqlx::test]
+async fn supervisor_desactivado_deja_su_departamento_sin_supervisor(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (admin, cookie) = admin_con_sesion(&pool, &app).await;
+    let (supervisor, departamento) = supervisor_con_departamento(&pool).await;
+    let ruta = format!("/api/usuarios/{supervisor}/desactivar");
+    let (estado, _, _) = pedir(&app, "POST", &ruta, Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    verificar_supervisor_quitado(&pool, supervisor, departamento, admin).await;
+}
