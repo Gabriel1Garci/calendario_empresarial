@@ -12,7 +12,7 @@ import '../catalogos/pantalla_catalogos.dart';
 import '../departamentos/pantalla_departamentos.dart';
 import '../feriados/pantalla_feriados.dart';
 import '../inicio/pantalla_inicio.dart';
-import 'barra_superior.dart';
+import '../solicitudes/pantalla_aprobaciones.dart';
 import '../solicitudes/pantalla_mis_solicitudes.dart';
 import '../usuarios/pantalla_usuarios.dart';
 import '../usuarios/roles.dart';
@@ -62,8 +62,7 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaFeriados()),
       GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaCatalogos()),
       GoRoute(path: _rutaSolicitudes, builder: (_, _) => const PantallaMisSolicitudes()),
-      // La bandeja de aprobaciones se construye en la tarea siguiente.
-      GoRoute(path: _rutaAprobaciones, builder: (_, _) => const MarcoPantalla(cuerpo: Center(child: Text('Próximamente')))),
+      GoRoute(path: _rutaAprobaciones, builder: (_, _) => const PantallaAprobaciones()),
     ],
   );
   ref.onDispose(() {

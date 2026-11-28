@@ -51,6 +51,13 @@ class AvisoTotal {
     franja: json['franja'] as String?,
     personas: json['personas'] as int,
   );
+
+  /// "3 personas fuera el 03/03/2027", con " a las HH:MM" si el aviso es de una franja.
+  String get texto {
+    final cuantas = personas == 1 ? '1 persona fuera' : '$personas personas fuera';
+    final cuando = franja == null ? '' : ' a las $franja';
+    return '$cuantas el ${fechaParaPersonas(fecha)}$cuando';
+  }
 }
 
 /// Solicitud de vacaciones o permiso tal como la envía la API. `ordenDeLlegada` y `avisoTotal` solo vienen en la bandeja.
@@ -124,6 +131,13 @@ class Solicitud {
     ordenDeLlegada: json['orden_de_llegada'] as int?,
     avisoTotal: json['aviso_total'] == null ? null : AvisoTotal.fromJson(json['aviso_total'] as Map<String, dynamic>),
   );
+
+  /// Fecha de envío en hora de Panamá (UTC−5 fijo, sin horario de verano) como "DD/MM/AAAA HH:MM".
+  String get textoDeEnvio {
+    final panama = enviadaEn.subtract(const Duration(hours: 5));
+    final hora = '${panama.hour.toString().padLeft(2, '0')}:${panama.minute.toString().padLeft(2, '0')}';
+    return '${fechaParaPersonas(panama)} $hora';
+  }
 
   /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM".
   String get textoDeFechas {
