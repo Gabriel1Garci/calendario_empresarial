@@ -1,0 +1,94 @@
+// Pruebas del formulario de solicitud: aviso de días llenos antes de enviar y de franjas llenas al elegir horas.
+
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:app/auth/sesion.dart';
+import 'package:app/solicitudes/formulario_solicitud.dart';
+
+const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
+
+MockClient _cliente(List<String> registro, {List<Map<String, Object?>> dias = const [], List<Map<String, Object?>> franjas = const []}) {
+  return MockClient((peticion) async {
+    registro.add('${peticion.method} ${peticion.url.path}');
+    if (peticion.url.path == '/api/solicitudes/disponibilidad') {
+      return http.Response(
+        jsonEncode({'departamento_id': 1, 'limite_por_dia': 1, 'limite_por_hora': 1, 'dias': dias, 'franjas_llenas': franjas}),
+        200,
+        headers: _cabeceras,
+      );
+    }
+    return http.Response('{}', 201, headers: _cabeceras);
+  });
+}
+
+Future<void> _abrirFormulario(WidgetTester tester, MockClient red, FormularioSolicitud formulario) async {
+  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [httpClienteProvider.overrideWithValue(red)],
+      child: MaterialApp(
+        home: Builder(
+          builder: (contexto) => TextButton(
+            onPressed: () => showDialog<bool>(context: contexto, builder: (_) => formulario),
+            child: const Text('Abrir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Abrir'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('rango_con_un_dia_lleno_muestra_el_aviso_y_no_envia', (tester) async {
+    final registro = <String>[];
+    final red = _cliente(registro, dias: [
+      {'fecha': '2027-03-03', 'laborable': true, 'feriado': false, 'lleno': true, 'hora_entrada': '08:00', 'hora_salida': '17:00'},
+    ]);
+    await _abrirFormulario(
+      tester,
+      red,
+      FormularioSolicitud(fechaInicial: DateTime(2027, 3, 1), fechaFinal: DateTime(2027, 3, 5)),
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('El día 03/03/2027 ya no tiene cupo en tu departamento. Ajusta las fechas.'), findsOneWidget);
+    expect(registro.where((r) => r.startsWith('POST')), isEmpty);
+  });
+
+  testWidgets('permiso_por_horas_avisa_si_una_franja_elegida_esta_llena', (tester) async {
+    final red = _cliente(
+      [],
+      dias: [
+        {'fecha': '2027-03-02', 'laborable': true, 'feriado': false, 'lleno': false, 'hora_entrada': '08:00', 'hora_salida': '17:00'},
+      ],
+      franjas: [
+        {'fecha': '2027-03-02', 'inicio': '09:30'},
+      ],
+    );
+    await _abrirFormulario(
+      tester,
+      red,
+      FormularioSolicitud(
+        tipoInicial: 'permiso_horas',
+        fechaInicial: DateTime(2027, 3, 2),
+        horaInicialInicio: '09:00',
+        horaInicialFin: '10:00',
+      ),
+    );
+
+    expect(find.textContaining('09:30'), findsOneWidget);
+    expect(find.textContaining('ya no está disponible'), findsOneWidget);
+  });
+}

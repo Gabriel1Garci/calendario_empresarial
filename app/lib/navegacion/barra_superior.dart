@@ -27,6 +27,8 @@ List<EntradaMenu> entradasMenu(String rol) => [
         EntradaMenu('Feriados', '/feriados'),
         EntradaMenu('Catálogos', '/catalogos'),
       ],
+      if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
+      if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
     ];
 
 /// Por debajo de este ancho el menú pasa a un botón desplegable y se oculta el nombre.

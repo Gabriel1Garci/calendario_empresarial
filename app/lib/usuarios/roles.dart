@@ -28,3 +28,9 @@ bool puedeAsignarContrasenaTemporal(String rolActor, String rolObjetivo) {
       return false;
   }
 }
+
+/// Roles que pueden pedir vacaciones y permisos.
+const rolesQueSolicitan = {'colaborador', 'supervisor', 'rrhh'};
+
+/// Roles que aprueban solicitudes (el supervisor las de su departamento; RRHH todas).
+const rolesQueAprueban = {'supervisor', 'rrhh'};
