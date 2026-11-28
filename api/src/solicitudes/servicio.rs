@@ -16,7 +16,7 @@ use crate::fechas::hoy_en_panama;
 use crate::feriados::repo as repo_feriados;
 use crate::roles::Rol;
 use crate::solicitudes::aprobaciones::{
-    aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, primera_unidad_llena_del_departamento,
+    aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, departamento_de_la_solicitud, primera_unidad_llena_del_departamento,
 };
 use crate::solicitudes::modelo::{
     CambioDeEstado, DatosSolicitud, DepartamentoResumen, DiaDisponible, Disponibilidad, FranjaLlena, NuevaSolicitud, SolicitudFila,
@@ -360,8 +360,9 @@ pub async fn cancelar(
     ip: Option<String>,
     id: u64,
 ) -> Result<SolicitudPublica, ErrorApi> {
+    let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
-    let (fila, _) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let (fila, _) = bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     let es_la_solicitante = fila.solicitante_id == actor.id;
     let es_rrhh_sobre_aprobada = actor.rol == Rol::Rrhh && fila.estado == EstadoSolicitud::Aprobada;
     if !es_la_solicitante && !es_rrhh_sobre_aprobada {

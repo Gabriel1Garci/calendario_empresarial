@@ -145,7 +145,9 @@ pub async fn cambiar_estado<'e, E: sqlx::MySqlExecutor<'e>>(
 }
 
 /// Ids de las solicitudes pendientes del departamento que contienen exactamente esa unidad (el día completo solo
-/// coincide con día completo y una franja solo con la misma franja), bloqueadas con `FOR UPDATE`.
+/// coincide con día completo y una franja solo con la misma franja). Es una lectura sin bloqueo a propósito: un
+/// `JOIN ... FOR UPDATE` bloquearía filas de otros departamentos y rompería el orden de bloqueo. El llamador ya
+/// tiene bloqueado el departamento (todo cambio de estado lo exige) y bloquea cada solicitud por su clave primaria.
 pub async fn pendientes_con_unidad(
     conexion: &mut sqlx::MySqlConnection,
     departamento_id: u64,
@@ -153,7 +155,7 @@ pub async fn pendientes_con_unidad(
     excluir_id: u64,
 ) -> Result<Vec<u64>, ErrorApi> {
     let filas: Vec<(u64,)> = sqlx::query_as(
-        "SELECT s.id FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id          WHERE s.departamento_id = ? AND s.estado IN ('pendiente_supervisor', 'pendiente_rrhh') AND s.id <> ?          AND c.fecha = ? AND c.franja_inicio <=> ? ORDER BY s.id FOR UPDATE",
+        "SELECT s.id FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id          WHERE s.departamento_id = ? AND s.estado IN ('pendiente_supervisor', 'pendiente_rrhh') AND s.id <> ?          AND c.fecha = ? AND c.franja_inicio <=> ? ORDER BY s.id",
     )
     .bind(departamento_id)
     .bind(excluir_id)

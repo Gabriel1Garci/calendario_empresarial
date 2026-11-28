@@ -22,15 +22,20 @@ use crate::usuarios::modelo::Usuario;
 /// Máximo de caracteres del motivo de rechazo.
 const MAXIMO_MOTIVO: usize = 300;
 
-/// Lee la solicitud, bloquea su departamento y la relee `FOR UPDATE` (orden de bloqueo departamento, solicitud).
-/// La primera lectura va por el pool, fuera de la transacción, para que las lecturas de cupo posteriores vean
-/// lo último confirmado. Si la solicitud cambió de departamento mientras tanto, 409 `transicion_invalida`.
+/// Departamento de la solicitud, leído por el pool ANTES de abrir la transacción: así no se pide una segunda
+/// conexión con otra ya retenida (agotaría el pool) y la transacción no fija su lectura consistente antes de
+/// bloquear el departamento.
+pub async fn departamento_de_la_solicitud(pool: &MySqlPool, id: u64) -> Result<u64, ErrorApi> {
+    Ok(repo::buscar_por_id(pool, id).await?.ok_or(ErrorApi::NoEncontrado)?.departamento_id)
+}
+
+/// Dentro de la transacción: bloquea el departamento leído antes y relee la solicitud `FOR UPDATE` (orden de
+/// bloqueo departamento, solicitud). Si la solicitud cambió de departamento mientras tanto, 409 `transicion_invalida`.
 pub async fn bloquear_solicitud_con_su_departamento(
-    pool: &MySqlPool,
     conexion: &mut sqlx::MySqlConnection,
     id: u64,
+    departamento_id: u64,
 ) -> Result<(SolicitudFila, Departamento), ErrorApi> {
-    let departamento_id = repo::buscar_por_id(pool, id).await?.ok_or(ErrorApi::NoEncontrado)?.departamento_id;
     let departamento = repo_departamentos::buscar_por_id_para_actualizar(&mut *conexion, departamento_id)
         .await?
         .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} de la solicitud no existe")))?;
@@ -124,7 +129,8 @@ async fn devolver_a_las_que_compiten(
     for unidad in unidades_llenas_del_departamento(&mut *conexion, departamento, unidades).await? {
         for id in repo::pendientes_con_unidad(&mut *conexion, departamento.id, unidad, aprobada.id).await? {
             let pendiente = repo::buscar_por_id_para_actualizar(&mut *conexion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-            let estado_nuevo = siguiente_estado(pendiente.estado, AccionSolicitud::Devolver)?;
+            // Ya no está pendiente (p. ej. la devolvió una unidad anterior): no se toca.
+            let Ok(estado_nuevo) = siguiente_estado(pendiente.estado, AccionSolicitud::Devolver) else { continue };
             let mensaje = mensaje_devolucion(unidad);
             let cambio = CambioDeEstado { mensaje_devolucion: Some(mensaje.clone()), ..CambioDeEstado::a(estado_nuevo) };
             repo::cambiar_estado(&mut *conexion, id, &cambio).await?;
@@ -193,8 +199,10 @@ pub async fn aprobar_supervisor(
     id: u64,
     aprobacion: Aprobacion,
 ) -> Result<SolicitudPublica, ErrorApi> {
+    let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
-    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let (solicitud, departamento) =
+        bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     if !supervisor_puede_decidir(actor, &solicitud, &departamento) {
         return Err(ErrorApi::NoEncontrado);
     }
@@ -221,8 +229,10 @@ pub async fn aprobar_rrhh(
     id: u64,
     aprobacion: Aprobacion,
 ) -> Result<SolicitudPublica, ErrorApi> {
+    let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
-    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let (solicitud, departamento) =
+        bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     let accion = AccionSolicitud::AprobarRrhh { departamento_sin_supervisor: departamento.supervisor_id.is_none() };
     siguiente_estado(solicitud.estado, accion)?;
     if let Some(con_goce) = goce_al_aprobar(&solicitud, &aprobacion) {
@@ -250,8 +260,10 @@ pub async fn rechazar(
             mensaje: "Escribe el motivo del rechazo (máximo 300 caracteres).".into(),
         });
     }
+    let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
     let mut transaccion = estado.pool.begin().await?;
-    let (solicitud, departamento) = bloquear_solicitud_con_su_departamento(&estado.pool, &mut transaccion, id).await?;
+    let (solicitud, departamento) =
+        bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
     let por_rrhh = actor.rol == Rol::Rrhh;
     if !por_rrhh && !supervisor_puede_decidir(actor, &solicitud, &departamento) {
         return Err(ErrorApi::NoEncontrado);
