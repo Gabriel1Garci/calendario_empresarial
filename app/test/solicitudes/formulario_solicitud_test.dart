@@ -102,6 +102,53 @@ void main() {
     expect(find.textContaining('ya no está disponible'), findsOneWidget);
   });
 
+  group('hasta_solo_ofrece_horas_posteriores_a_desde', () {
+    final dias = [
+      {'fecha': '2027-03-02', 'laborable': true, 'feriado': false, 'lleno': false, 'hora_entrada': '08:00', 'hora_salida': '17:00'},
+    ];
+    // Los dos desplegables de hora son los únicos `DropdownButtonFormField<String>` con tipo "permiso_horas" elegido.
+    final desde = find.byType(DropdownButtonFormField<String>).at(1);
+    final hasta = find.byType(DropdownButtonFormField<String>).at(2);
+
+    testWidgets('con_desde_elegido_las_opciones_de_hasta_van_despues_de_esa_hora', (tester) async {
+      await _abrirFormulario(
+        tester,
+        _cliente([], dias: dias),
+        FormularioSolicitud(tipoInicial: 'permiso_horas', fechaInicial: DateTime(2027, 3, 2), horaInicialInicio: '09:00'),
+      );
+
+      await tester.tap(hasta);
+      await tester.pumpAndSettle();
+
+      expect(find.text('09:00'), findsOneWidget, reason: 'solo el valor elegido en "Desde", no una opción de "Hasta"');
+      expect(find.text('08:30'), findsNothing);
+      expect(find.text('09:30'), findsOneWidget);
+      expect(find.text('10:00'), findsOneWidget);
+    });
+
+    testWidgets('si_desde_pasa_a_una_hora_igual_o_posterior_a_hasta_se_limpia_hasta', (tester) async {
+      await _abrirFormulario(
+        tester,
+        _cliente([], dias: dias),
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+      expect(find.text('10:00'), findsOneWidget);
+
+      await tester.tap(desde);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('11:00').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('10:00'), findsNothing, reason: '"Hasta" debía quedar sin elegir');
+      expect(find.text('11:00'), findsOneWidget);
+    });
+  });
+
   test('franjas_del_horario_diurno_van_de_30_en_30', () {
     final franjas = franjasDelHorario('08:00', '10:00');
     expect(franjas, ['08:00', '08:30', '09:00', '09:30', '10:00']);

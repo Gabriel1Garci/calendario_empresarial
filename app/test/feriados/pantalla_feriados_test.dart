@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
 
+import '../apoyo/menu_organizacion.dart';
+
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
 const _anioNuevo = {'id': 1, 'fecha': '2026-01-01', 'nombre': 'Año Nuevo', 'activo': true, 'precargado': true};
@@ -49,8 +51,7 @@ Future<void> _abrirFeriados(WidgetTester tester, MockClient red) async {
     ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(TextButton, 'Feriados'));
-  await tester.pumpAndSettle();
+  await irAOrganizacion(tester, 'Feriados');
 }
 
 http.Response _rechazo(int estado, String codigo, String mensaje) =>

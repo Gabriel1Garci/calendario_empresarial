@@ -18,18 +18,66 @@ class EntradaMenu {
   const EntradaMenu(this.etiqueta, this.ruta);
 }
 
-/// Opciones que ve cada rol. Las rebanadas siguientes agregan aquí sus entradas.
+/// Nombre del menú desplegable que agrupa la configuración de la organización.
+const etiquetaMenuOrganizacion = 'Organización';
+
+/// Pantallas de configuración que se agrupan bajo "Organización" en la barra ancha.
+const entradasDeOrganizacion = [
+  EntradaMenu('Departamentos', '/departamentos'),
+  EntradaMenu('Feriados', '/feriados'),
+  EntradaMenu('Catálogos', '/catalogos'),
+];
+
+/// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
 List<EntradaMenu> entradasMenu(String rol) => [
       const EntradaMenu('Inicio', '/'),
       if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
-      if (rolesConAccesoAOrganizacion.contains(rol)) ...const [
-        EntradaMenu('Departamentos', '/departamentos'),
-        EntradaMenu('Feriados', '/feriados'),
-        EntradaMenu('Catálogos', '/catalogos'),
-      ],
+      if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
       if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
       if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
     ];
+
+/// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas de organización, un desplegable.
+List<Widget> _botonesDeLaBarra(BuildContext context, String rol) {
+  final plano = entradasMenu(rol);
+  final botones = <Widget>[];
+  var desplegableAgregado = false;
+  for (final entrada in plano) {
+    if (entradasDeOrganizacion.contains(entrada)) {
+      if (!desplegableAgregado) {
+        botones.add(_DesplegableOrganizacion(entradas: entradasDeOrganizacion));
+        desplegableAgregado = true;
+      }
+      continue;
+    }
+    botones.add(TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)));
+  }
+  return botones;
+}
+
+/// Botón "Organización" que despliega Departamentos, Feriados y Catálogos.
+class _DesplegableOrganizacion extends StatelessWidget {
+  final List<EntradaMenu> entradas;
+
+  const _DesplegableOrganizacion({required this.entradas});
+
+  @override
+  Widget build(BuildContext context) {
+    final estiloBoton = Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary);
+    return PopupMenuButton<String>(
+      tooltip: etiquetaMenuOrganizacion,
+      onSelected: context.go,
+      itemBuilder: (_) => [for (final entrada in entradas) PopupMenuItem(value: entrada.ruta, child: Text(entrada.etiqueta))],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [Text(etiquetaMenuOrganizacion, style: estiloBoton), const Icon(Icons.arrow_drop_down, size: 20)],
+        ),
+      ),
+    );
+  }
+}
 
 /// Por debajo de este ancho el menú pasa a un botón desplegable y se oculta el nombre.
 const _anchoMinimoCompleto = 960.0;
@@ -60,10 +108,7 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: [
-                    for (final entrada in entradas)
-                      TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)),
-                  ],
+                  children: _botonesDeLaBarra(context, usuario?.rol ?? ''),
                 ),
               ),
             ),

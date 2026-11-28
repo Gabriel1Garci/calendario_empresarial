@@ -163,6 +163,19 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     return franjasDelHorario(dia!.horaEntrada!, dia.horaSalida!);
   }
 
+  /// Horas que se pueden elegir en "Hasta": las posteriores a "Desde" (todas menos la primera si aún no se eligió).
+  List<String> get _horasDeFin {
+    final franjas = _franjasDelDia;
+    final posicionDeInicio = _horaInicio == null ? -1 : franjas.indexOf(_horaInicio!);
+    return franjas.isEmpty ? franjas : franjas.sublist(posicionDeInicio < 0 ? 1 : posicionDeInicio + 1);
+  }
+
+  /// Guarda la hora de inicio y limpia la de fin si dejó de ser posterior a ella.
+  void _cambiarHoraDeInicio(String? hora) => setState(() {
+        _horaInicio = hora;
+        if (!_horasDeFin.contains(_horaFin)) _horaFin = null;
+      });
+
   /// Franjas de 30 minutos elegidas ("HH:MM") que ya están llenas.
   List<String> get _franjasLlenasElegidas {
     final franjas = _franjasDelDia;
@@ -237,8 +250,15 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     );
   }
 
-  Widget _desplegableDeHora(String etiqueta, String? valor, List<String> opciones, ValueChanged<String?> alCambiar) {
+  Widget _desplegableDeHora(
+    String etiqueta,
+    String? valor,
+    List<String> opciones,
+    ValueChanged<String?> alCambiar, {
+    Key? clave,
+  }) {
     return DropdownButtonFormField<String>(
+      key: clave,
       initialValue: opciones.contains(valor) ? valor : null,
       decoration: InputDecoration(labelText: etiqueta),
       items: [for (final hora in opciones) DropdownMenuItem(value: hora, child: Text(hora))],
@@ -304,13 +324,15 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
                     'Desde',
                     _horaInicio,
                     franjas.isEmpty ? franjas : franjas.sublist(0, franjas.length - 1),
-                    (hora) => setState(() => _horaInicio = hora),
+                    _cambiarHoraDeInicio,
                   ),
                   _desplegableDeHora(
                     'Hasta',
                     _horaFin,
-                    franjas.isEmpty ? franjas : franjas.sublist(1),
+                    _horasDeFin,
                     (hora) => setState(() => _horaFin = hora),
+                    // Al cambiar "Desde" las opciones cambian: la clave reconstruye el campo con su valor ya ajustado.
+                    clave: ValueKey('hasta-$_horaInicio'),
                   ),
                   if (llenas.isNotEmpty)
                     Padding(

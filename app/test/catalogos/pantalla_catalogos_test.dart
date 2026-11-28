@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
 
+import '../apoyo/menu_organizacion.dart';
+
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
 const _recargos = {
@@ -76,8 +78,7 @@ Future<void> _abrirCatalogos(WidgetTester tester, MockClient red) async {
     ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(TextButton, 'Catálogos'));
-  await tester.pumpAndSettle();
+  await irAOrganizacion(tester, 'Catálogos');
 }
 
 void main() {
