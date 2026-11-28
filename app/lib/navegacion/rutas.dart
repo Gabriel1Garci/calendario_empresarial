@@ -8,11 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/pantalla_cambiar_contrasena.dart';
 import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
+import '../catalogos/pantalla_catalogos.dart';
 import '../departamentos/pantalla_departamentos.dart';
+import '../feriados/pantalla_feriados.dart';
 import '../inicio/pantalla_inicio.dart';
 import '../usuarios/pantalla_usuarios.dart';
 import '../usuarios/roles.dart';
-import 'pantalla_proximamente.dart';
 
 const _rutaCargando = '/cargando';
 const _rutaLogin = '/login';
@@ -52,9 +53,8 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaInicio, builder: (_, _) => const PantallaInicio()),
       GoRoute(path: _rutaUsuarios, builder: (_, _) => const PantallaUsuarios()),
       GoRoute(path: _rutaDepartamentos, builder: (_, _) => const PantallaDepartamentos()),
-      // Provisionales: la tarea de feriados y catálogos las reemplaza por sus pantallas.
-      GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaProximamente()),
-      GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaProximamente()),
+      GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaFeriados()),
+      GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaCatalogos()),
     ],
   );
   ref.onDispose(() {
@@ -96,8 +96,7 @@ class _PantallaCargando extends StatelessWidget {
   const _PantallaCargando();
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
 /// Ruta guardada en `/cargando?desde=...`. Solo se aceptan rutas internas (`/x`, nunca `//x` ni
