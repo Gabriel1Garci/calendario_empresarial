@@ -209,7 +209,7 @@ git push
 
 ---
 
-### Task 3: Usuarios dentro de departamentos
+### Task 3: Usuarios dentro de departamentos ✓
 
 **Files:**
 - Modify: `api/src/usuarios/modelo.rs`, `api/src/usuarios/repo.rs`, `api/src/usuarios/servicio.rs`, `api/tests/usuarios.rs`
@@ -221,14 +221,14 @@ git push
   - `repo::traducir_error_de_unicidad` pasa a llamarse `traducir_error_de_base` y además traduce el error **1452** (clave foránea) a 400 `departamento_inexistente` ("El departamento elegido no existe."), en `insertar` y `actualizar`.
   - En `servicio::editar` y `servicio::desactivar`, después de bloquear la fila del usuario y dentro de la misma transacción: si el usuario cambia de departamento, deja de tener rol `supervisor` o se desactiva → `quitar_supervisor(&mut transaccion, id)`; si devuelve `Some(departamento_id)`, auditar `supervisor_quitado` (entidad `departamento`, `valor_anterior {"supervisor_id": id}`, `valor_nuevo {"supervisor_id": null}`).
 
-- [ ] **Step 1: Pruebas nuevas en `api/tests/usuarios.rs`:**
+- [x] **Step 1: Pruebas nuevas en `api/tests/usuarios.rs`:**
   - `admin_asigna_y_quita_departamento`: PUT `{"departamento_id": <Ventas>}` → 200 con ese id; PUT `{"departamento_id": null}` → 200 con `null`; PUT `{"nombre":"Luis"}` no toca el departamento.
   - `departamento_inexistente_da_400`: crear y editar con `departamento_id: 9999` → 400 `departamento_inexistente`.
   - `supervisor_que_cambia_de_departamento_deja_el_suyo_sin_supervisor`, `…_que_cambia_de_rol_…`, `…_desactivado_…`: tras cada caso, `departamentos.supervisor_id IS NULL` y hay evento `supervisor_quitado`.
-- [ ] **Step 2: Correr y ver que fallan** — `cargo test --test usuarios` (en Docker).
-- [ ] **Step 3: Implementar** los cambios de las Interfaces.
-- [ ] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
-- [ ] **Step 5: Commit y push** — `feat(usuarios): asignar departamento y quitar supervisor al moverlo o desactivarlo`.
+- [x] **Step 2: Correr y ver que fallan** — `cargo test --test usuarios` (en Docker).
+- [x] **Step 3: Implementar** los cambios de las Interfaces.
+- [x] **Step 4: Correr todo** — `cargo test` y clippy → PASS.
+- [x] **Step 5: Commit y push** — `feat(usuarios): asignar departamento y quitar supervisor al moverlo o desactivarlo`.
 
 ---
 
