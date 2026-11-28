@@ -15,6 +15,9 @@ class UsuarioAdmin {
   final String correo;
   final String rol;
 
+  /// Departamento al que pertenece, o `null` si no tiene.
+  final int? departamentoId;
+
   /// Fecha en formato `YYYY-MM-DD`, o `null` si aún no se registra.
   final String? fechaIngreso;
 
@@ -30,6 +33,7 @@ class UsuarioAdmin {
     required this.cedula,
     required this.correo,
     required this.rol,
+    required this.departamentoId,
     required this.fechaIngreso,
     required this.salarioMensual,
     required this.bloqueado,
@@ -43,6 +47,7 @@ class UsuarioAdmin {
         cedula: json['cedula'] as String,
         correo: json['correo'] as String,
         rol: json['rol'] as String,
+        departamentoId: json['departamento_id'] as int?,
         fechaIngreso: json['fecha_ingreso'] as String?,
         // Acepta cadena ("1500.00") o número (1500.5) por si la API cambia de formato.
         salarioMensual: json['salario_mensual']?.toString(),

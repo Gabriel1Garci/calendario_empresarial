@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../auth/sesion.dart';
+import '../departamentos/departamentos_api.dart';
+import '../departamentos/lista_departamentos.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/tema.dart';
 import 'dialogo_contrasena_temporal.dart';
@@ -106,7 +108,8 @@ class _Contenido extends ConsumerWidget {
   String _estado(UsuarioAdmin usuario) =>
       usuario.bloqueado ? 'Bloqueado' : (usuario.activo ? 'Activo' : 'Inactivo');
 
-  DataRow _fila(BuildContext context, WidgetRef ref, String rolActual, UsuarioAdmin usuario) {
+  DataRow _fila(BuildContext context, WidgetRef ref, String rolActual, UsuarioAdmin usuario,
+      Map<int, String> nombresDeDepartamento) {
     final api = ref.read(usuariosApiProvider);
     final esAdmin = rolActual == 'admin';
     return DataRow(cells: [
@@ -114,6 +117,7 @@ class _Contenido extends ConsumerWidget {
       DataCell(Text(usuario.correo)),
       DataCell(Text(usuario.cedula)),
       DataCell(Text(nombresDeRol[usuario.rol] ?? usuario.rol)),
+      DataCell(Text(nombresDeDepartamento[usuario.departamentoId] ?? '—')),
       DataCell(Text(_estado(usuario))),
       DataCell(Center(
         child: Row(
@@ -157,6 +161,11 @@ class _Contenido extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rolActual = ref.watch(sesionProvider).value?.rol ?? '';
+    // Si la lista de departamentos aún no llega (o falló), la columna muestra "—" en vez de bloquear la tabla.
+    final nombresDeDepartamento = {
+      for (final departamento in ref.watch(listaDepartamentosProvider).value ?? <Departamento>[])
+        departamento.id: departamento.nombre,
+    };
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -192,13 +201,14 @@ class _Contenido extends ConsumerWidget {
                       DataColumn(label: Text('Correo')),
                       DataColumn(label: Text('Cédula')),
                       DataColumn(label: Text('Rol')),
+                      DataColumn(label: Text('Departamento')),
                       DataColumn(label: Text('Estado')),
                       DataColumn(
                         headingRowAlignment: MainAxisAlignment.center,
                         label: Text('Acciones'),
                       ),
                     ],
-                    rows: [for (final usuario in pagina.usuarios) _fila(context, ref, rolActual, usuario)],
+                    rows: [for (final usuario in pagina.usuarios) _fila(context, ref, rolActual, usuario, nombresDeDepartamento)],
                   ),
                   _BarraPaginacion(pagina: pagina),
                 ],

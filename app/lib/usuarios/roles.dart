@@ -13,6 +13,9 @@ const nombresDeRol = {
 /// Roles que pueden abrir la pantalla de usuarios (RRHH solo para leer y asignar contraseñas temporales).
 const rolesConAccesoAUsuarios = {'admin', 'rrhh'};
 
+/// Roles que administran la organización: departamentos, feriados y catálogos.
+const rolesConAccesoAOrganizacion = {'rrhh'};
+
 /// Espejo de la regla de la API (spec 3): RRHH asigna a colaborador, supervisor y gerencia; el Admin solo a RRHH.
 /// La API es quien manda; esto solo decide en qué filas se muestra el botón.
 bool puedeAsignarContrasenaTemporal(String rolActor, String rolObjetivo) {

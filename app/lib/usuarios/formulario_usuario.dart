@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../departamentos/lista_departamentos.dart';
 import '../tema/tema.dart';
 import 'roles.dart';
 import 'usuarios_api.dart';
@@ -29,6 +30,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   late final _salario = TextEditingController(text: widget.usuario?.salarioMensual);
   final _contrasena = TextEditingController();
   late String? _rol = widget.usuario?.rol;
+  late int? _departamentoId = widget.usuario?.departamentoId;
 
   /// Mensaje de la API (400/409) que se muestra dentro del diálogo.
   String? _error;
@@ -76,6 +78,7 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
       'cedula': _cedula.text.trim(),
       'correo': _correo.text.trim(),
       'rol': _rol,
+      'departamento_id': _departamentoId,
       if (_fechaIngreso.text.isNotEmpty) 'fecha_ingreso': _fechaIngreso.text,
       // Se envía como cadena: rust_decimal la acepta y no se pierden decimales.
       if (_salario.text.trim().isNotEmpty) 'salario_mensual': _salario.text.trim(),
@@ -88,12 +91,14 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
       'cedula': original.cedula,
       'correo': original.correo,
       'rol': original.rol,
+      'departamento_id': original.departamentoId,
       'fecha_ingreso': original.fechaIngreso,
       'salario_mensual': original.salarioMensual,
     };
     return {
       for (final campo in todos.entries)
-        if (campo.value != anteriores[campo.key]) campo.key: campo.value,
+        // `departamento_id` va siempre: la API lo trata como "sin cambio" si es el mismo y `null` quita el departamento.
+        if (campo.key == 'departamento_id' || campo.value != anteriores[campo.key]) campo.key: campo.value,
     };
   }
 
@@ -128,6 +133,8 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
 
   @override
   Widget build(BuildContext context) {
+    // Si la lista de departamentos no cargó, el desplegable se omite y se conserva el departamento actual.
+    final departamentos = ref.watch(listaDepartamentosProvider).value;
     return AlertDialog(
       title: Text(_esEdicion ? 'Editar usuario' : 'Nuevo usuario'),
       content: SizedBox(
@@ -169,6 +176,17 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   onChanged: (valor) => setState(() => _rol = valor),
                   validator: _obligatorio,
                 ),
+                if (departamentos != null)
+                  DropdownButtonFormField<int?>(
+                    initialValue: departamentos.any((d) => d.id == _departamentoId) ? _departamentoId : null,
+                    decoration: const InputDecoration(labelText: 'Departamento'),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('Sin departamento')),
+                      for (final departamento in departamentos)
+                        DropdownMenuItem<int?>(value: departamento.id, child: Text(departamento.nombre)),
+                    ],
+                    onChanged: (valor) => setState(() => _departamentoId = valor),
+                  ),
                 TextFormField(
                   controller: _fechaIngreso,
                   readOnly: true,
