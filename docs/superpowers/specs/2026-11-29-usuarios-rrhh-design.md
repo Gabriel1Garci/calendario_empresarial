@@ -25,6 +25,7 @@ Hoy RRHH ve la lista completa, solo de lectura, porque el diseño del 26 de novi
   1. Bajar a un compañero a colaborador, ponerle una contraseña temporal y devolverle el rol.
   2. Crear una segunda cuenta de RRHH, entrar con ella y cambiarse el salario.
 - **Admin invisible:** para RRHH responde 404, igual que un id que no existe. El mensaje de correo o cédula repetidos se mantiene aunque coincidan con los del Admin.
+- **El Admin no es colaborador:** revisa, crea a las personas de RRHH y administra. No cuenta en la cantidad de personas de un departamento, la consulte quien la consulte. [Decidido por Gabriel, 2026-11-29]
 
 ## Enfoques considerados
 

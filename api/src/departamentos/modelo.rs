@@ -57,7 +57,7 @@ pub struct DepartamentoPublico {
     pub limite_por_dia: u32,
     pub limite_por_hora: u32,
     pub horario: HorarioBasePublico,
-    /// Usuarios activos del departamento.
+    /// Usuarios activos del departamento, sin contar al Admin.
     pub cantidad_personas: u64,
 }
 

@@ -175,15 +175,18 @@ pub async fn guardar_horario<'e, E: sqlx::MySqlExecutor<'e>>(
     Ok(())
 }
 
-/// Cuenta los usuarios activos de un departamento.
+/// Cuenta los usuarios activos de un departamento. El Admin administra el sistema y no
+/// cuenta como colaborador, así que no suma.
 pub async fn contar_personas_activas<'e, E: sqlx::MySqlExecutor<'e>>(
     ejecutor: E,
     departamento_id: u64,
 ) -> Result<u64, ErrorApi> {
-    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM usuarios WHERE departamento_id = ? AND activo = TRUE")
-        .bind(departamento_id)
-        .fetch_one(ejecutor)
-        .await?;
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM usuarios WHERE departamento_id = ? AND activo = TRUE AND rol <> 'admin'",
+    )
+    .bind(departamento_id)
+    .fetch_one(ejecutor)
+    .await?;
     Ok(u64::try_from(total).unwrap_or(0))
 }
 

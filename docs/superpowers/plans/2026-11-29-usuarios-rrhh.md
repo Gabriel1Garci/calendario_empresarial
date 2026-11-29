@@ -31,3 +31,4 @@
 - [x] **2. API: RRHH crea, edita, activa, desactiva y desbloquea.** Lo anterior más `validacion.rs`, `error.rs` y `saldo/{reglas,servicio}.rs`.
 - [x] **3. Web:** `usuarios/{roles,pantalla_usuarios,formulario_usuario}.dart`.
 - [x] **4. QA 01–07, documentos y verificación final.**
+- [x] **5. API: el Admin no cuenta en las personas del departamento.** `departamentos/repo.rs`; prueba `el_admin_no_cuenta_en_la_cantidad_de_personas`.

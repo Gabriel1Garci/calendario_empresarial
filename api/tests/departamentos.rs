@@ -151,6 +151,25 @@ async fn asignar_supervisor_valida_rol_y_departamento(pool: MySqlPool) {
 }
 
 #[sqlx::test]
+async fn el_admin_no_cuenta_en_la_cantidad_de_personas(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie_rrhh) = rrhh_con_sesion(&pool, &app).await;
+    let ventas = crear_departamento(&app, &cookie_rrhh, "Ventas").await;
+    let colaborador = crear_usuario(&pool, "colab@empresa.com", CONTRASENA, Rol::Colaborador, false).await;
+    let admin = crear_usuario(&pool, "admin@empresa.com", CONTRASENA, Rol::Admin, false).await;
+    ubicar(&pool, colaborador, ventas).await;
+    ubicar(&pool, admin, ventas).await;
+    let (_, cookie_admin) = login(&app, "admin@empresa.com", CONTRASENA).await;
+
+    for cookie in [cookie_rrhh.as_str(), cookie_admin.as_deref().expect("cookie del admin")] {
+        let (estado, _, json) = pedir(&app, "GET", "/api/departamentos", Some(cookie), None).await;
+        assert_eq!(estado, StatusCode::OK);
+        let departamento = json.as_array().unwrap().iter().find(|d| d["id"] == ventas).expect("Ventas en la lista");
+        assert_eq!(departamento["cantidad_personas"], 1);
+    }
+}
+
+#[sqlx::test]
 async fn candidatos_supervisor_solo_del_departamento(pool: MySqlPool) {
     let app = app_de_prueba(pool.clone()).await;
     let (_, cookie) = rrhh_con_sesion(&pool, &app).await;
