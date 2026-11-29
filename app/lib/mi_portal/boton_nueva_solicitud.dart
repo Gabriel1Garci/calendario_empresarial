@@ -1,9 +1,10 @@
 // Widget de presentación con una acción: botón verde "Nueva solicitud" (visible cuando el saldo cargó). Abre el formulario ahí mismo y,
-// si se envió algo, pide de nuevo el saldo y las últimas solicitudes de Mi portal.
+// si se envió algo, pide de nuevo el saldo, las últimas solicitudes y el calendario de Mi portal.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../calendario/calendario_del_equipo.dart';
 import '../saldo/mi_saldo.dart';
 import '../solicitudes/formulario_solicitud.dart';
 import '../solicitudes/mis_solicitudes.dart';
@@ -16,6 +17,8 @@ class BotonNuevaSolicitud extends ConsumerWidget {
     final envio = await showDialog<bool>(context: context, builder: (_) => const FormularioSolicitud());
     if (envio != true) return;
     ref.invalidate(misSolicitudesProvider);
+    // Las solicitudes de RRHH nacen aprobadas: ya pueden aparecer en el calendario del equipo.
+    ref.invalidate(calendarioDelEquipoProvider);
     await ref.read(miSaldoProvider.notifier).recargar();
   }
 

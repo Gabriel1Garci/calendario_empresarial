@@ -144,9 +144,9 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 
 **Interfaces:** consume `VistaMes`, `Leyenda`, `calendarioDelEquipoProvider`. Produce `class DisponibilidadEquipo extends ConsumerStatefulWidget`: tarjeta *Disponibilidad de equipo* entre el saldo y *Últimas solicitudes*, con el mes actual, anterior y siguiente, y el enlace *Ver calendario completo*.
 
-- [ ] **Step 1: Pruebas:** `portal_muestra_el_mes_del_equipo`, `si_el_calendario_falla_el_resto_del_portal_sigue` (saldo y solicitudes visibles), `sin_departamento_lo_explica`, `enlace_lleva_a_calendario`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): disponibilidad de equipo en Mi portal`.
+- [x] **Step 1: Pruebas:** `portal_muestra_el_mes_del_equipo`, `si_el_calendario_falla_el_resto_del_portal_sigue` (saldo y solicitudes visibles), `sin_departamento_lo_explica`, `enlace_lleva_a_calendario`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): disponibilidad de equipo en Mi portal`.
 
 ### Task 5: QA de punta a punta, documentación y verificación final
 

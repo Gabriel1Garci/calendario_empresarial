@@ -1,5 +1,6 @@
 // Widget de presentación: "Mi portal", la parte de Inicio para quien solicita días. Muestra el saldo de vacaciones,
-// los accesos rápidos, las últimas solicitudes y los ajustes de RRHH. Pide los datos solo cuando se muestra.
+// los accesos rápidos, la disponibilidad del equipo, las últimas solicitudes y los ajustes de RRHH.
+// Pide los datos solo cuando se muestra.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../saldo/mi_saldo.dart';
 import '../saldo/saldo_api.dart';
 import '../tema/tema.dart';
 import '../usuarios/roles.dart';
+import 'disponibilidad_equipo.dart';
 import 'tarjeta_con_titulo.dart';
 import 'tarjetas_saldo.dart';
 import 'ultimas_solicitudes.dart';
@@ -40,6 +42,8 @@ class MiPortal extends ConsumerWidget {
           ),
           data: (detalle) => _ContenidoSaldo(detalle: detalle, rol: rol),
         ),
+        const SizedBox(height: 24),
+        const DisponibilidadEquipo(),
         const SizedBox(height: 24),
         const UltimasSolicitudes(),
       ],

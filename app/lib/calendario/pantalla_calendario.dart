@@ -5,17 +5,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../api/cliente_api.dart';
 import '../auth/sesion.dart';
 import '../departamentos/lista_departamentos.dart';
 import '../navegacion/barra_superior.dart';
-import '../tema/tema.dart';
 import '../usuarios/roles.dart';
-import 'calendario_api.dart';
 import 'calendario_del_equipo.dart';
+import 'calendario_api.dart';
+import 'cuerpo_calendario.dart';
 import 'dialogo_dia.dart';
+import 'encabezado_calendario.dart';
 import 'fechas_calendario.dart';
-import 'leyenda.dart';
 import 'vista_mes.dart';
 import 'vista_semana.dart';
 
@@ -114,7 +113,11 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Encabezado(conDiaLleno: _departamentoId != null || !veTodaLaEmpresa),
+                    EncabezadoCalendario(
+                      titulo: 'Calendario',
+                      textoAuxiliar: 'Quién está fuera y cuándo',
+                      conDiaLleno: _departamentoId != null || !veTodaLaEmpresa,
+                    ),
                     const SizedBox(height: 24),
                     _Barra(
                       titulo: _modo == _Modo.mes ? tituloDeMes(_fecha) : tituloDeSemana(_fecha),
@@ -131,7 +134,7 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
                           : null,
                     ),
                     const SizedBox(height: 16),
-                    _Cuerpo(
+                    CuerpoCalendario(
                       clave: clave,
                       construir: (calendario) => _modo == _Modo.mes
                           ? VistaMes(
@@ -154,57 +157,6 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Título de la tarjeta con su icono y la leyenda de colores.
-class _Encabezado extends StatelessWidget {
-  final bool conDiaLleno;
-
-  const _Encabezado({required this.conDiaLleno});
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context).textTheme;
-    final titulo = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.calendar_month, size: 24, color: colorPrimario),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'Calendario',
-                overflow: TextOverflow.ellipsis,
-                style: tema.titleLarge!.copyWith(color: colorPrimario, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text('Quién está fuera y cuándo', style: tema.bodySmall!.copyWith(color: colorNeutroOscuro)),
-      ],
-    );
-    return LayoutBuilder(
-      builder: (context, restricciones) => restricciones.maxWidth < 900
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                titulo,
-                const SizedBox(height: 16),
-                Leyenda(conDiaLleno: conDiaLleno),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: titulo),
-                const SizedBox(width: 16),
-                Flexible(child: Leyenda(conDiaLleno: conDiaLleno)),
-              ],
-            ),
     );
   }
 }
@@ -285,61 +237,6 @@ class _FiltroDepartamento extends ConsumerWidget {
             ),
         ],
         onChanged: alCambiar,
-      ),
-    );
-  }
-}
-
-/// Lo que hay bajo la barra: espera, error (con Reintentar) o la vista con los datos del rango pedido.
-class _Cuerpo extends ConsumerWidget {
-  final ClaveCalendario clave;
-  final Widget Function(CalendarioEquipo calendario) construir;
-
-  const _Cuerpo({required this.clave, required this.construir});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Cada rango tiene su propio provider: mientras carga uno nuevo no existe nada del anterior que pintar.
-    return ref
-        .watch(calendarioDelEquipoProvider(clave))
-        .when(
-          // Al reintentar se ve la espera en vez de seguir mostrando el error anterior.
-          skipLoadingOnRefresh: false,
-          loading: () => const SizedBox(height: 240, child: Center(child: CircularProgressIndicator())),
-          error: (error, _) =>
-              _Error(error: error, alReintentar: () => ref.invalidate(calendarioDelEquipoProvider(clave))),
-          data: construir,
-        );
-  }
-}
-
-/// Mensaje de error. Si la API explica el problema con un 4xx (p. ej. sin departamento) se muestra su texto.
-class _Error extends StatelessWidget {
-  final Object error;
-  final VoidCallback alReintentar;
-
-  const _Error({required this.error, required this.alReintentar});
-
-  @override
-  Widget build(BuildContext context) {
-    final apiExplica = error is ErrorApi && (error as ErrorApi).estado < 500;
-    final sinDepartamento = error is ErrorApi && (error as ErrorApi).codigo == 'sin_departamento';
-    return SizedBox(
-      height: 240,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              apiExplica ? (error as ErrorApi).mensaje : 'No se pudo cargar el calendario.',
-              textAlign: TextAlign.center,
-            ),
-            if (!sinDepartamento) ...[
-              const SizedBox(height: 12),
-              TextButton(onPressed: alReintentar, child: const Text('Reintentar')),
-            ],
-          ],
-        ),
       ),
     );
   }
