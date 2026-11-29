@@ -111,3 +111,18 @@ pub async fn feriados_activos_entre<'e, E: sqlx::MySqlExecutor<'e>>(
         .await?;
     Ok(filas.into_iter().map(|(fecha,)| fecha).collect())
 }
+
+/// Feriados activos entre `desde` y `hasta` (ambas incluidas) con su nombre, por fecha.
+pub async fn feriados_con_nombre_entre<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Vec<(NaiveDate, String)>, ErrorApi> {
+    let filas: Vec<(NaiveDate, String)> =
+        sqlx::query_as("SELECT fecha, nombre FROM feriados WHERE activo = TRUE AND fecha BETWEEN ? AND ? ORDER BY fecha")
+            .bind(desde)
+            .bind(hasta)
+            .fetch_all(ejecutor)
+            .await?;
+    Ok(filas)
+}

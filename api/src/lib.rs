@@ -3,6 +3,7 @@
 pub mod app;
 pub mod auditoria;
 pub mod auth;
+pub mod calendario;
 pub mod catalogos;
 pub mod config;
 pub mod departamentos;

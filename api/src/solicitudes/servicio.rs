@@ -49,14 +49,6 @@ pub fn a_vigencias(horarios: &[HorarioBaseFila]) -> Vec<HorarioVigencia> {
         .collect()
 }
 
-/// Error 409 de quien aún no tiene departamento.
-fn sin_departamento() -> ErrorApi {
-    ErrorApi::Conflicto {
-        codigo: "sin_departamento",
-        mensaje: "Primero RRHH debe asignarte a un departamento.".into(),
-    }
-}
-
 /// Error 400 de un rango de fechas inválido.
 fn rango_invalido(mensaje: &str) -> ErrorApi {
     ErrorApi::Validacion { codigo: "rango_invalido", mensaje: mensaje.into() }
@@ -70,7 +62,7 @@ async fn bloquear_persona_y_departamento(
     let usuario = usuarios::repo::buscar_por_id_para_actualizar(&mut *conexion, actor_id)
         .await?
         .ok_or(ErrorApi::NoEncontrado)?;
-    let departamento_id = usuario.departamento_id.ok_or_else(sin_departamento)?;
+    let departamento_id = usuario.departamento_id.ok_or_else(ErrorApi::sin_departamento)?;
     let departamento = repo_departamentos::buscar_por_id_para_actualizar(&mut *conexion, departamento_id)
         .await?
         .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} del usuario no existe")))?;
@@ -326,27 +318,17 @@ pub async fn mias(estado: &EstadoApp, actor: &Usuario) -> Result<Vec<SolicitudPu
     Ok(publicas)
 }
 
-/// Disponibilidad del departamento de la persona entre `desde` y `hasta` (máximo 366 días).
-pub async fn disponibilidad(
-    estado: &EstadoApp,
-    actor: &Usuario,
+/// Estado de cada día entre `desde` y `hasta` en un departamento: si se trabaja, si es feriado y si ya no tiene cupo.
+pub async fn dias_disponibles(
+    conexion: &mut sqlx::MySqlConnection,
+    departamento: &Departamento,
     desde: NaiveDate,
     hasta: NaiveDate,
-) -> Result<Disponibilidad, ErrorApi> {
-    if hasta < desde || (hasta - desde).num_days() + 1 > MAXIMO_DIAS_DE_RANGO {
-        return Err(rango_invalido("El rango debe ir de una fecha inicial a una final posterior, de máximo 366 días."));
-    }
-    let departamento_id = actor.departamento_id.ok_or_else(sin_departamento)?;
-    let mut conexion = estado.pool.acquire().await?;
-    let departamento = repo_departamentos::buscar_por_id(&mut *conexion, departamento_id)
-        .await?
-        .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} del usuario no existe")))?;
-    let horarios = a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *conexion, departamento_id).await?);
+) -> Result<Vec<DiaDisponible>, ErrorApi> {
+    let horarios = a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *conexion, departamento.id).await?);
     let feriados = repo_feriados::feriados_activos_entre(&mut *conexion, desde, hasta).await?;
-    let por_dia = repo::ocupacion_por_dia(&mut *conexion, departamento_id, desde, hasta).await?;
-    let por_franja = repo::ocupacion_por_franja(&mut *conexion, departamento_id, desde, hasta).await?;
-
-    let dias = desde
+    let por_dia = repo::ocupacion_por_dia(&mut *conexion, departamento.id, desde, hasta).await?;
+    Ok(desde
         .iter_days()
         .take_while(|fecha| *fecha <= hasta)
         .map(|fecha| {
@@ -361,7 +343,26 @@ pub async fn disponibilidad(
                 hora_salida: horario.map(|horario| hora_a_texto(horario.salida)),
             }
         })
-        .collect();
+        .collect())
+}
+
+/// Disponibilidad del departamento de la persona entre `desde` y `hasta` (máximo 366 días).
+pub async fn disponibilidad(
+    estado: &EstadoApp,
+    actor: &Usuario,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Disponibilidad, ErrorApi> {
+    if hasta < desde || (hasta - desde).num_days() + 1 > MAXIMO_DIAS_DE_RANGO {
+        return Err(rango_invalido("El rango debe ir de una fecha inicial a una final posterior, de máximo 366 días."));
+    }
+    let departamento_id = actor.departamento_id.ok_or_else(ErrorApi::sin_departamento)?;
+    let mut conexion = estado.pool.acquire().await?;
+    let departamento = repo_departamentos::buscar_por_id(&mut *conexion, departamento_id)
+        .await?
+        .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} del usuario no existe")))?;
+    let dias = dias_disponibles(&mut conexion, &departamento, desde, hasta).await?;
+    let por_franja = repo::ocupacion_por_franja(&mut *conexion, departamento_id, desde, hasta).await?;
     let mut llenas: Vec<_> =
         por_franja.into_iter().filter(|(_, personas)| *personas >= departamento.limite_por_hora).map(|(clave, _)| clave).collect();
     llenas.sort();

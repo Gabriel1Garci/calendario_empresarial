@@ -114,3 +114,28 @@ pub async fn ultimo_evento(pool: &MySqlPool, accion: &str) -> (Option<Value>, Op
     .expect("evento de auditoría");
     (nuevo.map(|texto| serde_json::from_str(&texto).unwrap()), actor)
 }
+
+/// Estado guardado en la base de una solicitud.
+pub async fn estado_guardado(pool: &MySqlPool, id: u64) -> String {
+    let (estado,): (String,) = sqlx::query_as("SELECT estado FROM solicitudes WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .expect("estado de la solicitud");
+    estado
+}
+
+/// Lleva una solicitud hasta `aprobada` por los endpoints reales: supervisor primero (si le toca) y luego RRHH.
+pub async fn aprobar_por_api(pool: &MySqlPool, app: &axum::Router, id: u64, cookie_supervisor: &str, cookie_rrhh: &str) {
+    if estado_guardado(pool, id).await == "pendiente_supervisor" {
+        let ruta = format!("/api/solicitudes/{id}/aprobar-supervisor");
+        let (estado, _, _) = pedir(app, "POST", &ruta, Some(cookie_supervisor), Some(json!({}))).await;
+        assert_eq!(estado, StatusCode::OK, "aprobación del supervisor");
+    }
+    if estado_guardado(pool, id).await == "pendiente_rrhh" {
+        let ruta = format!("/api/solicitudes/{id}/aprobar-rrhh");
+        let (estado, _, _) = pedir(app, "POST", &ruta, Some(cookie_rrhh), Some(json!({}))).await;
+        assert_eq!(estado, StatusCode::OK, "aprobación de RRHH");
+    }
+    assert_eq!(estado_guardado(pool, id).await, "aprobada");
+}

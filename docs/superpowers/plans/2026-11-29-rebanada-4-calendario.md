@@ -34,7 +34,7 @@ Confirmadas por Gabriel el 2026-11-29: las tres primeras (solo aprobadas, motivo
 Los puntos de "Qué incluye" de la issue #5 se cubren así: *vista de mes y semana* → Tareas 2 y 3; *colores por tipo* → Tarea 2; *alcance por rol* → Tareas 1 y 3.
 
 - **Solo solicitudes aprobadas.** El calendario responde "quién está fuera"; las pendientes siguen en *Mis solicitudes* y en las bandejas.
-- **Privacidad:** los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo (tipo de permiso) lo ven la propia persona, el supervisor en su departamento y RRHH. El comentario y el goce de sueldo no salen en el calendario para nadie.
+- **Privacidad:** los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo (tipo de permiso) lo ven la propia persona, **su** supervisor (el asignado al departamento; tener el rol supervisor no basta) y RRHH. El comentario y el goce de sueldo no salen en el calendario para nadie.
 - **Vacaciones** se pintan todos los días calendario del rango, porque así se descuentan (§6.4). Los **permisos**, solo en los días que ocupan cupo (ni feriados ni días no laborables).
 - **Departamento de un evento** = el guardado en la solicitud, el mismo con el que se cuenta el cupo. Las solicitudes propias aparecen siempre.
 - No aparecen personas **inactivas** ni el **Admin** (por si alguien cambió de rol con vacaciones aprobadas).
@@ -82,15 +82,15 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 - `calendario::reglas`:
   - `enum Alcance { Departamento(u64), Empresa }`
   - `alcance(rol: Rol, propio: Option<u64>, pedido: Option<u64>) -> Result<Alcance, ErrorApi>`
-  - `ve_tipo_de_permiso(rol: Rol, es_mio: bool, mismo_departamento: bool) -> bool`: lo propio, RRHH siempre, y el supervisor si el evento es de su departamento.
+  - `ve_tipo_de_permiso(rol: Rol, es_mio: bool, es_su_supervisor: bool) -> bool`: lo propio, RRHH siempre, y el supervisor asignado al departamento del evento.
   - `fechas_visibles(tipo: TipoSolicitud, inicio: NaiveDate, fin: NaiveDate, dias_de_cupo: &[NaiveDate], desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDate>`
 - `calendario::repo::aprobadas_entre(conexion, alcance: &Alcance, actor_id: u64, desde, hasta) -> Result<Vec<SolicitudAprobada>, ErrorApi>`: une solicitudes, usuarios, departamentos y tipos de permiso; filtra `estado = 'aprobada'`, solapamiento (`fecha_inicio <= hasta AND fecha_fin >= desde`), `u.activo = TRUE`, `u.rol <> 'admin'` y (departamento del alcance **o** `solicitante_id = actor_id`).
 - `calendario::repo::dias_de_cupo_de(conexion, solicitudes: &[u64], desde, hasta) -> Result<HashMap<u64, Vec<NaiveDate>>, ErrorApi>`: una sola consulta, fechas distintas y ordenadas (sin N+1).
 - `solicitudes::servicio::dias_disponibles(conexion, departamento: &Departamento, desde, hasta) -> Result<Vec<DiaDisponible>, ErrorApi>`, extraída de `disponibilidad`, que pasa a usarla sin cambiar su respuesta.
 - `feriados::repo::feriados_con_nombre_entre(ejecutor, desde, hasta) -> Result<Vec<(NaiveDate, String)>, ErrorApi>` (activos, por fecha).
 
-- [ ] **Step 1: Pruebas unitarias** en `reglas.rs`: `alcance_por_rol` (tabla: colaborador y supervisor sin pedir → el suyo; pidiendo el suyo → el suyo; otro → Prohibido; sin departamento → error; RRHH y Gerencia sin pedir → Empresa, pidiendo → ese), `quien_ve_el_motivo` (tabla completa de rol × propio × mismo departamento), `vacaciones_ocupan_todos_los_dias_del_rango` (2027-02-26..2027-03-08 en la ventana 03-01..03-07 → 7 fechas), `permiso_ocupa_solo_dias_de_cupo`.
-- [ ] **Step 2: Pruebas de integración** en `api/tests/calendario.rs`:
+- [x] **Step 1: Pruebas unitarias** en `reglas.rs`: `alcance_por_rol` (tabla: colaborador y supervisor sin pedir → el suyo; pidiendo el suyo → el suyo; otro → Prohibido; sin departamento → error; RRHH y Gerencia sin pedir → Empresa, pidiendo → ese), `quien_ve_el_motivo` (tabla completa de rol × propio × es su supervisor), `vacaciones_ocupan_todos_los_dias_del_rango` (2027-02-26..2027-03-08 en la ventana 03-01..03-07 → 7 fechas), `permiso_ocupa_solo_dias_de_cupo`.
+- [x] **Step 2: Pruebas de integración** en `api/tests/calendario.rs`:
   - `colaborador_ve_solo_su_departamento` (hay aprobadas en dos departamentos).
   - `pedir_otro_departamento_da_403` (colaborador y supervisor).
   - `rrhh_y_gerencia_ven_todo_y_filtran` (y 404 con un departamento inexistente).
@@ -100,13 +100,14 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
   - `vacaciones_que_cruzan_la_ventana_y_el_anio` (2026-12-28..2027-01-05, ventana 2026-12-27..2027-01-02 → 6 fechas).
   - `permiso_por_horas_trae_horario` (09:00–11:00, una fecha).
   - `quien_cambia_de_departamento_conserva_lo_suyo`.
+  - `otro_supervisor_del_departamento_no_ve_el_motivo`, `lo_propio_aparece_aunque_se_filtre_otro_departamento` y `evento_sin_dias_visibles_no_se_envia` (agregadas en la revisión).
   - `inactivos_y_admin_no_aparecen`.
   - `dia_lleno_igual_que_disponibilidad` (límite 1; mismo `lleno` que `/api/solicitudes/disponibilidad`).
   - `rango_invalido` (invertido, 63 días; 62 pasa) y `feriado_inactivo_no_aparece`.
-- [ ] **Step 3: Correr y ver que fallan** — `docker compose run --rm rust cargo test calendario`.
-- [ ] **Step 4: Implementar.**
-- [ ] **Step 5: `cargo test` completo y clippy sin avisos.** Las pruebas de disponibilidad existentes pasan sin tocarlas.
-- [ ] **Step 6: Commit** — `feat(api): calendario de quién está fuera, con alcance por rol`.
+- [x] **Step 3: Correr y ver que fallan** — `docker compose run --rm rust cargo test calendario`.
+- [x] **Step 4: Implementar.**
+- [x] **Step 5: `cargo test` completo y clippy sin avisos.** Las pruebas de disponibilidad existentes pasan sin tocarlas.
+- [x] **Step 6: Commit** — `feat(api): calendario de quién está fuera, con alcance por rol`.
 
 ### Task 2: Web — modelo, fechas y estilos
 

@@ -35,6 +35,14 @@ pub enum ErrorApi {
 }
 
 impl ErrorApi {
+    /// Error 409 de quien aún no tiene departamento.
+    pub fn sin_departamento() -> Self {
+        ErrorApi::Conflicto {
+            codigo: "sin_departamento",
+            mensaje: "Primero RRHH debe asignarte a un departamento.".into(),
+        }
+    }
+
     /// Devuelve el estado HTTP, el código en snake_case y el mensaje en español de este error.
     fn partes(&self) -> (StatusCode, &'static str, String) {
         match self {
