@@ -21,6 +21,29 @@ const Color colorSombra = Colors.black;
 /// Material no tiene un color de "advertencia" en su esquema, por eso va aparte.
 const Color colorAdvertencia = Color(0xFFF59E0B);
 
+/// Fondo suave del encabezado de las tablas (azul grisáceo muy claro, como en Stitch).
+const Color colorEncabezadoTabla = Color(0xFFEEF1FB);
+
+/// Versiones suaves de la paleta: fondo de iconos y de etiquetas.
+const Color colorPrimarioSuave = Color(0xFFE0E7FF);
+const Color colorSecundarioSuave = Color(0xFFD5F5F1);
+const Color colorTerciarioSuave = Color(0xFFE0F2FE);
+const Color colorAdvertenciaSuave = Color(0xFFFEF3C7);
+const Color colorErrorSuave = Color(0xFFFEE2E2);
+const Color colorNeutroSuave = Color(0xFFE2E8F0);
+
+/// Textos oscuros que se leen sobre los fondos suaves de arriba.
+const Color colorSecundarioOscuro = Color(0xFF047857);
+const Color colorAdvertenciaOscuro = Color(0xFF92400E);
+const Color colorErrorOscuro = Color(0xFFB91C1C);
+const Color colorNeutroOscuro = Color(0xFF475569);
+
+/// Texto y detalles sobre una caja de color primario (la tarjeta destacada de Disponibles).
+const Color colorTextoSobrePrimario = Colors.white;
+
+/// Recuadro del icono y pista de la barra de progreso sobre una caja de color primario.
+const Color colorRecuadroSobrePrimario = Color(0x33FFFFFF);
+
 /// Esquinas rectas: el dueño eligió esquinas sin redondear y sombras en lugar de bordes,
 /// en vez del ROUND_EIGHT de Stitch. Las cajas se separan con elevación, no con líneas.
 const _formaRecta = RoundedRectangleBorder();

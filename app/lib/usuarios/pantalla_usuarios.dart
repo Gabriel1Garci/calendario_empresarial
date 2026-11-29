@@ -105,57 +105,65 @@ class _Contenido extends ConsumerWidget {
     await _ejecutar(context, ref, () => ref.read(usuariosApiProvider).desactivar(usuario.id));
   }
 
-  String _estado(UsuarioAdmin usuario) =>
-      usuario.bloqueado ? 'Bloqueado' : (usuario.activo ? 'Activo' : 'Inactivo');
+  String _estado(UsuarioAdmin usuario) => usuario.bloqueado ? 'Bloqueado' : (usuario.activo ? 'Activo' : 'Inactivo');
 
-  DataRow _fila(BuildContext context, WidgetRef ref, String rolActual, UsuarioAdmin usuario,
-      Map<int, String> nombresDeDepartamento) {
+  DataRow _fila(
+    BuildContext context,
+    WidgetRef ref,
+    String rolActual,
+    UsuarioAdmin usuario,
+    Map<int, String> nombresDeDepartamento,
+  ) {
     final api = ref.read(usuariosApiProvider);
     final esAdmin = rolActual == 'admin';
-    return DataRow(cells: [
-      DataCell(Text(usuario.nombreCompleto)),
-      DataCell(Text(usuario.correo)),
-      DataCell(Text(usuario.cedula)),
-      DataCell(Text(nombresDeRol[usuario.rol] ?? usuario.rol)),
-      DataCell(Text(nombresDeDepartamento[usuario.departamentoId] ?? '—')),
-      DataCell(Text(_estado(usuario))),
-      DataCell(Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (esAdmin) ...[
-              OutlinedButton(
-                style: estiloBotonRecuadroEditar(),
-                onPressed: () => _abrirFormulario(context, ref, usuario),
-                child: const Text('Editar'),
-              ),
-              const SizedBox(width: 8),
-              if (usuario.activo)
-                OutlinedButton(
-                  style: estiloBotonRecuadroPeligro(),
-                  onPressed: () => _confirmarDesactivar(context, ref, usuario),
-                  child: const Text('Desactivar'),
-                )
-              else
-                TextButton(
-                  onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
-                  child: const Text('Activar'),
-                ),
-              if (usuario.bloqueado)
-                TextButton(
-                  onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
-                  child: const Text('Desbloquear'),
-                ),
-            ],
-            if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
-              TextButton(
-                onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
-                child: const Text('Contraseña temporal'),
-              ),
-          ],
+    return DataRow(
+      cells: [
+        DataCell(Text(usuario.nombreCompleto)),
+        DataCell(Text(usuario.correo)),
+        DataCell(Text(usuario.cedula)),
+        DataCell(Text(nombresDeRol[usuario.rol] ?? usuario.rol)),
+        DataCell(Text(nombresDeDepartamento[usuario.departamentoId] ?? '—')),
+        DataCell(Text(_estado(usuario))),
+        DataCell(
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (esAdmin) ...[
+                  OutlinedButton(
+                    style: estiloBotonRecuadroEditar(),
+                    onPressed: () => _abrirFormulario(context, ref, usuario),
+                    child: const Text('Editar'),
+                  ),
+                  const SizedBox(width: 8),
+                  if (usuario.activo)
+                    OutlinedButton(
+                      style: estiloBotonRecuadroPeligro(),
+                      onPressed: () => _confirmarDesactivar(context, ref, usuario),
+                      child: const Text('Desactivar'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: () => _ejecutar(context, ref, () => api.activar(usuario.id)),
+                      child: const Text('Activar'),
+                    ),
+                  if (usuario.bloqueado)
+                    TextButton(
+                      onPressed: () => _ejecutar(context, ref, () => api.desbloquear(usuario.id)),
+                      child: const Text('Desbloquear'),
+                    ),
+                ],
+                if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
+                  TextButton(
+                    onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
+                    child: const Text('Contraseña temporal'),
+                  ),
+              ],
+            ),
+          ),
         ),
-      )),
-    ]);
+      ],
+    );
   }
 
   @override
@@ -203,12 +211,12 @@ class _Contenido extends ConsumerWidget {
                       DataColumn(label: Text('Rol')),
                       DataColumn(label: Text('Departamento')),
                       DataColumn(label: Text('Estado')),
-                      DataColumn(
-                        headingRowAlignment: MainAxisAlignment.center,
-                        label: Text('Acciones'),
-                      ),
+                      DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
                     ],
-                    rows: [for (final usuario in pagina.usuarios) _fila(context, ref, rolActual, usuario, nombresDeDepartamento)],
+                    rows: [
+                      for (final usuario in pagina.usuarios)
+                        _fila(context, ref, rolActual, usuario, nombresDeDepartamento),
+                    ],
                   ),
                   _BarraPaginacion(pagina: pagina),
                 ],
@@ -253,8 +261,7 @@ class _BarraPaginacion extends ConsumerWidget {
             underline: const SizedBox.shrink(),
             isDense: true,
             items: [
-              for (final cantidad in _opcionesPorPagina)
-                DropdownMenuItem(value: cantidad, child: Text('$cantidad')),
+              for (final cantidad in _opcionesPorPagina) DropdownMenuItem(value: cantidad, child: Text('$cantidad')),
             ],
             onChanged: (valor) {
               if (valor != null) notifier.cambiarPorPagina(valor);

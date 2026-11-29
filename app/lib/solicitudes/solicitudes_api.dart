@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/cliente_api.dart';
 import '../auth/sesion.dart';
 import '../feriados/feriados_api.dart';
+import '../saldo/saldo_api.dart';
 
 /// Tipo de solicitud (como lo envía la API) -> texto en español.
 const etiquetasDeTipoSolicitud = {
@@ -60,7 +61,7 @@ class AvisoTotal {
   }
 }
 
-/// Solicitud de vacaciones o permiso tal como la envía la API. `ordenDeLlegada` y `avisoTotal` solo vienen en la bandeja.
+/// Solicitud de vacaciones o permiso tal como la envía la API. `ordenDeLlegada`, `avisoTotal` y `avisoSaldo` solo vienen en la bandeja.
 class Solicitud {
   final int id;
   final ResumenConNombre solicitante;
@@ -86,6 +87,9 @@ class Solicitud {
   final int? ordenDeLlegada;
   final AvisoTotal? avisoTotal;
 
+  /// Solo en vacaciones de la bandeja: lo que quedaría del saldo si se aprueba.
+  final AvisoSaldo? avisoSaldo;
+
   const Solicitud({
     required this.id,
     required this.solicitante,
@@ -106,6 +110,7 @@ class Solicitud {
     required this.enviadaEn,
     this.ordenDeLlegada,
     this.avisoTotal,
+    this.avisoSaldo,
   });
 
   factory Solicitud.fromJson(Map<String, dynamic> json) => Solicitud(
@@ -130,6 +135,7 @@ class Solicitud {
     enviadaEn: DateTime.parse('${json['enviada_en']}Z'),
     ordenDeLlegada: json['orden_de_llegada'] as int?,
     avisoTotal: json['aviso_total'] == null ? null : AvisoTotal.fromJson(json['aviso_total'] as Map<String, dynamic>),
+    avisoSaldo: json['aviso_saldo'] == null ? null : AvisoSaldo.fromJson(json['aviso_saldo'] as Map<String, dynamic>),
   );
 
   /// Fecha de envío en hora de Panamá (UTC−5 fijo, sin horario de verano) como "DD/MM/AAAA HH:MM".
@@ -228,7 +234,9 @@ class SolicitudesApi {
 
   /// Días y franjas llenas del departamento entre dos fechas.
   Future<Disponibilidad> disponibilidad(DateTime desde, DateTime hasta) async {
-    final json = await _api.get('/solicitudes/disponibilidad?desde=${fechaParaApi(desde)}&hasta=${fechaParaApi(hasta)}');
+    final json = await _api.get(
+      '/solicitudes/disponibilidad?desde=${fechaParaApi(desde)}&hasta=${fechaParaApi(hasta)}',
+    );
     return Disponibilidad.fromJson(json as Map<String, dynamic>);
   }
 
@@ -248,7 +256,8 @@ class SolicitudesApi {
   Future<void> aprobarSupervisor(int id, {bool? conGoce}) =>
       _api.post('/solicitudes/$id/aprobar-supervisor', {'con_goce': ?conGoce});
 
-  Future<void> aprobarRrhh(int id, {bool? conGoce}) => _api.post('/solicitudes/$id/aprobar-rrhh', {'con_goce': ?conGoce});
+  Future<void> aprobarRrhh(int id, {bool? conGoce}) =>
+      _api.post('/solicitudes/$id/aprobar-rrhh', {'con_goce': ?conGoce});
 
   Future<void> rechazar(int id, String motivo) => _api.post('/solicitudes/$id/rechazar', {'motivo': motivo});
 }

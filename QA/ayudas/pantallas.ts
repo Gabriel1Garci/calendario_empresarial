@@ -48,12 +48,29 @@ export class PantallaInicio {
     await expect(this.pagina.getByText(rol, { exact: true }).last()).toBeVisible();
   }
 
+  /** Tarjeta del portal por su etiqueta accesible ("Disponibles: 10 días"); `dias` admite "-5", "−5" o "-5.00". */
+  async esperarTarjeta(etiqueta: string, dias: string) {
+    const numero = dias.replace('-', '[-−]').replace('.', '\\.');
+    await expect(texto(this.pagina, new RegExp(`^${etiqueta}: ${numero}(\\.0+)? días$`))).toBeVisible();
+  }
+
+  async esperarTexto(contenido: string | RegExp) {
+    await expect(texto(this.pagina, contenido)).toBeVisible();
+  }
+
+  /** Recarga la pantalla actual y vuelve a Inicio para que Mi portal pida el saldo de nuevo. */
+  async recargarYVolverAlPortal() {
+    await this.pagina.reload();
+    await this.esperarTexto('Mi portal');
+  }
+
+  /** `.first()`: "Mis solicitudes" y "Aprobaciones" están en la barra y también como acciones rápidas de Mi portal. */
   menu(nombre: string) {
-    return this.pagina.getByRole('button', { name: nombre, exact: true });
+    return this.pagina.getByRole('button', { name: nombre, exact: true }).first();
   }
 
   /** Pantallas de configuración que el menú agrupa bajo el desplegable "Organización". */
-  static readonly entradasDeOrganizacion = ['Departamentos', 'Feriados', 'Catálogos'];
+  static readonly entradasDeOrganizacion = ['Departamentos', 'Feriados', 'Catálogos', 'Empleados'];
 
   /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización". */
   async irA(nombre: string) {
@@ -307,7 +324,7 @@ class SelectorDeFecha {
     return this.pagina.getByRole('button', { name: new RegExp(`^${fecha.getDate()}, .*${mes}.*${fecha.getFullYear()}`) });
   }
 
-  /** Avanza con "Mes siguiente" hasta que algún día de ese mes sea visible. */
+  /** Avanza ("Mes siguiente") o retrocede ("Mes anterior", si la fecha es pasada) hasta que algún día de ese mes sea visible. */
   private async irAlMes(fecha: Date) {
     const mes = SelectorDeFecha.meses[fecha.getMonth()];
     const algunDiaDelMes = this.pagina.getByRole('button', { name: new RegExp(`^\\d+, .*${mes}.*${fecha.getFullYear()}`) }).first();
@@ -315,7 +332,8 @@ class SelectorDeFecha {
       // Se espera un momento a que el calendario termine de pintar el mes antes de decidir si hay que avanzar.
       const yaEstaEnElMes = await algunDiaDelMes.waitFor({ timeout: 1500 }).then(() => true, () => false);
       if (yaEstaEnElMes) return;
-      await this.pagina.getByRole('button', { name: /Mes siguiente|Next month/ }).click();
+      const esPasada = fecha.getTime() < Date.now();
+      await this.pagina.getByRole('button', { name: esPasada ? /Mes anterior|Previous month/ : /Mes siguiente|Next month/ }).click();
     }
     throw new Error(`El calendario no llegó al mes de ${fecha.toDateString()}.`);
   }
@@ -385,6 +403,22 @@ export class PantallaMisSolicitudes {
     await this.enviar();
   }
 
+  /** Abre el formulario, elige las fechas de vacaciones y deja el formulario abierto (sin enviar). */
+  async prepararVacaciones(inicio: Date, fin: Date) {
+    await this.pagina.getByRole('button', { name: 'Nueva solicitud' }).click();
+    await this.elegirFecha('Fecha de inicio', inicio);
+    await this.elegirFecha('Fecha de fin', fin);
+  }
+
+  /** La advertencia de saldo del formulario abierto (resaltada; no bloquea el envío). */
+  async esperarAdvertenciaEnElFormulario(advertencia: string) {
+    await expect(this.dialogo.getByText(advertencia).or(this.dialogo.getByLabel(advertencia)).first()).toBeVisible();
+  }
+
+  async enviarFormulario() {
+    await this.enviar();
+  }
+
   async pedirPermisoDeDia(tipoDePermiso: string, fecha: Date) {
     await this.pagina.getByRole('button', { name: 'Nueva solicitud' }).click();
     await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de solicitud', 'Permiso de día');
@@ -445,17 +479,77 @@ export class PantallaAprobaciones {
     await expect(this.fila(persona, tipo)).toHaveCount(0);
   }
 
+  /** La columna "Saldo" de la fila muestra el texto (la advertencia solo aparece en vacaciones). */
+  async esperarSaldoEnFila(persona: string, tipo: string, saldo: string) {
+    await expect(this.fila(persona, tipo)).toContainText(saldo);
+  }
+
   /** Filas de datos de la bandeja, en el orden en que se muestran (sin el encabezado). */
   filasDeDatos() {
     return this.pagina.getByRole('row').filter({ hasNotText: 'Persona' });
   }
 
   /** Abre el diálogo de aprobar; en permisos, `sinGoce` apaga el interruptor de goce de sueldo. */
-  async aprobar(persona: string, tipo: string, opciones: { sinGoce?: boolean } = {}) {
+  async aprobar(persona: string, tipo: string, opciones: { sinGoce?: boolean; advertenciaDeSaldo?: string } = {}) {
     await this.fila(persona, tipo).getByRole('button', { name: 'Aprobar', exact: true }).click();
     await expect(this.dialogo).toBeVisible();
+    if (opciones.advertenciaDeSaldo) {
+      await expect(this.dialogo.getByText(opciones.advertenciaDeSaldo).or(this.dialogo.getByLabel(opciones.advertenciaDeSaldo)).first()).toBeVisible();
+    }
     if (opciones.sinGoce) await this.dialogo.getByRole('switch', { name: 'Con goce de sueldo' }).click();
     await this.dialogo.getByRole('button', { name: 'Aprobar', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+/** Pantalla "Empleados" de RRHH (menú Organización): saldo de cada persona, datos laborales y ajustes manuales. */
+export class PantallaEmpleados {
+  private readonly selector: SelectorDeFecha;
+
+  constructor(private readonly pagina: Page) {
+    this.selector = new SelectorDeFecha(pagina);
+  }
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Empleados');
+    await expect(this.pagina.getByRole('button', { name: 'Ajustar saldo' }).first()).toBeVisible();
+  }
+
+  /** El campo Buscar se aplica con Enter. */
+  async buscar(texto: string) {
+    await escribirEnCampo(this.pagina, 'Buscar', texto);
+    await this.pagina.keyboard.press('Enter');
+  }
+
+  /** Fila de la tabla de la persona con esa cédula. */
+  fila(cedula: string) {
+    return this.pagina.getByRole('row').filter({ hasText: cedula });
+  }
+
+  async esperarEnFila(cedula: string, contenido: string | RegExp) {
+    await expect(this.fila(cedula)).toContainText(contenido);
+  }
+
+  async registrarFechaDeIngreso(cedula: string, fecha: Date) {
+    await this.fila(cedula).getByRole('button', { name: 'Datos laborales' }).click();
+    await expect(this.dialogo).toBeVisible();
+    await this.dialogo.getByLabel('Fecha de ingreso', { exact: true }).click();
+    await this.selector.elegirDia(fecha);
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async ajustarSaldo(cedula: string, dias: string, motivo: string, resultadoEsperado: string) {
+    await this.fila(cedula).getByRole('button', { name: 'Ajustar saldo' }).click();
+    await expect(this.dialogo).toBeVisible();
+    await escribirEnCampo(this.pagina, 'Días (+ suma, − resta)', dias, this.dialogo);
+    await expect(texto(this.pagina, resultadoEsperado)).toBeVisible();
+    await escribirEnCampo(this.pagina, 'Motivo', motivo, this.dialogo);
+    await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
     await expect(this.dialogo).toHaveCount(0);
   }
 }

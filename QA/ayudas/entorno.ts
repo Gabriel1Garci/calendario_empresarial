@@ -96,3 +96,33 @@ export const colaboradorBeto = {
   contrasenaInicial: 'InicialBeto12345',
   contrasenaNueva: 'DefinitivaBeto12345',
 };
+
+/** Persona de RRHH del recorrido del saldo de vacaciones (solo existe en la base de QA). */
+export const rrhhSaldo = {
+  nombre: 'Rita',
+  apellido: 'Registra',
+  cedula: '8-212-3131',
+  correo: 'rita.registra@gestio.test',
+  contrasenaInicial: 'InicialRita12345',
+  contrasenaNueva: 'DefinitivaRita12345',
+};
+
+/** Supervisora del departamento Bodega. */
+export const supervisoraBodega = {
+  nombre: 'Berta',
+  apellido: 'Bodeguera',
+  cedula: '8-414-5151',
+  correo: 'berta.bodeguera@gestio.test',
+  contrasenaInicial: 'InicialBerta12345',
+  contrasenaNueva: 'DefinitivaBerta12345',
+};
+
+/** Colaborador que entra sin fecha de ingreso y pide 15 días de vacaciones. */
+export const colaboradorLeo = {
+  nombre: 'Leo',
+  apellido: 'Lopez',
+  cedula: '8-616-7171',
+  correo: 'leo.lopez@gestio.test',
+  contrasenaInicial: 'InicialLeo12345',
+  contrasenaNueva: 'DefinitivaLeo12345',
+};

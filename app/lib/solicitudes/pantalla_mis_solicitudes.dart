@@ -52,11 +52,8 @@ class _Contenido extends ConsumerWidget {
   Future<void> _abrirFormulario(BuildContext context, WidgetRef ref, {Solicitud? solicitud}) async {
     final envio = await showDialog<bool>(
       context: context,
-      builder: (_) => FormularioSolicitud(
-        solicitud: solicitud,
-        fechaInicial: rangoInicial?.start,
-        fechaFinal: rangoInicial?.end,
-      ),
+      builder: (_) =>
+          FormularioSolicitud(solicitud: solicitud, fechaInicial: rangoInicial?.start, fechaFinal: rangoInicial?.end),
     );
     if (envio != true) return;
     await ref.read(misSolicitudesProvider.notifier).recargar();
@@ -68,7 +65,9 @@ class _Contenido extends ConsumerWidget {
       context: context,
       builder: (dialogo) => AlertDialog(
         title: const Text('Cancelar solicitud'),
-        content: Text('¿Cancelar la solicitud de ${etiquetasDeTipoSolicitud[solicitud.tipo]} (${solicitud.textoDeFechas})?'),
+        content: Text(
+          '¿Cancelar la solicitud de ${etiquetasDeTipoSolicitud[solicitud.tipo]} (${solicitud.textoDeFechas})?',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogo).pop(false), child: const Text('No')),
           FilledButton(onPressed: () => Navigator.of(dialogo).pop(true), child: const Text('Sí, cancelar')),
@@ -81,7 +80,9 @@ class _Contenido extends ConsumerWidget {
     } on ErrorApi catch (error) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.mensaje)));
     } catch (_) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(mensajeSinConexion)));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(mensajeSinConexion)));
+      }
     }
     await ref.read(misSolicitudesProvider.notifier).recargar();
   }

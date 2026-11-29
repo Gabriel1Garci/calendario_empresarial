@@ -15,22 +15,26 @@ import 'package:app/usuarios/lista_usuarios.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
-Map<String, dynamic> _usuario(int id, String nombre,
-        {String rol = 'colaborador', bool bloqueado = false, bool activo = true}) =>
-    {
-      'id': id,
-      'nombre': nombre,
-      'apellido': 'Prueba',
-      'cedula': '8-$id-100',
-      'correo': '${nombre.toLowerCase()}@empresa.com',
-      'rol': rol,
-      'departamento_id': null,
-      'fecha_ingreso': '2024-03-01',
-      'salario_mensual': '1500.00',
-      'debe_cambiar_contrasena': false,
-      'bloqueado': bloqueado,
-      'activo': activo,
-    };
+Map<String, dynamic> _usuario(
+  int id,
+  String nombre, {
+  String rol = 'colaborador',
+  bool bloqueado = false,
+  bool activo = true,
+}) => {
+  'id': id,
+  'nombre': nombre,
+  'apellido': 'Prueba',
+  'cedula': '8-$id-100',
+  'correo': '${nombre.toLowerCase()}@empresa.com',
+  'rol': rol,
+  'departamento_id': null,
+  'fecha_ingreso': '2024-03-01',
+  'salario_mensual': '1500.00',
+  'debe_cambiar_contrasena': false,
+  'bloqueado': bloqueado,
+  'activo': activo,
+};
 
 /// Envuelve una lista de usuarios en el formato paginado de `GET /api/usuarios`.
 String _pagina(List<Map<String, dynamic>> usuarios, {int pagina = 1, int porPagina = 20, int? total}) {
@@ -47,8 +51,7 @@ String _pagina(List<Map<String, dynamic>> usuarios, {int pagina = 1, int porPagi
 
 /// Cliente simulado: responde `/auth/yo` con la sesión indicada y delega el resto en `alResponder`.
 /// Cada petición queda anotada en `registro` como "METODO /ruta".
-MockClient _cliente(String rol, List<String> registro,
-    {http.Response Function(http.Request peticion)? alResponder}) {
+MockClient _cliente(String rol, List<String> registro, {http.Response Function(http.Request peticion)? alResponder}) {
   return MockClient((peticion) async {
     registro.add('${peticion.method} ${peticion.url.path}');
     if (peticion.url.path == '/api/auth/yo') {
@@ -64,10 +67,7 @@ Future<void> _abrir(WidgetTester tester, MockClient red) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [httpClienteProvider.overrideWithValue(red)],
-      child: const AplicacionGestio(),
-    ),
+    ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
   );
   await tester.pumpAndSettle();
 }
@@ -75,13 +75,17 @@ Future<void> _abrir(WidgetTester tester, MockClient red) async {
 void main() {
   testWidgets('admin ve la tabla de usuarios con su estado', (tester) async {
     final registro = <String>[];
-    final red = _cliente('admin', registro, alResponder: (_) {
-      return http.Response(
-        _pagina([_usuario(2, 'Luis', bloqueado: true), _usuario(3, 'Marta', activo: false)]),
-        200,
-        headers: _cabeceras,
-      );
-    });
+    final red = _cliente(
+      'admin',
+      registro,
+      alResponder: (_) {
+        return http.Response(
+          _pagina([_usuario(2, 'Luis', bloqueado: true), _usuario(3, 'Marta', activo: false)]),
+          200,
+          headers: _cabeceras,
+        );
+      },
+    );
     await _abrir(tester, red);
 
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -105,16 +109,20 @@ void main() {
 
   testWidgets('crear usuario con correo repetido muestra el mensaje 409', (tester) async {
     final registro = <String>[];
-    final red = _cliente('admin', registro, alResponder: (peticion) {
-      if (peticion.method == 'POST') {
-        return http.Response(
-          '{"error":"correo_duplicado","mensaje":"Ya existe un usuario con ese correo."}',
-          409,
-          headers: _cabeceras,
-        );
-      }
-      return http.Response(_pagina([]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      registro,
+      alResponder: (peticion) {
+        if (peticion.method == 'POST') {
+          return http.Response(
+            '{"error":"correo_duplicado","mensaje":"Ya existe un usuario con ese correo."}',
+            409,
+            headers: _cabeceras,
+          );
+        }
+        return http.Response(_pagina([]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -140,12 +148,16 @@ void main() {
 
   testWidgets('desbloquear llama a la API y refresca la tabla', (tester) async {
     final registro = <String>[];
-    final red = _cliente('admin', registro, alResponder: (peticion) {
-      if (peticion.method == 'POST') {
-        return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
-      }
-      return http.Response(_pagina([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      registro,
+      alResponder: (peticion) {
+        if (peticion.method == 'POST') {
+          return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+        }
+        return http.Response(_pagina([_usuario(2, 'Luis', bloqueado: true)]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -162,13 +174,17 @@ void main() {
   /// Abre la pantalla de usuarios con un solo usuario y su formulario de edición.
   Future<List<http.Request>> abrirEdicion(WidgetTester tester) async {
     final puts = <http.Request>[];
-    final red = _cliente('admin', [], alResponder: (peticion) {
-      if (peticion.method == 'PUT') {
-        puts.add(peticion);
-        return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
-      }
-      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      [],
+      alResponder: (peticion) {
+        if (peticion.method == 'PUT') {
+          puts.add(peticion);
+          return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+        }
+        return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -208,16 +224,20 @@ void main() {
       },
       'cantidad_personas': 0,
     };
-    final red = _cliente('admin', [], alResponder: (peticion) {
-      if (peticion.method == 'PUT') {
-        puts.add(peticion);
-        return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
-      }
-      if (peticion.url.path == '/api/departamentos') {
-        return http.Response(jsonEncode([ventas]), 200, headers: _cabeceras);
-      }
-      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      [],
+      alResponder: (peticion) {
+        if (peticion.method == 'PUT') {
+          puts.add(peticion);
+          return http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+        }
+        if (peticion.url.path == '/api/departamentos') {
+          return http.Response(jsonEncode([ventas]), 200, headers: _cabeceras);
+        }
+        return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -258,8 +278,7 @@ void main() {
       _usuario(6, 'Rita', rol: 'rrhh'),
     ];
 
-    http.Response responderLista(http.Request peticion) =>
-        http.Response(_pagina(lista), 200, headers: _cabeceras);
+    http.Response responderLista(http.Request peticion) => http.Response(_pagina(lista), 200, headers: _cabeceras);
 
     testWidgets('rrhh ve la lista solo de lectura y el botón solo donde puede', (tester) async {
       await _abrir(tester, _cliente('rrhh', [], alResponder: responderLista));
@@ -286,16 +305,23 @@ void main() {
     });
 
     /// Abre el diálogo de la fila de Luis (colaborador) como rrhh.
-    Future<List<http.Request>> abrirDialogo(WidgetTester tester,
-        {http.Response Function(http.Request)? alAsignar}) async {
+    Future<List<http.Request>> abrirDialogo(
+      WidgetTester tester, {
+      http.Response Function(http.Request)? alAsignar,
+    }) async {
       final posts = <http.Request>[];
-      final red = _cliente('rrhh', [], alResponder: (peticion) {
-        if (peticion.method == 'POST') {
-          posts.add(peticion);
-          return alAsignar?.call(peticion) ?? http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
-        }
-        return responderLista(peticion);
-      });
+      final red = _cliente(
+        'rrhh',
+        [],
+        alResponder: (peticion) {
+          if (peticion.method == 'POST') {
+            posts.add(peticion);
+            return alAsignar?.call(peticion) ??
+                http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+          }
+          return responderLista(peticion);
+        },
+      );
       await _abrir(tester, red);
       await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
       await tester.pumpAndSettle();
@@ -335,13 +361,16 @@ void main() {
     });
 
     testWidgets('el mensaje 400 de la API se muestra dentro del diálogo', (tester) async {
-      await abrirDialogo(tester, alAsignar: (_) {
-        return http.Response(
-          '{"error":"contrasena_debil","mensaje":"La contraseña debe tener al menos 10 caracteres."}',
-          400,
-          headers: _cabeceras,
-        );
-      });
+      await abrirDialogo(
+        tester,
+        alAsignar: (_) {
+          return http.Response(
+            '{"error":"contrasena_debil","mensaje":"La contraseña debe tener al menos 10 caracteres."}',
+            400,
+            headers: _cabeceras,
+          );
+        },
+      );
 
       await escribirYGuardar(tester, 'corta', 'corta');
 
@@ -350,13 +379,16 @@ void main() {
     });
 
     testWidgets('el mensaje 403 de la API se muestra dentro del diálogo', (tester) async {
-      await abrirDialogo(tester, alAsignar: (_) {
-        return http.Response(
-          '{"error":"prohibido","mensaje":"No tiene permiso para hacer esto."}',
-          403,
-          headers: _cabeceras,
-        );
-      });
+      await abrirDialogo(
+        tester,
+        alAsignar: (_) {
+          return http.Response(
+            '{"error":"prohibido","mensaje":"No tiene permiso para hacer esto."}',
+            403,
+            headers: _cabeceras,
+          );
+        },
+      );
 
       await escribirYGuardar(tester, 'temporal-clave-1', 'temporal-clave-1');
 
@@ -456,9 +488,13 @@ void main() {
   });
 
   testWidgets('al cerrar sesión la lista de usuarios no queda guardada', (tester) async {
-    final red = _cliente('admin', [], alResponder: (_) {
-      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      [],
+      alResponder: (_) {
+        return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -473,12 +509,16 @@ void main() {
 
   testWidgets('si el admin se edita a sí mismo se vuelve a pedir /auth/yo', (tester) async {
     final registro = <String>[];
-    final red = _cliente('admin', registro, alResponder: (peticion) {
-      if (peticion.method == 'PUT') {
-        return http.Response(jsonEncode(_usuario(1, 'Ana')), 200, headers: _cabeceras);
-      }
-      return http.Response(_pagina([_usuario(1, 'Ana', rol: 'admin')]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      registro,
+      alResponder: (peticion) {
+        if (peticion.method == 'PUT') {
+          return http.Response(jsonEncode(_usuario(1, 'Ana')), 200, headers: _cabeceras);
+        }
+        return http.Response(_pagina([_usuario(1, 'Ana', rol: 'admin')]), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();
@@ -499,14 +539,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final red = _cliente('admin', [], alResponder: (_) {
-      return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      [],
+      alResponder: (_) {
+        return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+      },
+    );
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [httpClienteProvider.overrideWithValue(red)],
-        child: const AplicacionGestio(),
-      ),
+      ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
@@ -520,12 +561,16 @@ void main() {
 
   testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {
     final consultas = <String>[];
-    final red = _cliente('admin', [], alResponder: (peticion) {
-      consultas.add(peticion.url.query);
-      final pagina = int.parse(peticion.url.queryParameters['pagina'] ?? '1');
-      final lista = pagina == 1 ? [_usuario(2, 'Luis')] : [_usuario(3, 'Marta')];
-      return http.Response(_pagina(lista, pagina: pagina, porPagina: 20, total: 25), 200, headers: _cabeceras);
-    });
+    final red = _cliente(
+      'admin',
+      [],
+      alResponder: (peticion) {
+        consultas.add(peticion.url.query);
+        final pagina = int.parse(peticion.url.queryParameters['pagina'] ?? '1');
+        final lista = pagina == 1 ? [_usuario(2, 'Luis')] : [_usuario(3, 'Marta')];
+        return http.Response(_pagina(lista, pagina: pagina, porPagina: 20, total: 25), 200, headers: _cabeceras);
+      },
+    );
     await _abrir(tester, red);
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
     await tester.pumpAndSettle();

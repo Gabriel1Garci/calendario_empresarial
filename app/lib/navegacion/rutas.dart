@@ -10,6 +10,7 @@ import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
 import '../catalogos/pantalla_catalogos.dart';
 import '../departamentos/pantalla_departamentos.dart';
+import '../empleados/pantalla_empleados.dart';
 import '../feriados/pantalla_feriados.dart';
 import '../inicio/pantalla_inicio.dart';
 import '../solicitudes/pantalla_aprobaciones.dart';
@@ -25,6 +26,7 @@ const _rutaUsuarios = '/usuarios';
 const _rutaDepartamentos = '/departamentos';
 const _rutaFeriados = '/feriados';
 const _rutaCatalogos = '/catalogos';
+const _rutaEmpleados = '/empleados';
 const _rutaSolicitudes = '/solicitudes';
 const _rutaAprobaciones = '/aprobaciones';
 const _parametroDesde = 'desde';
@@ -35,6 +37,7 @@ const rolesPorRuta = {
   _rutaDepartamentos: rolesConAccesoAOrganizacion,
   _rutaFeriados: rolesConAccesoAOrganizacion,
   _rutaCatalogos: rolesConAccesoAOrganizacion,
+  _rutaEmpleados: rolesConAccesoAOrganizacion,
   _rutaSolicitudes: rolesQueSolicitan,
   _rutaAprobaciones: rolesQueAprueban,
 };
@@ -61,6 +64,7 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaDepartamentos, builder: (_, _) => const PantallaDepartamentos()),
       GoRoute(path: _rutaFeriados, builder: (_, _) => const PantallaFeriados()),
       GoRoute(path: _rutaCatalogos, builder: (_, _) => const PantallaCatalogos()),
+      GoRoute(path: _rutaEmpleados, builder: (_, _) => const PantallaEmpleados()),
       GoRoute(path: _rutaSolicitudes, builder: (_, _) => const PantallaMisSolicitudes()),
       GoRoute(path: _rutaAprobaciones, builder: (_, _) => const PantallaAprobaciones()),
     ],

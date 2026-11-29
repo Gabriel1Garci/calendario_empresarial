@@ -10,6 +10,7 @@ use crate::estado::EstadoApp;
 use crate::catalogos::rutas as rutas_catalogos;
 use crate::departamentos::rutas as rutas_departamentos;
 use crate::feriados::rutas as rutas_feriados;
+use crate::saldo::rutas as rutas_saldo;
 use crate::solicitudes::rutas as rutas_solicitudes;
 use crate::usuarios::rutas as rutas_usuarios;
 
@@ -23,6 +24,7 @@ pub fn construir_app(estado: EstadoApp) -> Router {
         .merge(rutas_feriados::rutas())
         .merge(rutas_catalogos::rutas())
         .merge(rutas_solicitudes::rutas())
+        .merge(rutas_saldo::rutas())
         .fallback(ruta_no_encontrada)
         .method_not_allowed_fallback(metodo_no_permitido)
         .layer(middleware::from_fn(csrf))

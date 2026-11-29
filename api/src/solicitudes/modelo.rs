@@ -5,6 +5,7 @@ use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use crate::saldo::reglas::AvisoSaldo;
 use crate::solicitudes::reglas::{AvisoTotal, EstadoSolicitud, TipoSolicitud, UnidadCupo};
 
 /// Fila de la tabla `solicitudes`.
@@ -159,6 +160,16 @@ pub struct SolicitudEnBandeja {
     /// Posición en la bandeja (1, 2, 3…) por fecha de envío.
     pub orden_de_llegada: u32,
     pub aviso_total: Option<AvisoTotal>,
+    /// Solo en vacaciones: cómo quedaría el saldo de la persona si se aprueba.
+    pub aviso_saldo: Option<AvisoSaldo>,
+}
+
+/// Solicitud en la bandeja del supervisor: con el aviso de saldo (solo vacaciones).
+#[derive(Debug, Clone, Serialize)]
+pub struct SolicitudParaSupervisor {
+    #[serde(flatten)]
+    pub solicitud: SolicitudPublica,
+    pub aviso_saldo: Option<AvisoSaldo>,
 }
 
 /// Cambio de estado de una solicitud junto con lo que se registra al decidir; lo que viene en `None` se conserva.

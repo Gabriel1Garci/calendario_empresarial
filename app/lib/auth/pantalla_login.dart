@@ -34,10 +34,7 @@ class _EstadoPantallaLogin extends ConsumerState<PantallaLogin> {
       _mensajeError = null;
     });
     try {
-      await ref.read(sesionProvider.notifier).iniciar(
-            _controladorCorreo.text,
-            _controladorContrasena.text,
-          );
+      await ref.read(sesionProvider.notifier).iniciar(_controladorCorreo.text, _controladorContrasena.text);
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _mensajeError = error.mensaje);
     } catch (_) {
@@ -82,10 +79,7 @@ class _EstadoPantallaLogin extends ConsumerState<PantallaLogin> {
                     Text(_mensajeError!, style: TextStyle(color: tema.colorScheme.error)),
                   ],
                   const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _enviando ? null : _iniciarSesion,
-                    child: const Text('Iniciar sesión'),
-                  ),
+                  FilledButton(onPressed: _enviando ? null : _iniciarSesion, child: const Text('Iniciar sesión')),
                 ],
               ),
             ),

@@ -13,7 +13,8 @@ use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
 use crate::roles::Rol;
 use crate::solicitudes::aprobaciones;
 use crate::solicitudes::modelo::{
-    Aprobacion, ConsultaDisponibilidad, Disponibilidad, NuevaSolicitud, Rechazo, SolicitudEnBandeja, SolicitudPublica,
+    Aprobacion, ConsultaDisponibilidad, Disponibilidad, NuevaSolicitud, Rechazo, SolicitudEnBandeja,
+    SolicitudParaSupervisor, SolicitudPublica,
 };
 use crate::solicitudes::servicio;
 
@@ -93,7 +94,7 @@ async fn cancelar(
 async fn bandeja_supervisor(
     State(estado): State<EstadoApp>,
     actual: UsuarioActual,
-) -> Result<Json<Vec<SolicitudPublica>>, ErrorApi> {
+) -> Result<Json<Vec<SolicitudParaSupervisor>>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Supervisor])?;
     Ok(Json(aprobaciones::bandeja_supervisor(&estado, &actual.usuario).await?))
 }

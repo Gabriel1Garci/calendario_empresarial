@@ -13,15 +13,12 @@ import 'package:app/api/cliente_api.dart';
 import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
 
-const _errorCredenciales =
-    '{"error":"credenciales_invalidas","mensaje":"Correo o contraseña incorrectos."}';
+const _errorCredenciales = '{"error":"credenciales_invalidas","mensaje":"Correo o contraseña incorrectos."}';
 
 Future<void> _abrirAplicacion(WidgetTester tester, MockClient cliente) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        clienteApiProvider.overrideWithValue(ClienteApi(cliente: cliente)),
-      ],
+      overrides: [clienteApiProvider.overrideWithValue(ClienteApi(cliente: cliente))],
       child: const AplicacionGestio(),
     ),
   );
@@ -37,11 +34,10 @@ Future<void> _escribirYEnviar(WidgetTester tester) async {
 
 void main() {
   testWidgets('login muestra el mensaje de error de la API', (tester) async {
-    final cliente = MockClient((peticion) async => http.Response(
-          _errorCredenciales,
-          401,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ));
+    final cliente = MockClient(
+      (peticion) async =>
+          http.Response(_errorCredenciales, 401, headers: {'content-type': 'application/json; charset=utf-8'}),
+    );
     await _abrirAplicacion(tester, cliente);
 
     await _escribirYEnviar(tester);
@@ -68,9 +64,7 @@ void main() {
     final cliente = MockClient((peticion) async => http.Response(_errorCredenciales, 401));
     await _abrirAplicacion(tester, cliente);
 
-    final logo = find.byWidgetPredicate(
-      (widget) => widget is Image && widget.semanticLabel == 'Gestio Libre',
-    );
+    final logo = find.byWidgetPredicate((widget) => widget is Image && widget.semanticLabel == 'Gestio Libre');
     expect(logo, findsOneWidget);
   });
 }

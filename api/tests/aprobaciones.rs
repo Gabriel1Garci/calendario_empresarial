@@ -350,3 +350,108 @@ async fn si_el_supervisor_del_departamento_es_el_solicitante_rrhh_tambien_rechaz
     let (estado, json) = decidir(&app, &cookie_rrhh, id, "rechazar", json!({"motivo": "No por ahora"})).await;
     assert_eq!((estado, json["estado"].as_str()), (StatusCode::OK, Some("rechazada")));
 }
+
+// ---- Advertencia de saldo en las bandejas (rebanada 3) ----
+
+/// Fija la fecha de ingreso `dias_atras` días antes de hoy.
+async fn fijar_ingreso(pool: &MySqlPool, id: u64, dias_atras: i64) {
+    sqlx::query("UPDATE usuarios SET fecha_ingreso = ? WHERE id = ?")
+        .bind(gestio_api::fechas::hoy_en_panama() - chrono::Duration::days(dias_atras))
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("fijar ingreso");
+}
+
+/// Disponibles (texto) de `GET /api/saldo/mio`.
+async fn disponibles_de(app: &axum::Router, cookie: &str) -> (Value, Value) {
+    let (_, _, json) = pedir(app, "GET", "/api/saldo/mio", Some(cookie), None).await;
+    (json["saldo"]["disponibles"].clone(), json["saldo"]["disponibles_enteros"].clone())
+}
+
+#[sqlx::test]
+async fn supervisor_ve_aviso_de_saldo_negativo(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (supervisor_id, cookie_supervisor) = persona_con_sesion(&pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep = departamento(&pool, "Ventas", Some(supervisor_id), 2, 2).await;
+    let (colaborador_id, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    // 95 días desde el ingreso son 8.63 días acumulados; 2027-03-01..15 son 15 días calendario.
+    fijar_ingreso(&pool, colaborador_id, 95).await;
+    pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-15").await;
+    let (_, _, bandeja) = pedir(&app, "GET", "/api/solicitudes/bandeja-supervisor", Some(&cookie_supervisor), None).await;
+    assert_eq!(bandeja.as_array().unwrap().len(), 1);
+    assert_eq!(
+        bandeja[0]["aviso_saldo"],
+        json!({"saldo_actual": 8, "dias_solicitados": 15, "saldo_resultante": -7, "negativo": true})
+    );
+    // La solicitud sigue con todos sus campos de siempre (aplanada junto al aviso).
+    assert_eq!(bandeja[0]["estado"], "pendiente_supervisor");
+    assert_eq!(bandeja[0]["solicitante"]["id"], colaborador_id);
+}
+
+#[sqlx::test]
+async fn rrhh_ve_aviso_de_saldo(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 2).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (colaborador_id, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    fijar_ingreso(&pool, colaborador_id, 330).await;
+    pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-07").await;
+    let (_, _, bandeja) = pedir(&app, "GET", "/api/solicitudes/bandeja-rrhh", Some(&cookie_rrhh), None).await;
+    assert_eq!(
+        bandeja[0]["aviso_saldo"],
+        json!({"saldo_actual": 30, "dias_solicitados": 7, "saldo_resultante": 23, "negativo": false})
+    );
+    assert!(bandeja[0]["aviso_total"].is_null() || bandeja[0]["aviso_total"].is_object());
+}
+
+#[sqlx::test]
+async fn permiso_no_trae_aviso_de_saldo(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (supervisor_id, cookie_supervisor) = persona_con_sesion(&pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep_con = departamento(&pool, "Ventas", Some(supervisor_id), 2, 2).await;
+    let dep_sin = departamento(&pool, "Bodega", None, 2, 2).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (_, cookie_a) = persona_con_sesion(&pool, &app, "a@empresa.com", Rol::Colaborador, Some(dep_con)).await;
+    let (_, cookie_b) = persona_con_sesion(&pool, &app, "b@empresa.com", Rol::Colaborador, Some(dep_sin)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    pedir_permiso_de_dia(&app, &cookie_a, cita, "2027-03-02").await;
+    pedir_permiso_de_dia(&app, &cookie_b, cita, "2027-03-03").await;
+    let (_, _, sup) = pedir(&app, "GET", "/api/solicitudes/bandeja-supervisor", Some(&cookie_supervisor), None).await;
+    let (_, _, rrhh) = pedir(&app, "GET", "/api/solicitudes/bandeja-rrhh", Some(&cookie_rrhh), None).await;
+    for bandeja in [sup, rrhh] {
+        assert_eq!(bandeja.as_array().unwrap().len(), 1);
+        assert!(bandeja[0].as_object().unwrap().contains_key("aviso_saldo"));
+        assert!(bandeja[0]["aviso_saldo"].is_null());
+    }
+}
+
+#[sqlx::test]
+async fn aprobar_con_saldo_negativo_se_permite(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (supervisor_id, cookie_supervisor) = persona_con_sesion(&pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep = departamento(&pool, "Ventas", Some(supervisor_id), 2, 2).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (colaborador_id, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    fijar_ingreso(&pool, colaborador_id, 95).await;
+    let (_, creada) = pedir_vacaciones(&app, &cookie, "2027-03-01", "2027-03-15").await;
+    let id = id_de(&creada);
+    let (estado, _) = decidir(&app, &cookie_supervisor, id, "aprobar-supervisor", json!({})).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (estado, json) = decidir(&app, &cookie_rrhh, id, "aprobar-rrhh", json!({})).await;
+    assert_eq!((estado, json["estado"].as_str()), (StatusCode::OK, Some("aprobada")));
+    // 8.64 acumulados − 15 tomados = −6.36 (el saldo queda negativo, nada lo bloquea).
+    assert_eq!(disponibles_de(&app, &cookie).await, (json!("-6.36"), json!(-7)));
+}
+
+#[sqlx::test]
+async fn rrhh_se_autoaprueba_con_saldo_negativo(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 2).await;
+    let (rrhh_id, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, Some(dep)).await;
+    fijar_ingreso(&pool, rrhh_id, 22).await;
+    let (estado, json) = pedir_vacaciones(&app, &cookie_rrhh, "2027-03-01", "2027-03-05").await;
+    assert_eq!((estado, json["estado"].as_str()), (StatusCode::CREATED, Some("aprobada")));
+    // 22 días = 2 acumulados − 5 tomados = −3.
+    assert_eq!(disponibles_de(&app, &cookie_rrhh).await, (json!("-3"), json!(-3)));
+}

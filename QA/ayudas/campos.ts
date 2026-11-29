@@ -12,14 +12,14 @@ export async function escribirEnCampo(pagina: Page, etiqueta: string, texto: str
   await (dentroDe ?? pagina).getByLabel(etiqueta, { exact: true }).click();
   // Sin esperar a que el foco sea de ESE campo, Flutter pierde las primeras letras tecleadas.
   await pagina.waitForFunction(
-    (nombre) => document.activeElement instanceof HTMLInputElement && document.activeElement.getAttribute('aria-label') === nombre,
+    (nombre) => (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) && document.activeElement.getAttribute('aria-label') === nombre,
     etiqueta,
   );
   // Hasta 3 intentos: si el campo no quedó exactamente igual, se borra y se vuelve a teclear.
   for (let intento = 1; intento <= 3; intento++) {
     await pagina.keyboard.press('Control+A');
     await pagina.keyboard.type(texto, { delay: 10 });
-    const valorEscrito = await pagina.evaluate(() => (document.activeElement as HTMLInputElement).value);
+    const valorEscrito = await pagina.evaluate(() => (document.activeElement as HTMLInputElement | HTMLTextAreaElement).value);
     if (valorEscrito === texto) return;
   }
   // No se imprime el valor (puede ser una contraseña), solo la etiqueta.

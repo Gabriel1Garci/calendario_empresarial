@@ -30,9 +30,7 @@ class ListaUsuarios extends AsyncNotifier<PaginaUsuarios> {
 
   /// Vuelve a pedir la página actual a la API. Se llama después de cada acción para mostrar el estado real.
   Future<void> recargar() async {
-    state = await AsyncValue.guard(
-      () => ref.read(usuariosApiProvider).listar(pagina: _pagina, porPagina: _porPagina),
-    );
+    state = await AsyncValue.guard(() => ref.read(usuariosApiProvider).listar(pagina: _pagina, porPagina: _porPagina));
   }
 
   /// Cambia a otra página (1 en adelante) y la carga desde la API.

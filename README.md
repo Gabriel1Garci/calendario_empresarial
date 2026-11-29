@@ -26,7 +26,15 @@ Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y ho
 - Devolución automática: si al aprobar una solicitud se llena el día o la franja, las demás pendientes de ese cupo vuelven *Devueltas* con un aviso y la persona las ajusta y reenvía.
 - Cada persona puede cancelar sus solicitudes pendientes, devueltas o aprobadas que aún no empiezan.
 
-Todavía no se piden ausencias ni horas extra, ni se descuenta saldo de vacaciones: eso llega en las siguientes rebanadas.
+## Qué puede hacer cada quien (Rebanada 3: saldo de vacaciones)
+
+- Colaboradores, supervisores y RRHH ven *Mi portal* en Inicio: sus días *Disponibles*, *Acumulados*, *Tomados* y *En trámite*, los ajustes de RRHH con su motivo, sus últimas solicitudes y accesos rápidos. Si RRHH aún no registra su fecha de ingreso, el portal lo avisa y todavía no acumulan días.
+- Al pedir vacaciones, el formulario muestra los días solicitados y, si el saldo quedaría negativo, advierte *Saldo actual: 10. Solicita: 15. Quedaría en −5.* La advertencia no bloquea: se pueden pedir vacaciones adelantadas.
+- Supervisores y RRHH ven la misma advertencia en la columna *Saldo* de sus bandejas y en el diálogo de aprobar; aprobar con saldo negativo se permite.
+- RRHH y Admin usan *Organización* → *Empleados*: buscan por nombre o cédula, ven el saldo de cada persona, registran su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hacen ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
+- Al cancelar una vacación aprobada, los días vuelven al saldo.
+
+Todavía no se piden ausencias ni horas extra: eso llega en las siguientes rebanadas.
 
 ## Tecnologías
 

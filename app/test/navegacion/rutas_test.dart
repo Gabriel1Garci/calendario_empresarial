@@ -12,7 +12,8 @@ import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
 import 'package:app/navegacion/rutas.dart';
 
-String _usuarioJson({required String rol, required bool debeCambiar}) => '''
+String _usuarioJson({required String rol, required bool debeCambiar}) =>
+    '''
 {"id":1,"nombre":"Ana","apellido":"Pérez","cedula":"8-123-456","correo":"ana@empresa.com",
  "rol":"$rol","departamento_id":null,"fecha_ingreso":null,"salario_mensual":null,
  "debe_cambiar_contrasena":$debeCambiar,"bloqueado":false,"activo":true}''';
@@ -20,26 +21,26 @@ String _usuarioJson({required String rol, required bool debeCambiar}) => '''
 Future<void> _abrirAplicacion(WidgetTester tester, MockClient cliente) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        clienteApiProvider.overrideWithValue(ClienteApi(cliente: cliente)),
-      ],
+      overrides: [clienteApiProvider.overrideWithValue(ClienteApi(cliente: cliente))],
       child: const AplicacionGestio(),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-MockClient _clienteConSesion(String rol, {bool debeCambiar = false}) =>
-    MockClient((peticion) async => http.Response(
-          _usuarioJson(rol: rol, debeCambiar: debeCambiar),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ));
+MockClient _clienteConSesion(String rol, {bool debeCambiar = false}) => MockClient(
+  (peticion) async => http.Response(
+    _usuarioJson(rol: rol, debeCambiar: debeCambiar),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  ),
+);
 
 void main() {
   testWidgets('sin sesión redirige a /login', (tester) async {
-    final cliente = MockClient((peticion) async => http.Response(
-        '{"error":"no_autenticado","mensaje":"Inicia sesión."}', 401));
+    final cliente = MockClient(
+      (peticion) async => http.Response('{"error":"no_autenticado","mensaje":"Inicia sesión."}', 401),
+    );
     await _abrirAplicacion(tester, cliente);
 
     expect(find.text('Iniciar sesión'), findsWidgets);
@@ -131,8 +132,10 @@ void main() {
 
   testWidgets('un 401 fuera de login borra la sesión y vuelve al login', (tester) async {
     // Se sustituye solo la red: así se usa el ClienteApi real y su cableado del 401.
+    // Mi portal también pide datos al abrir Inicio: la sesión "vence" solo cuando la prueba lo indica.
+    var sesionVencida = false;
     final red = MockClient((peticion) async {
-      if (peticion.url.path == '/api/auth/yo') {
+      if (peticion.url.path == '/api/auth/yo' || !sesionVencida) {
         return http.Response(
           _usuarioJson(rol: 'colaborador', debeCambiar: false),
           200,
@@ -142,15 +145,13 @@ void main() {
       return http.Response('{"error":"no_autenticado","mensaje":"Debe iniciar sesión."}', 401);
     });
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [httpClienteProvider.overrideWithValue(red)],
-        child: const AplicacionGestio(),
-      ),
+      ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
     );
     await tester.pumpAndSettle();
     expect(find.text('Hola, Ana'), findsOneWidget);
 
     final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+    sesionVencida = true;
     await expectLater(contenedor.read(clienteApiProvider).get('/usuarios'), throwsA(isA<ErrorApi>()));
     await tester.pumpAndSettle();
 

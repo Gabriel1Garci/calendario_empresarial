@@ -26,13 +26,13 @@ class UsuarioSesion {
   });
 
   factory UsuarioSesion.fromJson(Map<String, dynamic> json) => UsuarioSesion(
-        id: json['id'] as int,
-        nombre: json['nombre'] as String,
-        apellido: json['apellido'] as String,
-        correo: json['correo'] as String,
-        rol: json['rol'] as String,
-        debeCambiarContrasena: json['debe_cambiar_contrasena'] as bool,
-      );
+    id: json['id'] as int,
+    nombre: json['nombre'] as String,
+    apellido: json['apellido'] as String,
+    correo: json['correo'] as String,
+    rol: json['rol'] as String,
+    debeCambiarContrasena: json['debe_cambiar_contrasena'] as bool,
+  );
 }
 
 /// Cliente HTTP de bajo nivel. Existe aparte para que una prueba pueda simular la red

@@ -35,3 +35,22 @@ export function formatoDDMMAAAA(fecha: Date): string {
   const mes = String(fecha.getMonth() + 1).padStart(2, '0');
   return `${dia}/${mes}/${fecha.getFullYear()}`;
 }
+
+/** Hoy menos `dias` (al mediodía, como el resto de las fechas de prueba). */
+export function haceDias(dias: number): Date {
+  const fecha = new Date();
+  fecha.setHours(12, 0, 0, 0);
+  fecha.setDate(fecha.getDate() - dias);
+  return fecha;
+}
+
+/** Rango de vacaciones de `diasCalendario` días (inicio y fin incluidos) que empieza y termina en día laborable, lejos en el futuro. */
+export function rangoDeVacaciones(diasCalendario: number, desdeDias: number): { inicio: Date; fin: Date } {
+  let inicio = proximoDiaLaborable(desdeDias);
+  for (;;) {
+    const fin = new Date(inicio);
+    fin.setDate(fin.getDate() + diasCalendario - 1);
+    if (esDiaLaborable(fin)) return { inicio, fin };
+    inicio = diaLaborableDespuesDe(inicio);
+  }
+}

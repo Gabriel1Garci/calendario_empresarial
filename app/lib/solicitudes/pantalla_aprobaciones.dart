@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
 import '../navegacion/barra_superior.dart';
+import '../saldo/saldo_api.dart';
 import '../tema/tema.dart';
 import 'bandeja.dart';
 import 'dialogo_aprobar.dart';
@@ -29,7 +30,10 @@ class PantallaAprobaciones extends ConsumerWidget {
             children: [
               const Text('No se pudo cargar la bandeja.'),
               const SizedBox(height: 12),
-              TextButton(onPressed: () => ref.read(bandejaProvider.notifier).recargar(), child: const Text('Reintentar')),
+              TextButton(
+                onPressed: () => ref.read(bandejaProvider.notifier).recargar(),
+                child: const Text('Reintentar'),
+              ),
             ],
           ),
         ),
@@ -52,6 +56,13 @@ class _Contenido extends ConsumerWidget {
     await ref.read(bandejaProvider.notifier).recargar();
   }
 
+  /// Texto de la advertencia solo en vacaciones; en color de error si el saldo quedaría negativo.
+  Widget _celdaSaldo(BuildContext context, AvisoSaldo? aviso) {
+    if (aviso == null) return const Text('');
+    final colorError = Theme.of(context).colorScheme.error;
+    return Text(aviso.texto, style: aviso.negativo ? TextStyle(color: colorError) : null);
+  }
+
   DataRow _fila(BuildContext context, WidgetRef ref, Solicitud solicitud) {
     return DataRow(
       cells: [
@@ -62,6 +73,7 @@ class _Contenido extends ConsumerWidget {
         DataCell(Text(solicitud.textoDeFechas)),
         DataCell(Text(solicitud.textoDeEnvio)),
         if (esRrhh) DataCell(Text(solicitud.avisoTotal?.texto ?? '')),
+        DataCell(_celdaSaldo(context, solicitud.avisoSaldo)),
         DataCell(
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -91,7 +103,10 @@ class _Contenido extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(esRrhh ? 'Aprobación final de RRHH' : 'Bandeja del supervisor', style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            esRrhh ? 'Aprobación final de RRHH' : 'Bandeja del supervisor',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           const SizedBox(height: 16),
           if (solicitudes.isEmpty)
             const Text('No hay solicitudes pendientes.')
@@ -110,6 +125,7 @@ class _Contenido extends ConsumerWidget {
                     const DataColumn(label: Text('Fechas')),
                     const DataColumn(label: Text('Enviada')),
                     if (esRrhh) const DataColumn(label: Text('Total fuera')),
+                    const DataColumn(label: Text('Saldo')),
                     const DataColumn(label: Text('Acciones')),
                   ],
                   rows: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],

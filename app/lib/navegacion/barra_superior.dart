@@ -26,16 +26,17 @@ const entradasDeOrganizacion = [
   EntradaMenu('Departamentos', '/departamentos'),
   EntradaMenu('Feriados', '/feriados'),
   EntradaMenu('Catálogos', '/catalogos'),
+  EntradaMenu('Empleados', '/empleados'),
 ];
 
 /// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
 List<EntradaMenu> entradasMenu(String rol) => [
-      const EntradaMenu('Inicio', '/'),
-      if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
-      if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
-      if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
-      if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
-    ];
+  const EntradaMenu('Inicio', '/'),
+  if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
+  if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
+  if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
+  if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
+];
 
 /// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas de organización, un desplegable.
 List<Widget> _botonesDeLaBarra(BuildContext context, String rol) {
@@ -55,7 +56,7 @@ List<Widget> _botonesDeLaBarra(BuildContext context, String rol) {
   return botones;
 }
 
-/// Botón "Organización" que despliega Departamentos, Feriados y Catálogos.
+/// Botón "Organización" que despliega Departamentos, Feriados, Catálogos y Empleados.
 class _DesplegableOrganizacion extends StatelessWidget {
   final List<EntradaMenu> entradas;
 
@@ -68,12 +69,17 @@ class _DesplegableOrganizacion extends StatelessWidget {
       // Sin tooltip: el texto del botón ya es su nombre accesible (con tooltip se leería "Organización Organización").
       tooltip: '',
       onSelected: context.go,
-      itemBuilder: (_) => [for (final entrada in entradas) PopupMenuItem(value: entrada.ruta, child: Text(entrada.etiqueta))],
+      itemBuilder: (_) => [
+        for (final entrada in entradas) PopupMenuItem(value: entrada.ruta, child: Text(entrada.etiqueta)),
+      ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [Text(etiquetaMenuOrganizacion, style: estiloBoton), const Icon(Icons.arrow_drop_down, size: 20)],
+          children: [
+            Text(etiquetaMenuOrganizacion, style: estiloBoton),
+            const Icon(Icons.arrow_drop_down, size: 20),
+          ],
         ),
       ),
     );
@@ -108,9 +114,7 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
             Flexible(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _botonesDeLaBarra(context, usuario?.rol ?? ''),
-                ),
+                child: Row(children: _botonesDeLaBarra(context, usuario?.rol ?? '')),
               ),
             ),
           ],
@@ -127,7 +131,10 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
             ],
           )
         else if (usuario != null)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(usuario.nombre))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Center(child: Text(usuario.nombre)),
+          ),
         if (angosto)
           IconButton(icon: const Icon(Icons.logout), tooltip: 'Cerrar sesión', onPressed: cerrarSesion)
         else
