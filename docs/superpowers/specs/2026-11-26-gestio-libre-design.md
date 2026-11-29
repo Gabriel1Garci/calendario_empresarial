@@ -79,9 +79,9 @@ Cada usuario tiene **un solo rol**. [Propuesta]
 |---|---|---|
 | **Colaborador** | Pide vacaciones y permisos; reporta ausencias, tardanzas y horas extra; ve su saldo, su historial, el calendario de su departamento y sus recibos. | Sí |
 | **Supervisor** (líder de un departamento) | Todo lo del colaborador + bandeja de aprobación de su departamento (primer nivel). Marca "con goce / sin goce" en permisos y revisa el desglose de recargos de las horas extra. | Sí; lo suyo va **directo a RRHH** |
-| **RRHH** | Aprobación final; crea departamentos y asigna supervisor; configura límites, horario base, feriados adicionales, catálogos (tipos de permiso, motivos de ausencia, recargos de horas extra); valida ausencias y tardanzas; ajusta saldos; completa los datos laborales (salario, fecha de ingreso); genera y cierra la planilla; **pone una contraseña temporal** a colaboradores, supervisores y gerencia (no a RRHH ni al Admin). | Sí; lo suyo se **autoaprueba** con auditoría y advertencias (regla del PRD) |
+| **RRHH** | Aprobación final; crea departamentos y asigna supervisor; configura límites, horario base, feriados adicionales, catálogos (tipos de permiso, motivos de ausencia, recargos de horas extra); valida ausencias y tardanzas; ajusta saldos; completa los datos laborales (salario, fecha de ingreso); genera y cierra la planilla; **crea y gestiona usuarios** con rol colaborador, supervisor o gerencia y les **pone una contraseña temporal**; edita a otras personas de RRHH, pero no les cambia el rol ni la contraseña; **no ve al Admin** ni se gestiona a sí misma ([detalle](2026-11-29-usuarios-rrhh-design.md)) [Decidido por Gabriel, 2026-11-29]. | Sí; lo suyo se **autoaprueba** con auditoría y advertencias (regla del PRD) |
 | **Gerencia** | Solo lectura: quién falta, quién acumula ausencias, tardanzas y horas extra, saldos. No modifica nada. | No |
-| **Admin** (Gabriel) | Crea, edita, desactiva y desbloquea usuarios y asigna rol y departamento. Es el **único que pone una contraseña temporal a RRHH**. | No |
+| **Admin** (Gabriel) | Crea, edita, desactiva y desbloquea usuarios y asigna rol y departamento. Es el **único que da o quita los roles RRHH y Admin** y el **único que pone una contraseña temporal a RRHH**. | No |
 
 - Un colaborador o supervisor pertenece a **un solo departamento**; un supervisor lidera **un solo departamento** y **cuenta** en los límites de su departamento (D-02 del PRD).
 - Si un departamento **no tiene supervisor**, las solicitudes de su gente van directo a RRHH (D-03).
@@ -281,7 +281,7 @@ Referencia visual: las pantallas de **escritorio** de Stitch y su sistema de dis
 | Planilla quincenal: generar, revisar, cerrar | RRHH | Pre-nómina Quincenal – Web (sin ACH ni CSV) |
 | Mis recibos (ver y descargar PDF) | Colaborador, Supervisor, RRHH | Recibo Digital de Pago (sin QR ni MITRADEL) |
 | Panel de Gerencia | Gerencia | (nueva: indicadores de §8) |
-| Usuarios (crear, editar, desactivar, desbloquear; contraseña temporal según rol) | Admin; RRHH solo ve la lista y pone contraseñas temporales | (nueva; mismo estilo) |
+| Usuarios (crear, editar, desactivar, desbloquear; contraseña temporal según rol) | Admin; RRHH, sin ver al Admin ni manejar el rol RRHH | (nueva; mismo estilo) |
 | Auditoría (consulta con filtros) | RRHH, Admin | Seguridad y Logs (solo la tabla de eventos) |
 
 **Calendario por rol:** el colaborador ve su departamento; el supervisor, su departamento; RRHH y Gerencia, toda la empresa, con filtro por departamento.
@@ -297,9 +297,9 @@ Solo lectura, con filtro por departamento y período (mes y año):
 
 ## 9. Autenticación y seguridad
 
-- **Usuarios:** los crea el **Admin** con nombre, apellido, cédula, correo, rol, departamento, fecha de ingreso, salario mensual y contraseña inicial. RRHH puede editar la fecha de ingreso y el salario. [Decidido que el Admin crea; el resto es Propuesta]
+- **Usuarios:** los crean el **Admin** y **RRHH** (RRHH solo con rol colaborador, supervisor o gerencia) con nombre, apellido, cédula, correo, rol, departamento, fecha de ingreso, salario mensual y contraseña inicial. RRHH puede editar la fecha de ingreso y el salario, menos los propios. [Decidido por Gabriel, 2026-11-29; antes solo creaba el Admin]
 - **Contraseñas:** hash **Argon2id**; cambio obligatorio en el primer ingreso; mínimo 10 caracteres. [Propuesta]
-- **Bloqueo:** tras **5 intentos fallidos** el usuario queda bloqueado; lo desbloquea el **Admin**. Límite de peticiones por IP en el login. **El Admin no se bloquea** por intentos fallidos (si no, nadie podría desbloquearlo); sus intentos fallidos se auditan igual y lo frena el límite por IP. [Decidido por Gabriel, 2026-11-27]
+- **Bloqueo:** tras **5 intentos fallidos** el usuario queda bloqueado; lo desbloquea **RRHH** o el **Admin**. Límite de peticiones por IP en el login. **El Admin no se bloquea** por intentos fallidos (si no, nadie podría desbloquearlo); sus intentos fallidos se auditan igual y lo frena el límite por IP. [Decidido por Gabriel, 2026-11-27]
 - **Contraseña temporal** [Decidido por Gabriel, 2026-11-27]: no hay recuperación de contraseña por correo (no hay mensajería todavía). Si alguien olvida su contraseña, **RRHH** le pone una contraseña temporal (a colaborador, supervisor o gerencia); la de **RRHH** solo la puede poner el **Admin**. La contraseña temporal obliga a cambiarla en el siguiente ingreso, desbloquea al usuario y cierra sus sesiones; se audita sin guardar la contraseña.
 - **Sesión:** sesión del lado del servidor, guardada en la base de datos y enviada en una cookie `HttpOnly`, `Secure` y `SameSite=Strict`. Vence a las 8 horas de inactividad y cerrar sesión la invalida. La API exige además un encabezado propio en las peticiones que modifican datos (defensa contra CSRF). [Propuesta]
 - **Autorización** en el servidor, en cada endpoint, por rol **y** por pertenencia (un supervisor solo ve y aprueba a su departamento; un colaborador solo ve lo suyo). Nunca se confía en identificadores enviados por la pantalla para decidir permisos.

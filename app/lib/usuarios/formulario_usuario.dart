@@ -1,10 +1,12 @@
 // Patrón Formulario controlado: cada campo tiene su controlador y el estado del formulario
 // vive en este widget; al guardar arma el cuerpo JSON y llama a la API. Sirve para crear y editar.
+// Los roles que ofrece dependen de quién lo usa; si no puede cambiar el rol, lo muestra de solo lectura.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../auth/sesion.dart';
 import '../departamentos/lista_departamentos.dart';
 import '../tema/tema.dart';
 import 'roles.dart';
@@ -135,6 +137,9 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
   Widget build(BuildContext context) {
     // Si la lista de departamentos no cargó, el desplegable se omite y se conserva el departamento actual.
     final departamentos = ref.watch(listaDepartamentosProvider).value;
+    final rolActor = ref.watch(sesionProvider).value?.rol ?? '';
+    final rolOriginal = widget.usuario?.rol;
+    final rolEditable = rolOriginal == null || puedeCambiarRol(rolActor, rolOriginal);
     return AlertDialog(
       title: Text(_esEdicion ? 'Editar usuario' : 'Nuevo usuario'),
       content: SizedBox(
@@ -166,15 +171,26 @@ class _EstadoFormularioUsuario extends ConsumerState<FormularioUsuario> {
                   keyboardType: TextInputType.emailAddress,
                   validator: _obligatorio,
                 ),
-                DropdownButtonFormField<String>(
-                  initialValue: _rol,
-                  decoration: const InputDecoration(labelText: 'Rol'),
-                  items: [
-                    for (final rol in nombresDeRol.entries) DropdownMenuItem(value: rol.key, child: Text(rol.value)),
-                  ],
-                  onChanged: (valor) => setState(() => _rol = valor),
-                  validator: _obligatorio,
-                ),
+                if (rolEditable)
+                  DropdownButtonFormField<String>(
+                    initialValue: _rol,
+                    decoration: const InputDecoration(labelText: 'Rol'),
+                    items: [
+                      for (final rol in rolesQuePuedeDar(rolActor))
+                        DropdownMenuItem(value: rol, child: Text(nombresDeRol[rol]!)),
+                    ],
+                    onChanged: (valor) => setState(() => _rol = valor),
+                    validator: _obligatorio,
+                  )
+                else
+                  TextFormField(
+                    initialValue: nombresDeRol[rolOriginal] ?? rolOriginal,
+                    readOnly: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Rol',
+                      helperText: 'Este rol solo lo cambia el Administrador.',
+                    ),
+                  ),
                 if (departamentos != null)
                   DropdownButtonFormField<int?>(
                     initialValue: departamentos.any((d) => d.id == _departamentoId) ? _departamentoId : null,

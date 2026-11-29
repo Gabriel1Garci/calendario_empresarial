@@ -7,6 +7,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::roles::Rol;
 
+/// Quién hace una acción de gestión (patrón Objeto de parámetros): viaja junto hasta el servicio y la auditoría.
+pub struct Actor {
+    pub id: u64,
+    pub rol: Rol,
+    pub ip: Option<String>,
+}
+
 /// Fila completa de la tabla `usuarios`. Es de uso interno: contiene `hash_contrasena`.
 /// `Debug` es manual para que el hash nunca llegue a un log por accidente (por ejemplo con `{:?}`).
 #[derive(Clone, sqlx::FromRow)]

@@ -125,15 +125,53 @@ export class PantallaUsuarios {
     await expect(texto(this.pagina, 'Contraseña temporal asignada. Deberá cambiarla al entrar.')).toBeVisible();
   }
 
-  /** Vista de RRHH: la tabla carga, sin botón de alta ni acciones de gestión. */
-  async esperarSoloLectura(correoConBoton: string, correoSinBoton: string) {
-    await expect(this.fila(correoConBoton)).toBeVisible();
-    await expect(this.pagina.getByRole('button', { name: 'Nuevo usuario' })).toHaveCount(0);
-    for (const accion of ['Editar', 'Desactivar', 'Activar', 'Desbloquear']) {
-      await expect(this.pagina.getByRole('button', { name: accion, exact: true })).toHaveCount(0);
+  /** Vista de RRHH: gestiona a la persona dada, no a sí misma, y el admin no aparece. */
+  async esperarVistaDeRrhh(correoGestionable: string, correoPropio: string, correoAdmin: string) {
+    await this.esperarVisible();
+    for (const accion of ['Editar', 'Desactivar', 'Contraseña temporal']) {
+      await expect(this.fila(correoGestionable).getByRole('button', { name: accion, exact: true })).toBeVisible();
     }
-    await expect(this.fila(correoConBoton).getByRole('button', { name: 'Contraseña temporal' })).toBeVisible();
-    await expect(this.fila(correoSinBoton).getByRole('button', { name: 'Contraseña temporal' })).toHaveCount(0);
+    await expect(this.fila(correoPropio)).toBeVisible();
+    await expect(this.fila(correoPropio).getByRole('button')).toHaveCount(0);
+    await expect(this.fila(correoAdmin)).toHaveCount(0);
+  }
+
+  /** Abre "Nuevo usuario", revisa qué roles ofrece el desplegable y cierra sin crear nada. */
+  async esperarRolesDelFormulario(ofrecidos: string[], ausentes: string[]) {
+    await this.pagina.getByRole('button', { name: 'Nuevo usuario' }).click();
+    await this.pagina.getByRole('button', { name: /Rol/ }).click();
+    for (const rol of ofrecidos) await expect(this.pagina.getByRole('menuitem', { name: rol, exact: true })).toBeVisible();
+    for (const rol of ausentes) await expect(this.pagina.getByRole('menuitem', { name: rol, exact: true })).toHaveCount(0);
+    await this.pagina.keyboard.press('Escape');
+    await expect(this.pagina.getByRole('menuitem')).toHaveCount(0);
+    await this.cancelarDialogo();
+  }
+
+  /** Abre "Editar" en la fila, comprueba que el rol no se puede cambiar y cierra sin guardar. */
+  async esperarRolNoEditable(correo: string) {
+    await this.fila(correo).getByRole('button', { name: 'Editar', exact: true }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await expect(dialogo.getByLabel('Apellido', { exact: true })).toBeVisible();
+    await expect(dialogo.getByRole('button', { name: /Rol/ })).toHaveCount(0);
+    await this.cancelarDialogo();
+  }
+
+  private async cancelarDialogo() {
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialogo).toHaveCount(0);
+  }
+
+  async editarApellido(correo: string, apellido: string) {
+    await this.fila(correo).getByRole('button', { name: 'Editar', exact: true }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await escribirEnCampo(this.pagina, 'Apellido', apellido, dialogo);
+    await dialogo.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialogo).toHaveCount(0);
+  }
+
+  async activar(correo: string) {
+    await this.fila(correo).getByRole('button', { name: 'Activar', exact: true }).click();
   }
 
   /** Admin: abre "Editar" en la fila y cambia solo el departamento del usuario. */

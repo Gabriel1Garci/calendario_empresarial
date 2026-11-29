@@ -60,7 +60,7 @@ impl ErrorApi {
             ErrorApi::Bloqueado => (
                 StatusCode::LOCKED,
                 "usuario_bloqueado",
-                "Tu usuario está bloqueado. Pide al administrador que lo desbloquee.".into(),
+                "Tu usuario está bloqueado. Pide a Recursos Humanos o al administrador que lo desbloquee.".into(),
             ),
             ErrorApi::DemasiadosIntentos => (
                 StatusCode::TOO_MANY_REQUESTS,
