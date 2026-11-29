@@ -141,9 +141,9 @@ QA/pruebas/09-ausencias-y-horas-extra.spec.ts, QA/ayudas/{pantallas,entorno,fech
 
 **Pantalla:** formulario (*Ausencia | Tardanza*, fechas, hora de llegada, motivo con *Otro*, comentario), panel *Cómo funciona* con las reglas reales, e historial debajo; en pantallas angostas, en una columna. RRHH ve además *Registrar para* (él o un empleado, con búsqueda en `/api/empleados`) y *Decisión*. El supervisor ve debajo *De mi departamento*, solo lectura. El historial muestra estado, días o minutos, motivo y quién lo registró si fue otra persona.
 
-- [ ] **Step 1: Pruebas de widget:** `registra_ausencia_y_aparece_en_el_historial`, `tardanza_pide_hora_de_llegada`, `otro_exige_texto`, `rrhh_elige_persona_y_decision`, `colaborador_no_ve_esos_campos`, `supervisor_ve_su_departamento_sin_botones`, `muestra_el_error_de_la_api_sin_perder_lo_escrito`, `no_envia_dos_veces`, `error_al_cargar_con_reintentar`, `sin_desbordes_a_360_y_1280_px`, `gerencia_y_admin_no_entran`, `menu_registros_por_rol`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): pantalla de ausencias y tardanzas`.
+- [x] **Step 1: Pruebas de widget:** `registra_ausencia_y_aparece_en_el_historial`, `tardanza_pide_hora_de_llegada`, `otro_exige_texto`, `rrhh_elige_persona_y_decision`, `colaborador_no_ve_esos_campos`, `supervisor_ve_su_departamento_sin_botones`, `muestra_el_error_de_la_api_sin_perder_lo_escrito`, `no_envia_dos_veces`, `error_al_cargar_con_reintentar`, `sin_desbordes_a_360_y_1280_px`, `gerencia_y_admin_no_entran`, `menu_registros_por_rol`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): pantalla de ausencias y tardanzas`.
 
 ### Task 5: Web — Horas extra
 
