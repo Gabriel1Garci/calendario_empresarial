@@ -1,5 +1,5 @@
-// Widget de presentación: tabla de usuarios con sus acciones. El administrador gestiona todo;
-// RRHH la ve de solo lectura y solo puede asignar contraseñas temporales.
+// Widget de presentación: tabla de usuarios con sus acciones. El administrador gestiona a todos; RRHH a todos
+// menos al Admin (que no ve) y a sí mismo. Qué botones salen en cada fila lo deciden las funciones de roles.dart.
 // Tras cada acción pide la lista de nuevo a la API para mostrar el estado real.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,12 +110,17 @@ class _Contenido extends ConsumerWidget {
   DataRow _fila(
     BuildContext context,
     WidgetRef ref,
-    String rolActual,
+    UsuarioSesion sesion,
     UsuarioAdmin usuario,
     Map<int, String> nombresDeDepartamento,
   ) {
     final api = ref.read(usuariosApiProvider);
-    final esAdmin = rolActual == 'admin';
+    final gestiona = puedeGestionarUsuario(
+      sesion.rol,
+      idActor: sesion.id,
+      idObjetivo: usuario.id,
+      rolObjetivo: usuario.rol,
+    );
     return DataRow(
       cells: [
         DataCell(Text(usuario.nombreCompleto)),
@@ -129,7 +134,7 @@ class _Contenido extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (esAdmin) ...[
+                if (gestiona) ...[
                   OutlinedButton(
                     style: estiloBotonRecuadroEditar(),
                     onPressed: () => _abrirFormulario(context, ref, usuario),
@@ -153,7 +158,7 @@ class _Contenido extends ConsumerWidget {
                       child: const Text('Desbloquear'),
                     ),
                 ],
-                if (puedeAsignarContrasenaTemporal(rolActual, usuario.rol))
+                if (puedeAsignarContrasenaTemporal(sesion.rol, usuario.rol))
                   TextButton(
                     onPressed: () => _abrirContrasenaTemporal(context, ref, usuario),
                     child: const Text('Contraseña temporal'),
@@ -168,7 +173,9 @@ class _Contenido extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rolActual = ref.watch(sesionProvider).value?.rol ?? '';
+    final sesion = ref.watch(sesionProvider).value;
+    // El guardia de navegación garantiza sesión aquí; se protege igual por si hay un parpadeo al cerrarla.
+    if (sesion == null) return const SizedBox.shrink();
     // Si la lista de departamentos aún no llega (o falló), la columna muestra "—" en vez de bloquear la tabla.
     final nombresDeDepartamento = {
       for (final departamento in ref.watch(listaDepartamentosProvider).value ?? <Departamento>[])
@@ -183,7 +190,7 @@ class _Contenido extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
-              if (rolActual == 'admin')
+              if (rolesQuePuedeDar(sesion.rol).isNotEmpty)
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
                   onPressed: () => _abrirFormulario(context, ref),
@@ -215,7 +222,7 @@ class _Contenido extends ConsumerWidget {
                     ],
                     rows: [
                       for (final usuario in pagina.usuarios)
-                        _fila(context, ref, rolActual, usuario, nombresDeDepartamento),
+                        _fila(context, ref, sesion, usuario, nombresDeDepartamento),
                     ],
                   ),
                   _BarraPaginacion(pagina: pagina),

@@ -158,7 +158,7 @@ void main() {
     expect(find.text('Iniciar sesión'), findsWidgets);
   });
 
-  testWidgets('rrhh puede abrir /usuarios y la ve de solo lectura', (tester) async {
+  testWidgets('rrhh puede abrir /usuarios y crear desde ahí', (tester) async {
     tester.platformDispatcher.defaultRouteNameTestValue = '/usuarios';
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final cliente = MockClient((peticion) async {
@@ -171,7 +171,7 @@ void main() {
 
     expect(find.text('Hola, Ana'), findsNothing);
     expect(find.text('Usuarios'), findsWidgets);
-    expect(find.text('Nuevo usuario'), findsNothing);
+    expect(find.text('Nuevo usuario'), findsOneWidget);
   });
 
   testWidgets('el cambio obligatorio de contraseña ofrece cerrar sesión', (tester) async {

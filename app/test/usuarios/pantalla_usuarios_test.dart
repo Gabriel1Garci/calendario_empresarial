@@ -1,4 +1,4 @@
-// Pruebas de la barra superior por rol y de la pantalla de usuarios (administrador).
+// Pruebas de la barra superior por rol y de la pantalla de usuarios (administrador y RRHH).
 // Se simula solo la red con un MockClient; el resto (providers, rutas, widgets) es el real.
 
 import 'dart:convert';
@@ -279,20 +279,6 @@ void main() {
     ];
 
     http.Response responderLista(http.Request peticion) => http.Response(_pagina(lista), 200, headers: _cabeceras);
-
-    testWidgets('rrhh ve la lista solo de lectura y el botón solo donde puede', (tester) async {
-      await _abrir(tester, _cliente('rrhh', [], alResponder: responderLista));
-      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Luis Prueba'), findsOneWidget);
-      // Colaborador, supervisor y gerencia sí; admin y otro rrhh no.
-      expect(find.text('Contraseña temporal'), findsNWidgets(3));
-      expect(find.text('Nuevo usuario'), findsNothing);
-      for (final accion in ['Editar', 'Desactivar', 'Activar', 'Desbloquear']) {
-        expect(find.text(accion), findsNothing, reason: accion);
-      }
-    });
 
     testWidgets('admin ve el botón solo en la fila de rrhh, junto a sus acciones', (tester) async {
       await _abrir(tester, _cliente('admin', [], alResponder: responderLista));
@@ -590,5 +576,135 @@ void main() {
 
     expect(find.text('Luis Prueba'), findsOneWidget);
     expect(find.text('Página 1 de 2'), findsOneWidget);
+  });
+
+  group('gestión de usuarios por RRHH', () {
+    // La sesión es la persona 1. El admin no está: la API no se lo entrega a RRHH.
+    final lista = [
+      _usuario(2, 'Luis'),
+      _usuario(3, 'Sara', rol: 'supervisor'),
+      _usuario(4, 'Gina', rol: 'gerencia'),
+      _usuario(6, 'Rita', rol: 'rrhh'),
+      _usuario(1, 'Ana', rol: 'rrhh'),
+    ];
+
+    /// Abre Usuarios con el rol dado; `alEscribir` responde los POST y PUT, que quedan en la lista devuelta.
+    Future<List<http.Request>> abrirUsuarios(
+      WidgetTester tester,
+      String rol, {
+      http.Response Function(http.Request)? alEscribir,
+    }) async {
+      final escrituras = <http.Request>[];
+      final red = _cliente(
+        rol,
+        [],
+        alResponder: (peticion) {
+          if (peticion.method == 'GET') return http.Response(_pagina(lista), 200, headers: _cabeceras);
+          escrituras.add(peticion);
+          return alEscribir?.call(peticion) ?? http.Response(jsonEncode(_usuario(2, 'Luis')), 200, headers: _cabeceras);
+        },
+      );
+      await _abrir(tester, red);
+      await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+      await tester.pumpAndSettle();
+      return escrituras;
+    }
+
+    Finder filaConBoton(String boton, int indice) => find.widgetWithText(OutlinedButton, boton).at(indice);
+
+    Future<void> editarFila(WidgetTester tester, int indice) async {
+      await tester.ensureVisible(filaConBoton('Editar', indice));
+      await tester.tap(filaConBoton('Editar', indice));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('rrhh_gestiona_a_todos_menos_a_si_mismo', (tester) async {
+      await abrirUsuarios(tester, 'rrhh');
+
+      expect(find.text('Nuevo usuario'), findsOneWidget);
+      expect(find.text('Ana Prueba'), findsOneWidget);
+      // Todas las filas menos la propia.
+      expect(find.text('Editar'), findsNWidgets(4));
+      expect(find.text('Desactivar'), findsNWidgets(4));
+      // Colaborador, supervisor y gerencia; la de otra persona de RRHH la pone solo el Admin.
+      expect(find.text('Contraseña temporal'), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('rrhh_ve_tres_roles_al_crear', (tester) async {
+      await abrirUsuarios(tester, 'rrhh');
+      await tester.tap(find.text('Nuevo usuario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Rol'));
+      await tester.pumpAndSettle();
+
+      for (final rol in ['Colaborador', 'Supervisor', 'Gerencia']) {
+        expect(find.widgetWithText(DropdownMenuItem<String>, rol), findsWidgets, reason: rol);
+      }
+      for (final rol in ['Recursos Humanos', 'Administrador']) {
+        expect(find.widgetWithText(DropdownMenuItem<String>, rol), findsNothing, reason: rol);
+      }
+    });
+
+    testWidgets('admin_ve_los_cinco_roles_al_crear', (tester) async {
+      await abrirUsuarios(tester, 'admin');
+      await tester.tap(find.text('Nuevo usuario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Rol'));
+      await tester.pumpAndSettle();
+
+      for (final rol in ['Colaborador', 'Supervisor', 'Recursos Humanos', 'Gerencia', 'Administrador']) {
+        expect(find.widgetWithText(DropdownMenuItem<String>, rol), findsWidgets, reason: rol);
+      }
+    });
+
+    testWidgets('rrhh_edita_a_otro_rrhh_sin_cambiar_el_rol', (tester) async {
+      final escrituras = await abrirUsuarios(tester, 'rrhh');
+      await editarFila(tester, 3); // Rita, de RRHH
+
+      expect(find.widgetWithText(DropdownButtonFormField<String>, 'Rol'), findsNothing);
+      expect(find.widgetWithText(TextFormField, 'Recursos Humanos'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(escrituras, hasLength(1));
+      expect('${escrituras.single.method} ${escrituras.single.url.path}', 'PUT /api/usuarios/6');
+      expect(jsonDecode(escrituras.single.body), {'apellido': 'Nuevo'});
+    });
+
+    testWidgets('rrhh_cambia_el_rol_de_un_colaborador', (tester) async {
+      final escrituras = await abrirUsuarios(tester, 'rrhh');
+      await editarFila(tester, 0); // Luis
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Rol'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supervisor').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(jsonDecode(escrituras.single.body), {'rol': 'supervisor'});
+    });
+
+    testWidgets('rrhh_ve_el_error_de_la_api_en_el_formulario', (tester) async {
+      await abrirUsuarios(
+        tester,
+        'rrhh',
+        alEscribir: (_) => http.Response(
+          '{"error":"prohibido","mensaje":"No tiene permiso para hacer esto."}',
+          403,
+          headers: _cabeceras,
+        ),
+      );
+      await editarFila(tester, 0);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: find.byType(AlertDialog), matching: find.text('No tiene permiso para hacer esto.')),
+        findsOneWidget,
+      );
+    });
   });
 }
