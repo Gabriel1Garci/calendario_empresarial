@@ -81,7 +81,7 @@ async fn comprobar_motivo(conexion: &mut sqlx::MySqlConnection, motivo: &MotivoE
 
 /// Bloquea a la persona `FOR UPDATE` y, si registra RRHH por ella, a RRHH en modo compartido, en orden de id.
 /// Devuelve la persona, o `None` si no existe.
-async fn bloquear_persona_y_actor(
+pub async fn bloquear_persona_y_actor(
     conexion: &mut sqlx::MySqlConnection,
     actor_id: u64,
     persona_id: u64,

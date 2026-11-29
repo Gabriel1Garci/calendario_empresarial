@@ -221,3 +221,60 @@ pub async fn insertar_permiso_por_horas(
     .expect("insertar permiso por horas")
     .last_insert_id()
 }
+
+// ---------------------------------------------------------------------------
+// Horas extra
+// ---------------------------------------------------------------------------
+
+/// Lunes de una semana completa ya pasada: `n = 1` es la semana anterior a la de hoy, `n = 2` la anterior a esa, etc.
+/// Todos sus días (lunes a domingo) son anteriores a hoy y quedan dentro de los 60 días del plazo.
+pub fn lunes_de_semana_pasada(n: i64) -> NaiveDate {
+    gestio_api::horas_extra::lunes_de_la_semana(hoy_en_panama()) - chrono::Duration::days(7 * n)
+}
+
+/// Desactiva todos los feriados de la base, para probar semanas sin feriados precargados.
+pub async fn desactivar_feriados(pool: &MySqlPool) {
+    sqlx::query("UPDATE feriados SET activo = FALSE").execute(pool).await.expect("desactivar feriados");
+}
+
+/// Momento "AAAA-MM-DDTHH:MM" de un día a una hora ("HH:MM").
+pub fn momento_de(dia: NaiveDate, hora: &str) -> String {
+    format!("{dia}T{hora}")
+}
+
+/// Registra horas extra por la API (a nombre de quien tiene la cookie).
+pub async fn registrar_horas_extra(app: &axum::Router, cookie: &str, inicio: &str, fin: &str) -> (StatusCode, Value) {
+    let (estado, _, json) =
+        pedir(app, "POST", "/api/horas-extra", Some(cookie), Some(json!({"inicio": inicio, "fin": fin}))).await;
+    (estado, json)
+}
+
+/// Registra horas extra de `desde` a `hasta` ("HH:MM") en un mismo día.
+pub async fn registrar_horas_extra_de_dia(
+    app: &axum::Router,
+    cookie: &str,
+    dia: NaiveDate,
+    desde: &str,
+    hasta: &str,
+) -> (StatusCode, Value) {
+    registrar_horas_extra(app, cookie, &momento_de(dia, desde), &momento_de(dia, hasta)).await
+}
+
+/// Ejecuta una acción sobre un registro de horas extra: `aprobar-supervisor`, `confirmar` o `rechazar`.
+pub async fn accion_horas_extra(
+    app: &axum::Router,
+    cookie: &str,
+    id: u64,
+    accion: &str,
+    cuerpo: Option<Value>,
+) -> (StatusCode, Value) {
+    let (estado, _, json) =
+        pedir(app, "POST", &format!("/api/horas-extra/{id}/{accion}"), Some(cookie), cuerpo.or(Some(json!({})))).await;
+    (estado, json)
+}
+
+/// Lee una lista de la API de horas extra (`mias`, `bandeja-supervisor` o `bandeja-rrhh`).
+pub async fn listar_horas_extra(app: &axum::Router, cookie: &str, cual: &str) -> (StatusCode, Value) {
+    let (estado, _, json) = pedir(app, "GET", &format!("/api/horas-extra/{cual}"), Some(cookie), None).await;
+    (estado, json)
+}
