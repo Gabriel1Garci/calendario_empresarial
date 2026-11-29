@@ -156,3 +156,26 @@ export const colaboradoraDora = {
   contrasenaNueva: 'DefinitivaDora12345',
   contrasenaTemporal: 'TemporalDora12345',
 };
+
+/** Arma una persona del recorrido 08; `clave` (sin tildes) va en las contraseñas. */
+function personaDelCalendario(nombre: string, apellido: string, clave: string, cedula: string, correoLocal: string) {
+  return { nombre, apellido, cedula, correo: `${correoLocal}@gestio.test`, contrasenaInicial: `Inicial${clave}12345`, contrasenaNueva: `Definitiva${clave}12345` };
+}
+
+/** Personas del recorrido del calendario (08): solo existen en la base de QA. */
+export const personasCalendario = {
+  rrhh: personaDelCalendario('Rubén', 'Rojas', 'Ruben', '8-141-2001', 'ruben.rojas'),
+  supervisora: personaDelCalendario('Silvia', 'Soto', 'Silvia', '8-141-2002', 'silvia.soto'),
+  /** Pide vacaciones con un fin de semana en medio. */
+  camila: personaDelCalendario('Camila', 'Cruz', 'Camila', '8-141-2003', 'camila.cruz'),
+  /** El compañero que mira el calendario: ve Permiso, nunca el motivo. */
+  dario: personaDelCalendario('Darío', 'Díaz', 'Dario', '8-141-2004', 'dario.diaz'),
+  /** Pide un permiso por horas con motivo "Incapacidad CSS". */
+  elena: personaDelCalendario('Elena', 'Estrada', 'Elena', '8-141-2005', 'elena.estrada'),
+  /** Trabaja en otro departamento: no debe ver nada de Logística. */
+  fabio: personaDelCalendario('Fabio', 'Fuentes', 'Fabio', '8-141-2006', 'fabio.fuentes'),
+  gerencia: personaDelCalendario('Gloria', 'Gómez', 'Gloria', '8-141-2007', 'gloria.gomez'),
+};
+
+/** Departamentos que crea el recorrido del calendario. */
+export const departamentosCalendario = { logistica: 'Logística', soporte: 'Soporte técnico', administracion: 'Administración' };

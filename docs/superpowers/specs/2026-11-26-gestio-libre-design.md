@@ -286,6 +286,12 @@ Referencia visual: las pantallas de **escritorio** de Stitch y su sistema de dis
 
 **Calendario por rol:** el colaborador ve su departamento; el supervisor, su departamento; RRHH y Gerencia, toda la empresa, con filtro por departamento.
 
+Reglas del calendario [Decidido por Gabriel, 2026-11-29]:
+- **Solo aprobadas:** el calendario responde "quién está fuera"; las pendientes siguen en *Mis solicitudes* y en las bandejas.
+- **Privacidad del motivo:** los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo (tipo de permiso) lo ven la propia persona, su supervisor asignado al departamento (tener el rol Supervisor no basta) y RRHH. El comentario y el goce de sueldo no salen para nadie. La privacidad la aplica la API, no solo la web.
+- **Vacaciones** se pintan todos los días calendario del rango, también fines de semana y feriados, porque así se descuentan (§6.4). Los permisos, solo en los días que ocupan cupo.
+- **Admin** no tiene calendario: no pide ni aprueba días.
+
 ## 8. Panel de Gerencia [Propuesta]
 
 Solo lectura, con filtro por departamento y período (mes y año):

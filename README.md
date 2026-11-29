@@ -36,6 +36,14 @@ Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y ho
 
 Todavía no se piden ausencias ni horas extra: eso llega en las siguientes rebanadas.
 
+## Quién está fuera (Rebanada 4: calendario)
+
+- La pantalla *Calendario* (menú) muestra por mes o por semana quién está fuera: colaboradores y supervisores ven su departamento; RRHH y Gerencia, toda la empresa con filtro por departamento. El Admin no tiene calendario.
+- Solo aparecen las solicitudes aprobadas. Las vacaciones se pintan todos los días del rango (también fines de semana y feriados); los permisos, solo los días que ocupan cupo. Al tocar un día se ve la lista completa, y en la semana, las horas de cada permiso.
+- Privacidad: los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo lo ven la propia persona, su supervisor asignado y RRHH. Lo decide la API: el dato ni siquiera viaja.
+- *Mi portal* trae la tarjeta *Disponibilidad de equipo* con el mes del departamento (RRHH, de toda la empresa) y el enlace *Ver calendario completo*; se actualiza sola al enviar una solicitud.
+- Si se mira un departamento concreto, los días sin cupo se marcan como llenos.
+
 ## Tecnologías
 
 - **API:** Rust (Axum + SQLx), todo el backend corre en Docker.

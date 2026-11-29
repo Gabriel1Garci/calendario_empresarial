@@ -3,6 +3,7 @@
 
 import { expect, type Locator, type Page } from '@playwright/test';
 import { escribirEnCampo, texto } from './campos';
+import { mesesEntre, nombreDelMes, tituloDelMes } from './fechas';
 
 export class PantallaLogin {
   constructor(private readonly pagina: Page) {}
@@ -589,5 +590,147 @@ export class PantallaEmpleados {
     await escribirEnCampo(this.pagina, 'Motivo', motivo, this.dialogo);
     await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
     await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+/** Escapa un texto para usarlo dentro de una expresión regular. */
+function escaparParaRegExp(contenido: string): string {
+  return contenido.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Lo que comparten la pantalla Calendario y la tarjeta de Mi portal: la cuadrícula del mes y el diálogo de un día.
+ * Cada día es un botón con etiqueta "2 de marzo, 1 persona fuera" (en la semana agrega ": Ana Ruiz, Permiso 09:00 – 11:00").
+ */
+abstract class CuadriculaDelCalendario {
+  /** Mes que se está viendo (se recuerda para saber cuántas veces pulsar Siguiente o Anterior). */
+  protected mesVisible = new Date();
+
+  constructor(protected readonly pagina: Page) {}
+
+  protected abstract avanzar(): Promise<void>;
+  protected abstract retroceder(): Promise<void>;
+  /** Espera el título que muestra la pantalla para ese mes (así se sabe que terminó de cambiar). */
+  protected abstract esperarTituloDelMes(fecha: Date): Promise<void>;
+
+  /** Pulsa Siguiente o Anterior (los botones, no la URL) hasta llegar al mes de `fecha`. */
+  async irAlMes(fecha: Date) {
+    const pasos = mesesEntre(this.mesVisible, fecha);
+    for (let i = 0; i < Math.abs(pasos); i++) await (pasos > 0 ? this.avanzar() : this.retroceder());
+    this.mesVisible = new Date(fecha.getFullYear(), fecha.getMonth(), 1);
+    await this.esperarTituloDelMes(fecha);
+  }
+
+  /** Botón del día; `resto` es lo que sigue a "2 de marzo, " en su etiqueta (la etiqueta empieza por ese texto). */
+  boton(fecha: Date, resto: string | RegExp) {
+    const fragmento = typeof resto === 'string' ? escaparParaRegExp(resto) : resto.source;
+    return this.pagina.getByRole('button', { name: new RegExp(`^${fecha.getDate()} de ${nombreDelMes(fecha)}, ${fragmento}`) });
+  }
+
+  /** Va al mes del día y espera su etiqueta (por ejemplo "2 personas fuera" o "nadie fuera"). */
+  async esperarDia(fecha: Date, resto: string | RegExp) {
+    await this.irAlMes(fecha);
+    await expect(this.boton(fecha, resto)).toBeVisible();
+  }
+
+  /** Abre el diálogo del día y espera a que muestre su título ("2 de marzo de 2027"). */
+  async abrirDia(fecha: Date): Promise<DialogoDelDia> {
+    await this.irAlMes(fecha);
+    await this.boton(fecha, '').click();
+    const dialogo = new DialogoDelDia(this.pagina);
+    await dialogo.esperarTitulo(fecha);
+    return dialogo;
+  }
+}
+
+/** El diálogo con la lista completa de quién está fuera un día. */
+export class DialogoDelDia {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog');
+  }
+
+  async esperarTitulo(fecha: Date) {
+    await this.esperarTexto(`${fecha.getDate()} de ${nombreDelMes(fecha)} de ${fecha.getFullYear()}`);
+  }
+
+  async esperarTexto(contenido: string | RegExp) {
+    await expect(this.dialogo.getByText(contenido).or(this.dialogo.getByLabel(contenido)).first()).toBeVisible();
+  }
+
+  async esperarSinTexto(contenido: string | RegExp) {
+    await expect(this.dialogo.getByText(contenido).or(this.dialogo.getByLabel(contenido))).toHaveCount(0);
+  }
+
+  async cerrar() {
+    await this.dialogo.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+/** Pantalla Calendario (menú "Calendario"): mes y semana, y para RRHH y Gerencia el filtro de departamento. */
+export class PantallaCalendario extends CuadriculaDelCalendario {
+  protected async avanzar() {
+    await this.pagina.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  }
+
+  protected async retroceder() {
+    await this.pagina.getByRole('button', { name: 'Anterior', exact: true }).click();
+  }
+
+  protected async esperarTituloDelMes(fecha: Date) {
+    // El título del mes forma parte de la etiqueta del grupo de la cabecera (termina en "Noviembre 2026").
+    await expect(texto(this.pagina, new RegExp(tituloDelMes(fecha)))).toBeVisible();
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Calendario');
+    await expect(texto(this.pagina, 'Quién está fuera y cuándo')).toBeVisible();
+    // Al abrir, la pantalla muestra el mes de hoy.
+    this.mesVisible = new Date();
+    await this.esperarTituloDelMes(this.mesVisible);
+  }
+
+  /** Pasa a la vista Semana: se abre la semana del último día que se tocó. */
+  async verSemana() {
+    await this.pagina.getByRole('button', { name: 'Semana', exact: true }).or(this.pagina.getByRole('radio', { name: 'Semana', exact: true })).first().click();
+    // Título de la semana (al final de la etiqueta de la cabecera): "7 – 13 mar 2027", "28 feb – 6 mar 2027" o "27 dic 2026 – 2 ene 2027".
+    await expect(texto(this.pagina, /\d+( [a-z]{3})?( \d{4})? – \d+ [a-z]{3} \d{4}$/)).toBeVisible();
+  }
+
+  /** RRHH y Gerencia: elige un departamento (o "Toda la empresa") en el filtro. */
+  async filtrarPorDepartamento(nombre: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Departamento', nombre);
+  }
+
+  /** Quien no tiene filtro (colaborador, supervisor) no ve el desplegable "Departamento". */
+  async esperarSinFiltro() {
+    await expect(this.pagina.getByRole('button', { name: /Departamento/ })).toHaveCount(0);
+  }
+}
+
+/** Tarjeta "Disponibilidad de equipo" de Mi portal (Inicio): el mes de la persona, sin filtro ni semana. */
+export class TarjetaDisponibilidad extends CuadriculaDelCalendario {
+  protected async avanzar() {
+    await this.pagina.getByRole('button', { name: 'Mes siguiente' }).click();
+  }
+
+  protected async retroceder() {
+    await this.pagina.getByRole('button', { name: 'Mes anterior' }).click();
+  }
+
+  protected async esperarTituloDelMes(fecha: Date) {
+    await expect(texto(this.pagina, new RegExp(`Disponibilidad de equipo — ${tituloDelMes(fecha)}`))).toBeVisible();
+  }
+
+  async esperarVisible() {
+    this.mesVisible = new Date();
+    await this.esperarTituloDelMes(this.mesVisible);
+  }
+
+  async verCalendarioCompleto() {
+    await this.pagina.getByRole('button', { name: 'Ver calendario completo' }).click();
+    await expect(texto(this.pagina, 'Quién está fuera y cuándo')).toBeVisible();
   }
 }

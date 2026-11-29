@@ -152,7 +152,7 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 
 **Files:** Create `QA/pruebas/08-calendario.spec.ts`; Modify `QA/ayudas/{pantallas,entorno}.ts`, `QA/README.md`, `README.md`, el diseño §7 (privacidad del motivo).
 
-- [ ] **Step 1: Recorrido 08:** el admin crea a RRHH, una supervisora, dos colaboradores de un departamento, uno de otro y una persona de Gerencia; se aprueban vacaciones y un permiso. Se comprueba que: el compañero ve las vacaciones y *Permiso* sin el motivo; la supervisora ve el motivo; el del otro departamento no ve nada de ellos; RRHH filtra por departamento; Gerencia ve todo sin motivos y no tiene otras pantallas; la semana muestra las horas; al cancelar las vacaciones desaparecen; el admin no tiene el menú.
-- [ ] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–08), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
-- [ ] **Step 3: Documentos, casillas de la issue #5, `MEMORY.md` y PR con `Closes #5`.**
-- [ ] **Step 4: Commit** — `test(qa): recorrido 08 del calendario y documentos al día`.
+- [x] **Step 1: Recorrido 08:** el admin crea a RRHH, una supervisora, dos colaboradores de un departamento, uno de otro y una persona de Gerencia; se aprueban vacaciones y un permiso. Se comprueba que: el compañero ve las vacaciones y *Permiso* sin el motivo; la supervisora ve el motivo; el del otro departamento no ve nada de ellos; RRHH filtra por departamento; Gerencia ve todo sin motivos y no tiene otras pantallas; la semana muestra las horas; al cancelar las vacaciones desaparecen; el admin no tiene el menú.
+- [x] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–08), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
+- [x] **Step 3: Documentos, casillas de la issue #5, `MEMORY.md` y PR con `Closes #5`.**
+- [x] **Step 4: Commit** — `test(qa): recorrido 08 del calendario y documentos al día`.
