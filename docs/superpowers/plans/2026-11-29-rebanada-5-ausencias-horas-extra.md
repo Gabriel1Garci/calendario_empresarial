@@ -129,9 +129,9 @@ QA/pruebas/09-ausencias-y-horas-extra.spec.ts, QA/ayudas/{pantallas,entorno,fech
 - Ausencia: `fechas` = `dias_incidencia` en la ventana, sin horas. Tardanza: `hora_inicio` = `hora_llegada − minutos`, `hora_fin` = llegada. Horas extra: `fechas` = fechas de sus tramos en la ventana, horas del registro completo.
 - Mismas reglas de alcance, inactivos, Admin y "lo propio siempre aparece".
 
-- [ ] **Step 1: Pruebas:** `quien_ve_cada_registro` (unitaria, tabla completa), `compañero_ve_ausencia_sin_motivo` (sin tilde ni ñ en el identificador: `companero_…`; el texto del motivo y la palabra `justificada` no están en el cuerpo), `companero_no_ve_tardanza_ni_horas_extra`, `supervisor_asignado_rrhh_y_dueno_ven_todo_con_motivo`, `otro_supervisor_del_departamento_no_ve_tardanzas`, `gerencia_ve_todo_sin_motivo`, `solo_lo_decidido_aparece`, `horas_extra_que_cruzan_medianoche_salen_en_dos_fechas`, `ausencia_que_cruza_la_ventana`. Las pruebas existentes pasan sin tocarlas.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `cargo test` y clippy.**
-- [ ] **Step 5: Commit** — `feat(api): ausencias, tardanzas y horas extra en el calendario`.
+- [x] **Step 1: Pruebas:** `quien_ve_cada_registro` (unitaria, tabla completa), `compañero_ve_ausencia_sin_motivo` (sin tilde ni ñ en el identificador: `companero_…`; el texto del motivo y la palabra `justificada` no están en el cuerpo), `companero_no_ve_tardanza_ni_horas_extra`, `supervisor_asignado_rrhh_y_dueno_ven_todo_con_motivo`, `otro_supervisor_del_departamento_no_ve_tardanzas`, `gerencia_ve_todo_sin_motivo`, `solo_lo_decidido_aparece`, `horas_extra_que_cruzan_medianoche_salen_en_dos_fechas`, `ausencia_que_cruza_la_ventana`. Las pruebas existentes pasan sin tocarlas.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `cargo test` y clippy.**
+- [x] **Step 5: Commit** — `feat(api): ausencias, tardanzas y horas extra en el calendario`.
 
 ### Task 4: Web — Ausencias y tardanzas
 

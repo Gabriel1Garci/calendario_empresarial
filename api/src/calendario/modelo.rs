@@ -1,9 +1,10 @@
 //! Patrón DTO vs modelo de base: `SolicitudAprobada` es la fila que lee el repositorio (uso interno); `Calendario` y
 //! sus partes son lo que se envía al cliente, ya sin los datos que quien consulta no puede ver.
 
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
+use crate::calendario::reglas::TipoEvento;
 use crate::solicitudes::modelo::{DepartamentoResumen, PersonaResumen, TipoPermisoResumen};
 use crate::solicitudes::reglas::TipoSolicitud;
 
@@ -53,7 +54,7 @@ pub struct DiaDelCalendario {
 /// Una persona fuera de la oficina, con las fechas que ocupa dentro de la ventana.
 #[derive(Debug, Clone, Serialize)]
 pub struct EventoDelCalendario {
-    pub tipo: TipoSolicitud,
+    pub tipo: TipoEvento,
     pub persona: PersonaResumen,
     pub departamento: DepartamentoResumen,
     pub fechas: Vec<NaiveDate>,
@@ -61,6 +62,8 @@ pub struct EventoDelCalendario {
     pub hora_fin: Option<String>,
     /// Solo lo ven la propia persona, su supervisor y RRHH; para el resto es `null`.
     pub tipo_permiso: Option<TipoPermisoResumen>,
+    /// Motivo de una ausencia o tardanza; misma regla de privacidad que `tipo_permiso`, para el resto es `null`.
+    pub motivo: Option<String>,
     pub es_mio: bool,
 }
 
@@ -71,4 +74,37 @@ pub struct Calendario {
     pub feriados: Vec<FeriadoDelCalendario>,
     pub dias: Vec<DiaDelCalendario>,
     pub eventos: Vec<EventoDelCalendario>,
+}
+
+/// Ausencia o tardanza ya decidida por RRHH (justificada o injustificada), con los nombres que el calendario necesita.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct IncidenciaDecidida {
+    pub id: u64,
+    pub persona_id: u64,
+    pub persona_nombre: String,
+    pub departamento_id: u64,
+    pub departamento_nombre: String,
+    /// Supervisor asignado al departamento del registro (uso interno, no viaja en la respuesta).
+    pub supervisor_id: Option<u64>,
+    /// `ausencia` o `tardanza`, tal como se guarda.
+    pub tipo: String,
+    pub fecha_inicio: NaiveDate,
+    pub hora_llegada: Option<NaiveTime>,
+    pub minutos: Option<u16>,
+    /// Motivo del catálogo o el texto de "Otro" (uso interno: solo viaja a quien puede verlo).
+    pub motivo: Option<String>,
+}
+
+/// Horas extra confirmadas, con inicio y fin en hora local de Panamá (las fechas que ocupan salen de sus tramos).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct HorasExtraConfirmadas {
+    pub id: u64,
+    pub persona_id: u64,
+    pub persona_nombre: String,
+    pub departamento_id: u64,
+    pub departamento_nombre: String,
+    /// Supervisor asignado al departamento del registro (uso interno, no viaja en la respuesta).
+    pub supervisor_id: Option<u64>,
+    pub inicio: NaiveDateTime,
+    pub fin: NaiveDateTime,
 }

@@ -1,7 +1,8 @@
 //! Patrón Política de acceso (reglas puras): decide qué departamento puede mirar cada rol, quién ve el motivo
 //! de un permiso y qué fechas de un evento caen dentro de la ventana. Sin base de datos ni HTTP.
 
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate, NaiveTime};
+use serde::Serialize;
 
 use crate::error::ErrorApi;
 use crate::roles::Rol;
@@ -29,9 +30,47 @@ pub fn alcance(rol: Rol, propio: Option<u64>, pedido: Option<u64>) -> Result<Alc
     }
 }
 
+/// Clase de evento del calendario; los códigos de las solicitudes no cambian y se suman los de incidencias y horas extra.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoEvento {
+    Vacaciones,
+    PermisoDia,
+    PermisoHoras,
+    Ausencia,
+    Tardanza,
+    HorasExtra,
+}
+
+impl From<TipoSolicitud> for TipoEvento {
+    /// Cada tipo de solicitud tiene su par entre los eventos.
+    fn from(tipo: TipoSolicitud) -> Self {
+        match tipo {
+            TipoSolicitud::Vacaciones => TipoEvento::Vacaciones,
+            TipoSolicitud::PermisoDia => TipoEvento::PermisoDia,
+            TipoSolicitud::PermisoHoras => TipoEvento::PermisoHoras,
+        }
+    }
+}
+
 /// Indica si quien consulta puede ver el tipo de permiso: lo propio, RRHH siempre y el supervisor asignado a ese departamento.
 pub fn ve_tipo_de_permiso(rol: Rol, es_mio: bool, es_su_supervisor: bool) -> bool {
     es_mio || rol == Rol::Rrhh || (rol == Rol::Supervisor && es_su_supervisor)
+}
+
+/// Indica si el evento viaja a quien consulta: las tardanzas y horas extra solo las ven su dueño, el supervisor asignado, RRHH y Gerencia.
+pub fn ve_registro(tipo: TipoEvento, rol: Rol, es_mio: bool, es_su_supervisor: bool) -> bool {
+    match tipo {
+        TipoEvento::Tardanza | TipoEvento::HorasExtra => {
+            es_mio || matches!(rol, Rol::Rrhh | Rol::Gerencia) || (rol == Rol::Supervisor && es_su_supervisor)
+        }
+        _ => true,
+    }
+}
+
+/// Hora en que debió empezar el turno de una tardanza: la llegada menos los minutos, con módulo de 24 horas (turno nocturno).
+pub fn inicio_de_tardanza(llegada: NaiveTime, minutos: u32) -> NaiveTime {
+    llegada.overflowing_sub_signed(Duration::minutes(i64::from(minutos))).0
 }
 
 /// Fechas de un evento que caen en la ventana: todos los días del rango en vacaciones, solo los de cupo en permisos.
@@ -99,6 +138,46 @@ mod pruebas {
         for (rol, es_mio, es_su_supervisor, esperado) in tabla {
             assert_eq!(ve_tipo_de_permiso(rol, es_mio, es_su_supervisor), esperado, "{rol:?} mio={es_mio} supervisor={es_su_supervisor}");
         }
+    }
+
+    #[test]
+    fn quien_ve_cada_registro() {
+        // (tipo, rol, es_mio, es_su_supervisor, ve el registro)
+        let mut tabla = Vec::new();
+        for tipo in [TipoEvento::Vacaciones, TipoEvento::PermisoDia, TipoEvento::PermisoHoras, TipoEvento::Ausencia] {
+            for rol in [Rol::Colaborador, Rol::Supervisor, Rol::Rrhh, Rol::Gerencia] {
+                for (es_mio, es_su_supervisor) in [(false, false), (true, false), (false, true), (true, true)] {
+                    tabla.push((tipo, rol, es_mio, es_su_supervisor, true));
+                }
+            }
+        }
+        for tipo in [TipoEvento::Tardanza, TipoEvento::HorasExtra] {
+            tabla.extend([
+                (tipo, Rol::Colaborador, false, false, false),
+                (tipo, Rol::Colaborador, false, true, false),
+                (tipo, Rol::Colaborador, true, false, true),
+                (tipo, Rol::Supervisor, false, false, false),
+                (tipo, Rol::Supervisor, false, true, true),
+                (tipo, Rol::Supervisor, true, false, true),
+                (tipo, Rol::Rrhh, false, false, true),
+                (tipo, Rol::Rrhh, true, false, true),
+                (tipo, Rol::Gerencia, false, false, true),
+                (tipo, Rol::Gerencia, false, true, true),
+                (tipo, Rol::Gerencia, true, false, true),
+            ]);
+        }
+        for (tipo, rol, es_mio, es_su_supervisor, esperado) in tabla {
+            assert_eq!(ve_registro(tipo, rol, es_mio, es_su_supervisor), esperado, "{tipo:?} {rol:?} mio={es_mio} supervisor={es_su_supervisor}");
+        }
+    }
+
+    #[test]
+    fn la_tardanza_empieza_tantos_minutos_antes_de_la_llegada() {
+        let hora = |texto: &str| NaiveTime::parse_from_str(texto, "%H:%M").unwrap();
+        assert_eq!(inicio_de_tardanza(hora("08:20"), 20), hora("08:00"));
+        // Turno nocturno: llega pasada la medianoche y el inicio cae la noche anterior (módulo 24 horas).
+        assert_eq!(inicio_de_tardanza(hora("00:10"), 20), hora("23:50"));
+        assert_eq!(inicio_de_tardanza(hora("00:00"), 0), hora("00:00"));
     }
 
     #[test]

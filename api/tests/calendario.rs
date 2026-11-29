@@ -410,3 +410,293 @@ async fn otro_supervisor_del_departamento_no_ve_el_motivo(pool: MySqlPool) {
     let eventos = json["eventos"].as_array().unwrap();
     assert!(eventos.iter().all(|evento| evento["tipo_permiso"]["nombre"] == "Incapacidad CSS"));
 }
+
+// ---------------------------------------------------------------------------
+// Ausencias, tardanzas y horas extra (rebanada 5). Fechas relativas a hoy: los hechos son del pasado reciente.
+// ---------------------------------------------------------------------------
+
+use chrono::{Duration, NaiveDate};
+use comun::registros::{
+    accion_horas_extra, dias_laborables_anteriores, insertar_ausencia, momento_de, motivo, registrar_ausencia,
+    registrar_horas_extra, registrar_horas_extra_de_dia,
+};
+use gestio_api::fechas::hoy_en_panama;
+
+const MOTIVO_SECRETO: &str = "motivo-secreto";
+
+impl Empresa {
+    /// Consulta los últimos 30 días hasta hoy (cubre todo lo que las pruebas registran).
+    async fn ver_reciente(&self, cookie: &str) -> Value {
+        let hoy = hoy_en_panama();
+        let consulta = format!("desde={}&hasta={}", hoy - Duration::days(30), hoy);
+        let (estado, json) = self.ver(cookie, &consulta).await;
+        assert_eq!(estado, StatusCode::OK, "{json}");
+        json
+    }
+
+    /// Segunda persona con rol supervisor en Ventas, que no es la asignada al departamento.
+    async fn otro_supervisor(&self, pool: &MySqlPool) -> (u64, String) {
+        persona_con_sesion(pool, &self.app, "sup2@empresa.com", Rol::Supervisor, Some(self.ventas)).await
+    }
+
+    /// Ausencia de un día con el motivo secreto, ya en el estado dado (`registrada`, `justificada` o `injustificada`).
+    async fn poner_ausencia(&self, pool: &MySqlPool, persona_id: u64, dia: NaiveDate, estado: &str) -> u64 {
+        let id = insertar_ausencia(pool, persona_id, self.ventas, dia).await;
+        sqlx::query("UPDATE incidencias SET estado = ?, motivo_otro = ? WHERE id = ?")
+            .bind(estado)
+            .bind(MOTIVO_SECRETO)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    /// Tardanza de `minutos` con llegada a `llegada` ("HH:MM"), con el motivo secreto y en el estado dado.
+    async fn poner_tardanza(&self, pool: &MySqlPool, persona_id: u64, dia: NaiveDate, llegada: &str, minutos: u32, estado: &str) {
+        sqlx::query(
+            "INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_llegada, minutos, \
+             motivo_otro, estado, registrada_por, creado_en, actualizado_en) \
+             VALUES (?, ?, 'tardanza', ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+        )
+        .bind(persona_id)
+        .bind(self.ventas)
+        .bind(dia)
+        .bind(dia)
+        .bind(llegada)
+        .bind(minutos)
+        .bind(MOTIVO_SECRETO)
+        .bind(estado)
+        .bind(persona_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// Lleva unas horas extra (ya registradas por su dueño) hasta confirmadas: supervisor si le toca y luego RRHH.
+    async fn confirmar_horas_extra(&self, registro: &Value) {
+        let id = id_de(registro);
+        if registro["estado"] == "pendiente_supervisor" {
+            let (estado, json) = accion_horas_extra(&self.app, &self.cookie_supervisor, id, "aprobar-supervisor", None).await;
+            assert_eq!(estado, StatusCode::OK, "{json}");
+        }
+        let (estado, json) = accion_horas_extra(&self.app, &self.cookie_rrhh, id, "confirmar", None).await;
+        assert_eq!(estado, StatusCode::OK, "{json}");
+    }
+
+    /// Horas extra de Ana de 17:00 a 18:00 en `dia`, confirmadas; devuelve el registro.
+    async fn horas_extra_de_ana(&self, dia: NaiveDate) -> Value {
+        let (estado, registro) = registrar_horas_extra_de_dia(&self.app, &self.cookie_ana, dia, "17:00", "18:00").await;
+        assert_eq!(estado, StatusCode::CREATED, "{registro}");
+        self.confirmar_horas_extra(&registro).await;
+        registro
+    }
+
+    /// Ana con una ausencia justificada, una tardanza injustificada y horas extra confirmadas, cada una en su día.
+    async fn registros_de_ana(&self, pool: &MySqlPool) -> Vec<NaiveDate> {
+        let dias = dias_laborables_anteriores(pool, 3).await;
+        self.poner_ausencia(pool, self.ana_id, dias[0], "justificada").await;
+        self.poner_tardanza(pool, self.ana_id, dias[1], "08:20", 20, "injustificada").await;
+        self.horas_extra_de_ana(dias[2]).await;
+        dias
+    }
+}
+
+/// Tipos de los eventos, en el orden recibido.
+fn tipos(respuesta: &Value) -> Vec<String> {
+    respuesta["eventos"].as_array().expect("eventos").iter().map(|e| e["tipo"].as_str().unwrap().to_string()).collect()
+}
+
+/// El evento de ese tipo, que debe existir.
+fn evento_de<'a>(respuesta: &'a Value, tipo: &str) -> &'a Value {
+    respuesta["eventos"].as_array().unwrap().iter().find(|e| e["tipo"] == tipo).unwrap_or_else(|| panic!("falta {tipo}: {respuesta}"))
+}
+
+#[sqlx::test]
+async fn companero_ve_ausencia_sin_motivo(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    empresa.poner_ausencia(&pool, empresa.ana_id, dias[0], "justificada").await;
+    empresa.poner_ausencia(&pool, empresa.ana_id, dias[1], "injustificada").await;
+
+    let json = empresa.ver_reciente(&empresa.cookie_beto).await;
+    assert_eq!(tipos(&json), vec!["ausencia", "ausencia"]);
+    for evento in json["eventos"].as_array().unwrap() {
+        assert_eq!(evento["persona"]["id"], empresa.ana_id);
+        assert_eq!(evento["es_mio"], false);
+        assert!(evento["motivo"].is_null());
+        assert!(evento["hora_inicio"].is_null() && evento["hora_fin"].is_null() && evento["tipo_permiso"].is_null());
+        assert_eq!(evento["fechas"].as_array().unwrap().len(), 1);
+    }
+    let texto = json.to_string();
+    assert!(!texto.contains(MOTIVO_SECRETO) && !texto.contains("justificada"), "{texto}");
+    assert!(!texto.contains("\"estado\"") && !texto.contains("\"comentario\""), "{texto}");
+}
+
+#[sqlx::test]
+async fn companero_no_ve_tardanza_ni_horas_extra(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[0], "08:20", 20, "justificada").await;
+    empresa.horas_extra_de_ana(dias[1]).await;
+
+    let json = empresa.ver_reciente(&empresa.cookie_beto).await;
+    assert_eq!(json["eventos"], json!([]));
+    let texto = json.to_string();
+    assert!(!texto.contains(MOTIVO_SECRETO) && !texto.contains("tardanza") && !texto.contains("horas_extra"), "{texto}");
+}
+
+#[sqlx::test]
+async fn supervisor_asignado_rrhh_y_dueno_ven_todo_con_motivo(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = empresa.registros_de_ana(&pool).await;
+
+    for cookie in [&empresa.cookie_ana, &empresa.cookie_supervisor, &empresa.cookie_rrhh] {
+        let json = empresa.ver_reciente(cookie).await;
+        assert_eq!(json["eventos"].as_array().unwrap().len(), 3, "{json}");
+        let ausencia = evento_de(&json, "ausencia");
+        assert_eq!(ausencia["motivo"], MOTIVO_SECRETO);
+        assert_eq!(ausencia["fechas"], json!([dias[0].to_string()]));
+        let tardanza = evento_de(&json, "tardanza");
+        assert_eq!(tardanza["motivo"], MOTIVO_SECRETO);
+        assert_eq!(tardanza["fechas"], json!([dias[1].to_string()]));
+        assert_eq!((tardanza["hora_inicio"].as_str(), tardanza["hora_fin"].as_str()), (Some("08:00"), Some("08:20")));
+        let extra = evento_de(&json, "horas_extra");
+        assert!(extra["motivo"].is_null());
+        assert_eq!(extra["fechas"], json!([dias[2].to_string()]));
+        assert_eq!((extra["hora_inicio"].as_str(), extra["hora_fin"].as_str()), (Some("17:00"), Some("18:00")));
+        assert!(!json.to_string().contains("justificada"));
+    }
+}
+
+#[sqlx::test]
+async fn otro_supervisor_del_departamento_no_ve_tardanzas(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let (otro_id, cookie_otro) = empresa.otro_supervisor(&pool).await;
+    empresa.registros_de_ana(&pool).await;
+    // Lo propio del otro supervisor sí le aparece, con su motivo.
+    let dia_propio = dias_laborables_anteriores(&pool, 4).await[0];
+    empresa.poner_tardanza(&pool, otro_id, dia_propio, "09:00", 60, "justificada").await;
+
+    let json = empresa.ver_reciente(&cookie_otro).await;
+    assert_eq!(tipos(&json).len(), 2, "{json}");
+    let ausencia = evento_de(&json, "ausencia");
+    assert!(ausencia["motivo"].is_null());
+    assert_eq!(ausencia["persona"]["id"], empresa.ana_id);
+    let propia = evento_de(&json, "tardanza");
+    assert_eq!(propia["persona"]["id"], otro_id);
+    assert_eq!(propia["es_mio"], true);
+    assert_eq!(propia["motivo"], MOTIVO_SECRETO);
+}
+
+#[sqlx::test]
+async fn gerencia_ve_todo_sin_motivo(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    empresa.registros_de_ana(&pool).await;
+
+    let json = empresa.ver_reciente(&empresa.cookie_gerencia).await;
+    let mut vistos = tipos(&json);
+    vistos.sort();
+    assert_eq!(vistos, vec!["ausencia", "horas_extra", "tardanza"]);
+    for evento in json["eventos"].as_array().unwrap() {
+        assert!(evento["motivo"].is_null(), "{evento}");
+    }
+    let texto = json.to_string();
+    assert!(!texto.contains(MOTIVO_SECRETO) && !texto.contains("justificada"), "{texto}");
+    // Las horas del evento sí viajan: la tardanza muestra cuándo debió empezar el turno.
+    assert_eq!(evento_de(&json, "tardanza")["hora_inicio"], "08:00");
+}
+
+#[sqlx::test]
+async fn solo_lo_decidido_aparece(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = dias_laborables_anteriores(&pool, 7).await;
+    // No decididas: no deben aparecer.
+    empresa.poner_ausencia(&pool, empresa.ana_id, dias[0], "registrada").await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:20", 20, "registrada").await;
+    let (estado, pendiente) = registrar_horas_extra_de_dia(&empresa.app, &empresa.cookie_ana, dias[2], "17:00", "18:00").await;
+    assert_eq!(estado, StatusCode::CREATED, "{pendiente}");
+    let (estado, por_rrhh) = registrar_horas_extra_de_dia(&empresa.app, &empresa.cookie_beto, dias[3], "17:00", "18:00").await;
+    assert_eq!(estado, StatusCode::CREATED, "{por_rrhh}");
+    let (estado, _) = accion_horas_extra(&empresa.app, &empresa.cookie_supervisor, id_de(&por_rrhh), "aprobar-supervisor", None).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (estado, rechazada) = registrar_horas_extra_de_dia(&empresa.app, &empresa.cookie_ana, dias[4], "17:00", "18:00").await;
+    assert_eq!(estado, StatusCode::CREATED, "{rechazada}");
+    sqlx::query("UPDATE horas_extra SET estado = 'rechazada' WHERE id = ?").bind(id_de(&rechazada)).execute(&pool).await.unwrap();
+    for cookie in [&empresa.cookie_rrhh, &empresa.cookie_ana, &empresa.cookie_supervisor] {
+        assert_eq!(empresa.ver_reciente(cookie).await["eventos"], json!([]));
+    }
+
+    // Decididas: ahora sí (ausencia injustificada, tardanza justificada y horas extra confirmadas) de Beto.
+    empresa.poner_ausencia(&pool, empresa.beto_id, dias[5], "injustificada").await;
+    empresa.poner_tardanza(&pool, empresa.beto_id, dias[6], "08:10", 10, "justificada").await;
+    empresa.confirmar_horas_extra(&json!({"id": id_de(&por_rrhh), "estado": "pendiente_rrhh"})).await;
+    let json = empresa.ver_reciente(&empresa.cookie_rrhh).await;
+    let mut vistos = tipos(&json);
+    vistos.sort();
+    assert_eq!(vistos, vec!["ausencia", "horas_extra", "tardanza"]);
+    assert!(personas(&json).iter().all(|id| *id == empresa.beto_id));
+}
+
+#[sqlx::test]
+async fn horas_extra_que_cruzan_medianoche_salen_en_dos_fechas(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dia = dias_laborables_anteriores(&pool, 3).await[0];
+    let siguiente = dia + Duration::days(1);
+    let (estado, registro) =
+        registrar_horas_extra(&empresa.app, &empresa.cookie_ana, &momento_de(dia, "22:00"), &momento_de(siguiente, "01:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{registro}");
+    empresa.confirmar_horas_extra(&registro).await;
+
+    let json = empresa.ver_reciente(&empresa.cookie_rrhh).await;
+    let extra = evento_de(&json, "horas_extra");
+    assert_eq!(extra["fechas"], json!([dia.to_string(), siguiente.to_string()]));
+    assert_eq!((extra["hora_inicio"].as_str(), extra["hora_fin"].as_str()), (Some("22:00"), Some("01:00")));
+
+    // Si la ventana empieza el día siguiente solo sale la fecha que cae dentro.
+    let consulta = format!("desde={siguiente}&hasta={}", hoy_en_panama());
+    let (_, json) = empresa.ver(&empresa.cookie_rrhh, &consulta).await;
+    assert_eq!(evento_de(&json, "horas_extra")["fechas"], json!([siguiente.to_string()]));
+    // Y si termina el mismo día de inicio, solo la primera.
+    let (_, json) = empresa.ver(&empresa.cookie_rrhh, &format!("desde={}&hasta={dia}", dia - Duration::days(3))).await;
+    assert_eq!(evento_de(&json, "horas_extra")["fechas"], json!([dia.to_string()]));
+}
+
+#[sqlx::test]
+async fn ausencia_que_cruza_la_ventana(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = dias_laborables_anteriores(&pool, 3).await;
+    let enfermedad = motivo(&pool, "Enfermedad").await;
+    let (estado, creada) = registrar_ausencia(&empresa.app, &empresa.cookie_ana, dias[0], dias[2], enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    sqlx::query("UPDATE incidencias SET estado = 'justificada' WHERE id = ?").bind(id_de(&creada)).execute(&pool).await.unwrap();
+
+    // La ventana empieza en el segundo día laborable: solo salen los días de la ausencia que caen dentro.
+    let consulta = format!("desde={}&hasta={}", dias[1], hoy_en_panama());
+    let (estado, json) = empresa.ver(&empresa.cookie_beto, &consulta).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(evento_de(&json, "ausencia")["fechas"], json!([dias[1].to_string(), dias[2].to_string()]));
+    // Una ventana que termina antes del primer día no la trae.
+    let antes = format!("desde={}&hasta={}", dias[0] - Duration::days(5), dias[0] - Duration::days(1));
+    let (_, json) = empresa.ver(&empresa.cookie_beto, &antes).await;
+    assert_eq!(json["eventos"], json!([]));
+}
+
+#[sqlx::test]
+async fn lo_propio_el_departamento_guardado_y_los_inactivos_en_los_nuevos_eventos(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    empresa.poner_ausencia(&pool, empresa.ana_id, dias[0], "justificada").await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:20", 20, "justificada").await;
+    sqlx::query("UPDATE usuarios SET departamento_id = ? WHERE id = ?").bind(empresa.soporte).bind(empresa.ana_id).execute(&pool).await.unwrap();
+
+    // Ana, ya en Soporte, sigue viendo lo suyo; Carla (Soporte) no ve nada de Ventas; Beto (Ventas) ve la ausencia.
+    let json = empresa.ver_reciente(&empresa.cookie_ana).await;
+    assert_eq!(tipos(&json).len(), 2);
+    assert!(json["eventos"].as_array().unwrap().iter().all(|e| e["es_mio"] == true && e["departamento"]["id"] == empresa.ventas));
+    assert!(personas(&empresa.ver_reciente(&empresa.cookie_carla).await).is_empty());
+    assert_eq!(tipos(&empresa.ver_reciente(&empresa.cookie_beto).await), vec!["ausencia"]);
+
+    sqlx::query("UPDATE usuarios SET activo = FALSE WHERE id = ?").bind(empresa.ana_id).execute(&pool).await.unwrap();
+    assert!(personas(&empresa.ver_reciente(&empresa.cookie_rrhh).await).is_empty());
+}
