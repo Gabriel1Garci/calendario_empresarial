@@ -8,8 +8,9 @@ import 'celda_dia.dart';
 import 'cuadricula_dias.dart';
 import 'fechas_calendario.dart';
 
-/// Alto de cada fila del mes: cabe el número, un feriado, dos eventos y "+N más".
-const _altoDeFila = 144.0;
+/// Alto mínimo de cada fila del mes. La fila crece solo si una celda necesita más (feriado + 2 eventos + "+N más" en
+/// una celda angosta), así nunca hay desbordes y lo normal se ve compacto y uniforme.
+const _altoDeFila = 112.0;
 
 /// Eventos que se listan en la celda antes de resumir el resto en "+N más".
 const _eventosPorCelda = 2;
@@ -31,8 +32,11 @@ class VistaMes extends StatelessWidget {
     // Con texto grande las filas crecen en proporción para que el contenido siga cabiendo.
     final alto = MediaQuery.textScalerOf(context).scale(_altoDeFila);
     final hoyLocal = soloFecha(hoy ?? DateTime.now());
+    final posicionDeHoy = dias.indexOf(hoyLocal);
     return CuadriculaDias(
       alto: alto,
+      crece: true,
+      columnaInicial: posicionDeHoy < 0 ? null : posicionDeHoy % 7,
       semanas: [for (var i = 0; i < dias.length; i += 7) dias.sublist(i, i + 7)],
       construirCelda: (dia) => CeldaDia(
         dia: dia,

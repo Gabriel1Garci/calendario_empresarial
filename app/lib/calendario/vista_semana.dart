@@ -24,10 +24,12 @@ class VistaSemana extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hoyLocal = soloFecha(hoy ?? DateTime.now());
+    final dias = diasDeLaSemana(dia);
     return CuadriculaDias(
       alto: _altoMinimo,
       crece: true,
-      semanas: [diasDeLaSemana(dia)],
+      semanas: [dias],
+      columnaInicial: dias.contains(hoyLocal) ? dias.indexOf(hoyLocal) : null,
       construirCelda: (d) =>
           CeldaDia(dia: d, calendario: calendario, hoy: hoyLocal, delMes: true, detallada: true, alElegir: alElegirDia),
     );

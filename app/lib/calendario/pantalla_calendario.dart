@@ -222,21 +222,25 @@ class _FiltroDepartamento extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Si la lista aún no llega o falla, queda solo "Toda la empresa": el calendario sigue usable.
     final departamentos = ref.watch(listaDepartamentosProvider).value ?? const [];
-    return SizedBox(
-      width: 260,
-      child: DropdownButtonFormField<int?>(
-        initialValue: elegido,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Departamento', isDense: true),
-        items: [
-          const DropdownMenuItem<int?>(value: null, child: Text('Toda la empresa')),
-          for (final departamento in departamentos)
-            DropdownMenuItem<int?>(
-              value: departamento.id,
-              child: Text(departamento.nombre, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: alCambiar,
+    // Semantics aparte (ver Known Issues): un campo dentro de una Card se fusiona con ella en accesibilidad.
+    return Semantics(
+      container: true,
+      child: SizedBox(
+        width: 260,
+        child: DropdownButtonFormField<int?>(
+          initialValue: elegido,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Departamento', isDense: true),
+          items: [
+            const DropdownMenuItem<int?>(value: null, child: Text('Toda la empresa')),
+            for (final departamento in departamentos)
+              DropdownMenuItem<int?>(
+                value: departamento.id,
+                child: Text(departamento.nombre, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: alCambiar,
+        ),
       ),
     );
   }

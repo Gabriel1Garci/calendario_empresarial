@@ -41,24 +41,32 @@ class EncabezadoCalendario extends StatelessWidget {
         Text(textoAuxiliar, style: tema.bodySmall!.copyWith(color: colorNeutroOscuro)),
       ],
     );
-    return LayoutBuilder(
-      builder: (context, restricciones) => restricciones.maxWidth < _anchoParaFila
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                cabecera,
-                const SizedBox(height: 16),
-                Leyenda(conDiaLleno: conDiaLleno),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: cabecera),
-                const SizedBox(width: 16),
-                Flexible(child: Leyenda(conDiaLleno: conDiaLleno)),
-              ],
-            ),
+    // Semantics aparte: sin él la cabecera se fusiona con los controles vecinos dentro de la tarjeta.
+    return Semantics(
+      container: true,
+      child: LayoutBuilder(
+        builder: (context, restricciones) => restricciones.maxWidth < _anchoParaFila
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  cabecera,
+                  const SizedBox(height: 16),
+                  Leyenda(conDiaLleno: conDiaLleno),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cabecera),
+                  const SizedBox(width: 16),
+                  // Sin Flexible la leyenda queda pegada al borde derecho de la tarjeta, no a media fila.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: restricciones.maxWidth / 2),
+                    child: Leyenda(conDiaLleno: conDiaLleno),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

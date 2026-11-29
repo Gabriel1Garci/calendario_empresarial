@@ -131,7 +131,7 @@ class CeldaDia extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(8),
             // Solo el día de otro mes se atenúa; los eventos de un fin de semana se ven con todo su color.
-            child: delMes ? contenido : Opacity(opacity: 0.45, child: contenido),
+            child: delMes ? contenido : Opacity(opacity: 0.6, child: contenido),
           ),
         ),
       ),
@@ -165,32 +165,35 @@ class _Cabecera extends StatelessWidget {
     final estiloNumero = Theme.of(context).textTheme.labelMedium!
         .copyWith(color: laborable ? colorPrimario : colorNeutroOscuro, fontWeight: FontWeight.w600);
     // Wrap: si el número y los iconos no caben en una línea (texto grande), los iconos pasan a la siguiente.
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      runSpacing: 2,
-      children: [
-        Text(texto, style: estiloNumero),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 3,
-          runSpacing: 2,
-          children: [
-            if (esHoy)
-              Container(
-                color: colorPrimario,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                child: const Text(
-                  'HOY',
-                  style: TextStyle(color: colorTextoSobrePrimario, fontSize: 9, fontWeight: FontWeight.w700),
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 2,
+        children: [
+          Text(texto, style: estiloNumero),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 3,
+            runSpacing: 2,
+            children: [
+              if (esHoy)
+                Container(
+                  color: colorPrimario,
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  child: const Text(
+                    'HOY',
+                    style: TextStyle(color: colorTextoSobrePrimario, fontSize: 9, fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-            if (iconoFeriado) const Icon(Icons.flag, size: 13, color: colorAdvertenciaOscuro),
-            if (lleno) const Icon(Icons.lock, size: 13, color: colorErrorOscuro),
-            if (propio != null)
-              Icon(estiloDeTipo(propio!.tipo).icono, size: 13, color: estiloDeTipo(propio!.tipo).texto),
-          ],
-        ),
-      ],
+              if (iconoFeriado) const Icon(Icons.flag, size: 13, color: colorAdvertenciaOscuro),
+              if (lleno) const Icon(Icons.lock, size: 13, color: colorErrorOscuro),
+              if (propio != null)
+                Icon(estiloDeTipo(propio!.tipo).icono, size: 13, color: estiloDeTipo(propio!.tipo).texto),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -32,8 +32,12 @@ class EtiquetaEvento extends StatelessWidget {
     final horario = horarioDelEvento(evento);
     return Container(
       width: double.infinity,
-      color: estilo.fondo,
-      padding: const EdgeInsets.all(4),
+      // Franja izquierda del color fuerte del tipo: el fondo suave solo no se distingue sobre el del día.
+      decoration: BoxDecoration(
+        color: estilo.fondo,
+        border: Border(left: BorderSide(color: estilo.texto, width: 3)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
