@@ -119,9 +119,9 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 - `fechas_calendario.dart` (funciones puras, sin hora y sin sumar `Duration`): `List<DateTime> diasDelMes(DateTime mes)` (semanas completas, de domingo a sábado), `List<DateTime> diasDeLaSemana(DateTime dia)`, `DateTime mesSiguiente(DateTime)`, `mesAnterior`, `String tituloDeMes(DateTime)` (*Marzo 2027*), `String tituloDeSemana(DateTime)` (*28 feb – 6 mar 2027*).
 - `EstiloEvento estiloDeTipo(String tipo)` con etiqueta, icono, fondo y texto: vacaciones (verde, `colorSecundarioSuave`), permiso_dia y permiso_horas (celeste, `colorTerciarioSuave`), ausencia (rojo), tardanza (naranja), horas_extra (azul, `colorPrimarioSuave`), feriado (ámbar, `colorAdvertenciaSuave`). Un tipo desconocido recibe un estilo neutro, sin fallar.
 
-- [ ] **Step 1: Pruebas:** `marzo_2027_va_del_28_feb_al_3_abr` (35 días), `febrero_2026_tiene_4_semanas` (28 días), `mayo_2027_tiene_6_semanas` (42 días), `mes_siguiente_de_enero_31_es_febrero`, `diciembre_pasa_a_enero`, `semana_que_cruza_el_anio`, `evento_de_varios_dias_aparece_en_cada_uno`, `cada_tipo_tiene_color_distinto` (los dos permisos comparten el suyo), `contraste_de_texto_suficiente` (≥ 4.5 en todos los tipos), `tipo_desconocido_no_falla`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): modelo, fechas y colores del calendario`.
+- [x] **Step 1: Pruebas:** `marzo_2027_va_del_28_feb_al_3_abr` (35 días), `febrero_2026_tiene_4_semanas` (28 días), `mayo_2027_tiene_6_semanas` (42 días), `mes_siguiente_de_enero_31_es_febrero`, `diciembre_pasa_a_enero`, `semana_que_cruza_el_anio`, `evento_de_varios_dias_aparece_en_cada_uno`, `cada_tipo_tiene_color_distinto` (los dos permisos comparten el suyo), `contraste_de_texto_suficiente` (≥ 4.5 en todos los tipos), `tipo_desconocido_no_falla`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): modelo, fechas y colores del calendario`.
 
 ### Task 3: Web — pantalla Calendario (mes y semana)
 

@@ -37,6 +37,11 @@ const Color colorSecundarioOscuro = Color(0xFF047857);
 const Color colorAdvertenciaOscuro = Color(0xFF92400E);
 const Color colorErrorOscuro = Color(0xFFB91C1C);
 const Color colorNeutroOscuro = Color(0xFF475569);
+const Color colorTerciarioOscuro = Color(0xFF075985);
+
+/// Naranja de las tardanzas en el calendario (fondo suave y texto oscuro).
+const Color colorTardanzaSuave = Color(0xFFFFEDD5);
+const Color colorTardanzaOscuro = Color(0xFF9A3412);
 
 /// Texto y detalles sobre una caja de color primario (la tarjeta destacada de Disponibles).
 const Color colorTextoSobrePrimario = Colors.white;
