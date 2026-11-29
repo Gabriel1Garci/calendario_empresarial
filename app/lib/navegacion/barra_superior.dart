@@ -26,6 +26,7 @@ const entradasDeOrganizacion = [
   EntradaMenu('Departamentos', '/departamentos'),
   EntradaMenu('Feriados', '/feriados'),
   EntradaMenu('Catálogos', '/catalogos'),
+  EntradaMenu('Empleados', '/empleados'),
 ];
 
 /// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
@@ -55,7 +56,7 @@ List<Widget> _botonesDeLaBarra(BuildContext context, String rol) {
   return botones;
 }
 
-/// Botón "Organización" que despliega Departamentos, Feriados y Catálogos.
+/// Botón "Organización" que despliega Departamentos, Feriados, Catálogos y Empleados.
 class _DesplegableOrganizacion extends StatelessWidget {
   final List<EntradaMenu> entradas;
 

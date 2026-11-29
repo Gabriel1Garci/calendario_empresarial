@@ -61,6 +61,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Feriados').hitTestable(), findsOneWidget);
     expect(find.text('Catálogos').hitTestable(), findsOneWidget);
+    expect(find.text('Empleados').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Departamentos'));
     await tester.pumpAndSettle();
     expect(find.text('Nuevo departamento'), findsOneWidget);
@@ -71,7 +72,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Menú'));
     await tester.pumpAndSettle();
-    for (final etiqueta in ['Departamentos', 'Feriados', 'Catálogos', 'Mis solicitudes', 'Aprobaciones']) {
+    for (final etiqueta in ['Departamentos', 'Feriados', 'Catálogos', 'Empleados', 'Mis solicitudes', 'Aprobaciones']) {
       expect(find.text(etiqueta), findsOneWidget);
     }
   });
