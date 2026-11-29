@@ -1,6 +1,7 @@
 //! Patrón Capa de servicio: aquí viven las reglas de la gestión de usuarios (validaciones, transacciones,
-//! auditoría y la regla del último administrador). Las rutas llaman a este módulo y este módulo llama al repositorio.
+//! permisos por rol, auditoría y la regla del último administrador). Las rutas llaman a este módulo y este módulo llama al repositorio.
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde_json::{json, Value};
 
@@ -10,14 +11,18 @@ use crate::auth::sesion;
 use crate::departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
+use crate::fechas::hoy_en_panama;
 use crate::roles::Rol;
 use crate::solicitudes::reglas::MENSAJE_CAMBIO_DE_DEPARTAMENTO;
 use crate::solicitudes;
 use crate::usuarios::modelo::{
-    normalizar_correo, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
+    normalizar_correo, Actor, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, Usuario, UsuarioPublico,
+};
+use crate::usuarios::reglas::{
+    exigir_gestion, puede_asignar_contrasena_temporal, puede_cambiar_rol, puede_crear, ve_a,
 };
 use crate::usuarios::repo;
-use crate::validacion::validar_texto;
+use crate::validacion::{validar_fecha_ingreso, validar_texto};
 
 /// Arma un error 400 con código específico.
 fn invalido(codigo: &'static str, mensaje: &str) -> ErrorApi {
@@ -60,6 +65,14 @@ fn validar_salario(salario: Decimal) -> Result<Decimal, ErrorApi> {
         return Err(invalido("salario_invalido", "El salario no puede ser negativo y admite máximo 2 decimales."));
     }
     Ok(salario)
+}
+
+/// La fecha de ingreso que escribe RRHH no puede ser futura ni anterior a 1950, igual que en Empleados.
+fn exigir_fecha_de_ingreso(actor: &Actor, fecha: Option<NaiveDate>) -> Result<(), ErrorApi> {
+    match fecha {
+        Some(fecha) if actor.rol == Rol::Rrhh => validar_fecha_ingreso(fecha, hoy_en_panama()).map(|_| ()),
+        _ => Ok(()),
+    }
 }
 
 /// Valida un `NuevoUsuario` completo y lo devuelve con los textos recortados y el correo normalizado.
@@ -148,13 +161,15 @@ pub fn validar_paginacion(pagina: Option<u64>, por_pagina: Option<u64>) -> Resul
     Ok((pagina, por_pagina))
 }
 
-/// Lista una página de usuarios ordenados por apellido y nombre, junto con el total para la navegación.
-pub async fn listar(estado: &EstadoApp, consulta: ConsultaPaginada) -> Result<PaginaUsuarios, ErrorApi> {
+/// Lista una página de los usuarios que el actor puede ver, ordenados por apellido y nombre, junto con el total
+/// para la navegación. A RRHH no le aparece el Admin ni se lo cuenta.
+pub async fn listar(estado: &EstadoApp, rol_actor: Rol, consulta: ConsultaPaginada) -> Result<PaginaUsuarios, ErrorApi> {
+    let incluir_admins = ve_a(rol_actor, Rol::Admin);
     let (pagina, por_pagina) = validar_paginacion(consulta.pagina, consulta.por_pagina)?;
-    let total = repo::contar(&estado.pool).await?;
+    let total = repo::contar(&estado.pool, incluir_admins).await?;
     let total_paginas = if total == 0 { 1 } else { total.div_ceil(por_pagina) };
     let desplazamiento = (pagina - 1).saturating_mul(por_pagina);
-    let usuarios = repo::listar_paginado(&estado.pool, por_pagina, desplazamiento).await?;
+    let usuarios = repo::listar_paginado(&estado.pool, incluir_admins, por_pagina, desplazamiento).await?;
     Ok(PaginaUsuarios {
         usuarios: usuarios.into_iter().map(UsuarioPublico::from).collect(),
         pagina,
@@ -167,18 +182,21 @@ pub async fn listar(estado: &EstadoApp, consulta: ConsultaPaginada) -> Result<Pa
 /// Crea un usuario con contraseña inicial (queda obligado a cambiarla) y audita `usuario_creado`.
 pub async fn crear(
     estado: &EstadoApp,
-    actor_id: u64,
-    ip: Option<String>,
+    actor: &Actor,
     nuevo: NuevoUsuario,
 ) -> Result<UsuarioPublico, ErrorApi> {
+    if !puede_crear(actor.rol, nuevo.rol) {
+        return Err(ErrorApi::Prohibido);
+    }
     let nuevo = validar_nuevo(nuevo)?;
+    exigir_fecha_de_ingreso(actor, nuevo.fecha_ingreso)?;
     let hash = hashear(&nuevo.contrasena_inicial)?;
     let mut transaccion = estado.pool.begin().await?;
     let id = repo::insertar(&mut *transaccion, &nuevo, &hash).await?;
     let creado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let publico = UsuarioPublico::from(creado);
     let valor_nuevo = serde_json::to_value(&publico).ok();
-    registrar_evento(&mut transaccion, actor_id, ip, "usuario_creado", id, None, valor_nuevo).await?;
+    registrar_evento(&mut transaccion, actor, "usuario_creado", id, None, valor_nuevo).await?;
     transaccion.commit().await?;
     Ok(publico)
 }
@@ -186,8 +204,7 @@ pub async fn crear(
 /// Edita los campos presentes y audita `usuario_editado` con solo lo que cambió (sin evento si nada cambió).
 pub async fn editar(
     estado: &EstadoApp,
-    actor_id: u64,
-    ip: Option<String>,
+    actor: &Actor,
     id: u64,
     cambios: CambiosUsuario,
 ) -> Result<UsuarioPublico, ErrorApi> {
@@ -195,8 +212,13 @@ pub async fn editar(
     // Solo un cambio de rol puede quitar un admin; en ese caso se bloquean los admins antes que la fila del usuario.
     let admins = if cambios.rol.is_some() { repo::bloquear_admins_utilizables(&mut transaccion).await? } else { Vec::new() };
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    exigir_gestion(actor, &actual)?;
+    exigir_fecha_de_ingreso(actor, cambios.fecha_ingreso)?;
     let mut modificado = actual.clone();
     aplicar_cambios(&mut modificado, cambios)?;
+    if !puede_cambiar_rol(actor.rol, actual.rol, modificado.rol) {
+        return Err(ErrorApi::Prohibido);
+    }
     if actual.rol == Rol::Admin && modificado.rol != Rol::Admin {
         exigir_otro_admin(&admins, &actual)?;
     }
@@ -206,17 +228,17 @@ pub async fn editar(
     let se_muda = modificado.departamento_id != actual.departamento_id;
     let deja_de_ser_supervisor = actual.rol == Rol::Supervisor && modificado.rol != Rol::Supervisor;
     if se_muda || deja_de_ser_supervisor {
-        quitar_supervisor_auditado(&mut transaccion, actor_id, &ip, id).await?;
+        quitar_supervisor_auditado(&mut transaccion, actor, id).await?;
     }
     if se_muda {
-        devolver_pendientes_al_mudarse(&mut transaccion, actor_id, &ip, id, actual.departamento_id).await?;
+        devolver_pendientes_al_mudarse(&mut transaccion, actor, id, actual.departamento_id).await?;
     }
     // Se relee la fila para comparar contra lo que realmente guardó la base (por ejemplo el escalado del salario).
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let (antes, despues) = diferencias(&a_json(&actual), &a_json(&guardado));
     if !antes.is_empty() {
         let (antes, despues) = (Some(Value::Object(antes)), Some(Value::Object(despues)));
-        registrar_evento(&mut transaccion, actor_id, ip, "usuario_editado", id, antes, despues).await?;
+        registrar_evento(&mut transaccion, actor, "usuario_editado", id, antes, despues).await?;
     }
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
@@ -225,8 +247,7 @@ pub async fn editar(
 /// Desactiva al usuario, cierra todas sus sesiones y audita `usuario_desactivado`, todo en una transacción.
 pub async fn desactivar(
     estado: &EstadoApp,
-    actor_id: u64,
-    ip: Option<String>,
+    actor: &Actor,
     id: u64,
 ) -> Result<UsuarioPublico, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
@@ -234,25 +255,27 @@ pub async fn desactivar(
     // (ver `exigir_otro_admin`) los admins se bloquean primero, siempre.
     let admins = repo::bloquear_admins_utilizables(&mut transaccion).await?;
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    exigir_gestion(actor, &actual)?;
     exigir_otro_admin(&admins, &actual)?;
     repo::poner_activo(&mut *transaccion, id, false).await?;
     // Un usuario desactivado no puede seguir liderando un departamento.
-    quitar_supervisor_auditado(&mut transaccion, actor_id, &ip, id).await?;
+    quitar_supervisor_auditado(&mut transaccion, actor, id).await?;
     sesion::cerrar_todas(&mut *transaccion, id).await?;
     let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": false})));
-    registrar_evento(&mut transaccion, actor_id, ip, "usuario_desactivado", id, antes, despues).await?;
+    registrar_evento(&mut transaccion, actor, "usuario_desactivado", id, antes, despues).await?;
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
 }
 
 /// Reactiva al usuario y audita `usuario_activado`.
-pub async fn activar(estado: &EstadoApp, actor_id: u64, ip: Option<String>, id: u64) -> Result<UsuarioPublico, ErrorApi> {
+pub async fn activar(estado: &EstadoApp, actor: &Actor, id: u64) -> Result<UsuarioPublico, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    exigir_gestion(actor, &actual)?;
     repo::poner_activo(&mut *transaccion, id, true).await?;
     let (antes, despues) = (Some(json!({"activo": actual.activo})), Some(json!({"activo": true})));
-    registrar_evento(&mut transaccion, actor_id, ip, "usuario_activado", id, antes, despues).await?;
+    registrar_evento(&mut transaccion, actor, "usuario_activado", id, antes, despues).await?;
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
@@ -261,28 +284,18 @@ pub async fn activar(estado: &EstadoApp, actor_id: u64, ip: Option<String>, id: 
 /// Quita el bloqueo, reinicia los intentos fallidos y audita `usuario_desbloqueado`.
 pub async fn desbloquear(
     estado: &EstadoApp,
-    actor_id: u64,
-    ip: Option<String>,
+    actor: &Actor,
     id: u64,
 ) -> Result<UsuarioPublico, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
     let actual = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    exigir_gestion(actor, &actual)?;
     repo::desbloquear(&mut *transaccion, id).await?;
     let (antes, despues) = (Some(json!({"bloqueado": actual.bloqueado})), Some(json!({"bloqueado": false})));
-    registrar_evento(&mut transaccion, actor_id, ip, "usuario_desbloqueado", id, antes, despues).await?;
+    registrar_evento(&mut transaccion, actor, "usuario_desbloqueado", id, antes, despues).await?;
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
-}
-
-/// Quién puede asignar una contraseña temporal a quién (spec 3): RRHH a colaborador, supervisor y gerencia;
-/// el Admin solo a RRHH. Al Admin nadie se la asigna: su acceso no depende de otra persona.
-fn puede_asignar_contrasena_temporal(actor: Rol, objetivo: Rol) -> bool {
-    match actor {
-        Rol::Rrhh => matches!(objetivo, Rol::Colaborador | Rol::Supervisor | Rol::Gerencia),
-        Rol::Admin => objetivo == Rol::Rrhh,
-        _ => false,
-    }
 }
 
 /// Asigna una contraseña temporal (no hay recuperación por correo): el destinatario queda obligado a cambiarla,
@@ -292,25 +305,26 @@ fn puede_asignar_contrasena_temporal(actor: Rol, objetivo: Rol) -> bool {
 /// y se comprueba el permiso con su rol ya bloqueado, para que un cambio de rol simultáneo no lo eluda.
 pub async fn asignar_contrasena_temporal(
     estado: &EstadoApp,
-    actor_id: u64,
-    actor_rol: Rol,
-    ip: Option<String>,
+    actor: &Actor,
     id: u64,
     contrasena_temporal: &str,
 ) -> Result<UsuarioPublico, ErrorApi> {
-    if actor_id == id {
+    if actor.id == id {
         return Err(ErrorApi::Prohibido);
     }
     validar_politica(contrasena_temporal)?;
     let hash = hashear(contrasena_temporal)?;
     let mut transaccion = estado.pool.begin().await?;
     let objetivo = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
-    if !puede_asignar_contrasena_temporal(actor_rol, objetivo.rol) {
+    if !ve_a(actor.rol, objetivo.rol) {
+        return Err(ErrorApi::NoEncontrado);
+    }
+    if !puede_asignar_contrasena_temporal(actor.rol, objetivo.rol) {
         return Err(ErrorApi::Prohibido);
     }
     repo::guardar_contrasena_temporal(&mut *transaccion, id, &hash).await?;
     sesion::cerrar_todas(&mut *transaccion, id).await?;
-    registrar_evento(&mut transaccion, actor_id, ip, "contrasena_temporal_asignada", id, None, None).await?;
+    registrar_evento(&mut transaccion, actor, "contrasena_temporal_asignada", id, None, None).await?;
     let guardado = repo::buscar_por_id_para_actualizar(&mut transaccion, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     transaccion.commit().await?;
     Ok(UsuarioPublico::from(guardado))
@@ -319,8 +333,7 @@ pub async fn asignar_contrasena_temporal(
 /// Si el usuario lidera un departamento, lo deja sin supervisor y audita `supervisor_quitado` sobre ese departamento.
 async fn quitar_supervisor_auditado(
     conexion: &mut sqlx::MySqlConnection,
-    actor_id: u64,
-    ip: &Option<String>,
+    actor: &Actor,
     usuario_id: u64,
 ) -> Result<(), ErrorApi> {
     let Some(departamento_id) = departamentos::repo::quitar_supervisor(conexion, usuario_id).await? else {
@@ -329,14 +342,14 @@ async fn quitar_supervisor_auditado(
     auditoria::registrar(
         conexion,
         EventoAuditoria {
-            usuario_id: Some(actor_id),
+            usuario_id: Some(actor.id),
             en_nombre_de: None,
             accion: "supervisor_quitado",
             entidad: "departamento",
             entidad_id: Some(departamento_id.to_string()),
             valor_anterior: Some(json!({"supervisor_id": usuario_id})),
             valor_nuevo: Some(json!({"supervisor_id": null})),
-            ip: ip.clone(),
+            ip: actor.ip.clone(),
         },
     )
     .await
@@ -346,8 +359,7 @@ async fn quitar_supervisor_auditado(
 /// Orden de bloqueo: la fila del usuario ya está bloqueada; luego el departamento anterior; luego las solicitudes.
 async fn devolver_pendientes_al_mudarse(
     conexion: &mut sqlx::MySqlConnection,
-    actor_id: u64,
-    ip: &Option<String>,
+    actor: &Actor,
     usuario_id: u64,
     departamento_anterior: Option<u64>,
 ) -> Result<(), ErrorApi> {
@@ -356,8 +368,8 @@ async fn devolver_pendientes_al_mudarse(
     }
     solicitudes::aprobaciones::devolver_pendientes_de(
         conexion,
-        actor_id,
-        ip.clone(),
+        actor.id,
+        actor.ip.clone(),
         usuario_id,
         MENSAJE_CAMBIO_DE_DEPARTAMENTO,
     )
@@ -365,11 +377,10 @@ async fn devolver_pendientes_al_mudarse(
     Ok(())
 }
 
-/// Registra un evento de auditoría sobre un usuario, hecho por el usuario `actor_id`, dentro de la transacción.
+/// Registra un evento de auditoría sobre un usuario, hecho por `actor`, dentro de la transacción.
 async fn registrar_evento(
     conexion: &mut sqlx::MySqlConnection,
-    actor_id: u64,
-    ip: Option<String>,
+    actor: &Actor,
     accion: &str,
     usuario_afectado: u64,
     valor_anterior: Option<Value>,
@@ -378,37 +389,15 @@ async fn registrar_evento(
     auditoria::registrar(
         conexion,
         EventoAuditoria {
-            usuario_id: Some(actor_id),
+            usuario_id: Some(actor.id),
             en_nombre_de: None,
             accion,
             entidad: "usuario",
             entidad_id: Some(usuario_afectado.to_string()),
             valor_anterior,
             valor_nuevo,
-            ip,
+            ip: actor.ip.clone(),
         },
     )
     .await
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-
-    /// Tabla completa de la regla de contraseña temporal: solo RRHH -> {colaborador, supervisor, gerencia}
-    /// y Admin -> {rrhh}; todo lo demás se rechaza.
-    #[test]
-    fn quien_puede_asignar_contrasena_temporal() {
-        use Rol::*;
-        let todos = [Colaborador, Supervisor, Rrhh, Gerencia, Admin];
-        for actor in todos {
-            for objetivo in todos {
-                let esperado = matches!(
-                    (actor, objetivo),
-                    (Rrhh, Colaborador | Supervisor | Gerencia) | (Admin, Rrhh)
-                );
-                assert_eq!(puede_asignar_contrasena_temporal(actor, objetivo), esperado, "{actor:?} -> {objetivo:?}");
-            }
-        }
-    }
 }

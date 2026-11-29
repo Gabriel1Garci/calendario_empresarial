@@ -12,7 +12,7 @@ use crate::estado::EstadoApp;
 use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
 use crate::roles::Rol;
 use crate::usuarios::modelo::{
-    CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, SolicitudContrasenaTemporal, UsuarioPublico,
+    Actor, CambiosUsuario, ConsultaPaginada, NuevoUsuario, PaginaUsuarios, SolicitudContrasenaTemporal, UsuarioPublico,
 };
 use crate::usuarios::servicio;
 
@@ -27,29 +27,38 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/usuarios/{id}/contrasena-temporal", post(contrasena_temporal))
 }
 
-/// Lista los usuarios paginados (Admin y RRHH; RRHH la ve solo para elegir a quién asignar una contraseña temporal).
+/// Roles que gestionan usuarios. Sobre quién puede actuar cada uno lo decide el servicio (`usuarios::reglas`).
+const GESTIONAN_USUARIOS: [Rol; 2] = [Rol::Admin, Rol::Rrhh];
+
+/// Exige un rol que gestione usuarios y arma el actor de la acción.
+fn exigir_actor(actual: &UsuarioActual, cabeceras: &HeaderMap) -> Result<Actor, ErrorApi> {
+    exigir_rol(actual, &GESTIONAN_USUARIOS)?;
+    Ok(Actor { id: actual.usuario.id, rol: actual.usuario.rol, ip: ip_cliente(cabeceras) })
+}
+
+/// Lista los usuarios paginados (Admin y RRHH; a RRHH no le aparece el Admin).
 async fn listar(
     State(estado): State<EstadoApp>,
     actual: UsuarioActual,
     ConsultaJson(consulta): ConsultaJson<ConsultaPaginada>,
 ) -> Result<Json<PaginaUsuarios>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
-    Ok(Json(servicio::listar(&estado, consulta).await?))
+    exigir_rol(&actual, &GESTIONAN_USUARIOS)?;
+    Ok(Json(servicio::listar(&estado, actual.usuario.rol, consulta).await?))
 }
 
-/// Crea un usuario (solo Admin); responde 201.
+/// Crea un usuario (Admin y RRHH); responde 201.
 async fn crear(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     CuerpoJson(nuevo): CuerpoJson<NuevoUsuario>,
 ) -> Result<(StatusCode, Json<UsuarioPublico>), ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
-    let creado = servicio::crear(&estado, actual.usuario.id, ip_cliente(&cabeceras), nuevo).await?;
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    let creado = servicio::crear(&estado, &actor, nuevo).await?;
     Ok((StatusCode::CREATED, Json(creado)))
 }
 
-/// Edita los campos presentes de un usuario (solo Admin).
+/// Edita los campos presentes de un usuario (Admin y RRHH).
 async fn editar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
@@ -57,41 +66,41 @@ async fn editar(
     RutaJson(id): RutaJson<u64>,
     CuerpoJson(cambios): CuerpoJson<CambiosUsuario>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
-    Ok(Json(servicio::editar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id, cambios).await?))
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    Ok(Json(servicio::editar(&estado, &actor, id, cambios).await?))
 }
 
-/// Desactiva un usuario y cierra sus sesiones (solo Admin).
+/// Desactiva un usuario y cierra sus sesiones (Admin y RRHH).
 async fn desactivar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
-    Ok(Json(servicio::desactivar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    Ok(Json(servicio::desactivar(&estado, &actor, id).await?))
 }
 
-/// Reactiva un usuario (solo Admin).
+/// Reactiva un usuario (Admin y RRHH).
 async fn activar(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
-    Ok(Json(servicio::activar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    Ok(Json(servicio::activar(&estado, &actor, id).await?))
 }
 
-/// Quita el bloqueo por intentos fallidos (solo Admin).
+/// Quita el bloqueo por intentos fallidos (Admin y RRHH).
 async fn desbloquear(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     RutaJson(id): RutaJson<u64>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin])?;
-    Ok(Json(servicio::desbloquear(&estado, actual.usuario.id, ip_cliente(&cabeceras), id).await?))
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    Ok(Json(servicio::desbloquear(&estado, &actor, id).await?))
 }
 
 /// Asigna una contraseña temporal (Admin o RRHH; qué destinatarios puede cada uno lo decide el servicio).
@@ -102,16 +111,6 @@ async fn contrasena_temporal(
     RutaJson(id): RutaJson<u64>,
     CuerpoJson(solicitud): CuerpoJson<SolicitudContrasenaTemporal>,
 ) -> Result<Json<UsuarioPublico>, ErrorApi> {
-    exigir_rol(&actual, &[Rol::Admin, Rol::Rrhh])?;
-    let ip = ip_cliente(&cabeceras);
-    let asignada = servicio::asignar_contrasena_temporal(
-        &estado,
-        actual.usuario.id,
-        actual.usuario.rol,
-        ip,
-        id,
-        &solicitud.contrasena_temporal,
-    )
-    .await?;
-    Ok(Json(asignada))
+    let actor = exigir_actor(&actual, &cabeceras)?;
+    Ok(Json(servicio::asignar_contrasena_temporal(&estado, &actor, id, &solicitud.contrasena_temporal).await?))
 }

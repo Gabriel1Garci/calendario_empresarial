@@ -10,15 +10,16 @@ use crate::auditoria::{self, EventoAuditoria};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
+use crate::roles::Rol;
 use crate::saldo::modelo::{
     AjustePublico, ConsultaEmpleados, DatosDeSaldo, DatosLaborales, DepartamentoDeEmpleado, DetalleEmpleado,
     DetalleSaldo, EmpleadoFila, EmpleadoPublico, NuevoAjuste, PaginaEmpleados, SaldoPublico,
 };
-use crate::saldo::reglas::{calcular_saldo, redondear, validar_dias_de_ajuste, validar_fecha_ingreso, Saldo};
+use crate::saldo::reglas::{calcular_saldo, redondear, validar_dias_de_ajuste, Saldo};
 use crate::saldo::repo;
 use crate::usuarios;
-use crate::usuarios::modelo::CambiosUsuario;
-use crate::validacion::validar_texto;
+use crate::usuarios::modelo::{Actor, CambiosUsuario};
+use crate::validacion::{validar_fecha_ingreso, validar_texto};
 
 /// Máximo de caracteres del texto de búsqueda de empleados.
 const MAXIMO_BUSQUEDA: usize = 80;
@@ -194,6 +195,8 @@ pub async fn editar_datos_laborales(
         fecha_ingreso,
         salario_mensual: datos.salario_mensual,
     };
-    usuarios::servicio::editar(estado, actor_id, ip, empleado_id, cambios).await?;
+    // La ruta solo la usa RRHH (ver `rutas::datos_laborales`).
+    let actor = Actor { id: actor_id, rol: Rol::Rrhh, ip };
+    usuarios::servicio::editar(estado, &actor, empleado_id, cambios).await?;
     Ok(detalle_empleado(estado, empleado_id).await?.empleado)
 }
