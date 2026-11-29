@@ -11,6 +11,8 @@ use crate::departamentos::modelo::Departamento;
 use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
+use crate::incidencias;
+use crate::incidencias::reglas::{permiso_cruza_tardanza, TipoIncidencia};
 use crate::roles::Rol;
 use crate::saldo::modelo::DatosDeSaldo;
 use crate::saldo::reglas::{aviso_de_saldo, dias_calendario, AvisoSaldo};
@@ -109,10 +111,48 @@ pub async fn primera_unidad_llena_del_departamento(
     Ok(unidades_llenas_del_departamento(conexion, departamento, unidades).await?.first().copied())
 }
 
+/// Comprueba que la persona no tenga una ausencia o tardanza que se cruce con la solicitud (409 `ausencia_registrada`),
+/// para no descontar dos veces: vacaciones, cualquier incidencia de todo el rango; permiso de día, de sus días de cupo;
+/// permiso por horas, una ausencia ese día o una tardanza cuyo tramo `[llegada - minutos, llegada)` se cruce con sus horas.
+/// El llamador ya bloqueó la fila de la persona (así la incidencia y la aprobación no pueden cruzarse).
+pub async fn verificar_sin_incidencias(
+    conexion: &mut sqlx::MySqlConnection,
+    persona_id: u64,
+    tipo: TipoSolicitud,
+    fechas: (chrono::NaiveDate, chrono::NaiveDate),
+    unidades: &[UnidadCupo],
+    horas: Option<(chrono::NaiveTime, chrono::NaiveTime)>,
+) -> Result<(), ErrorApi> {
+    let dias: Vec<chrono::NaiveDate> = match tipo {
+        TipoSolicitud::Vacaciones => fechas.0.iter_days().take_while(|dia| *dia <= fechas.1).collect(),
+        TipoSolicitud::PermisoDia => unidades.iter().map(|unidad| unidad.fecha).collect(),
+        TipoSolicitud::PermisoHoras => vec![fechas.0],
+    };
+    let (Some(desde), Some(hasta)) = (dias.iter().min().copied(), dias.iter().max().copied()) else { return Ok(()) };
+    let existentes = incidencias::repo::incidencias_de_persona_entre(conexion, persona_id, desde, hasta).await?;
+    let choca = existentes.iter().filter(|incidencia| dias.contains(&incidencia.fecha)).any(|incidencia| {
+        match (tipo, incidencia.tipo, incidencia.hora_llegada, incidencia.minutos, horas) {
+            (TipoSolicitud::PermisoHoras, TipoIncidencia::Tardanza, Some(llegada), Some(minutos), Some((desde, hasta))) => {
+                permiso_cruza_tardanza(llegada, u32::from(minutos), desde, hasta)
+            }
+            (TipoSolicitud::PermisoHoras, TipoIncidencia::Tardanza, ..) => false,
+            _ => true,
+        }
+    });
+    if choca {
+        return Err(ErrorApi::Conflicto {
+            codigo: "ausencia_registrada",
+            mensaje: "Hay una ausencia o tardanza registrada que se cruza con esas fechas u horas; no se puede pedir ni aprobar."
+                .into(),
+        });
+    }
+    Ok(())
+}
+
 /// Aprueba la solicitud dentro de la transacción del llamador: verifica el cupo de sus unidades (409 `cupo_lleno`),
 /// la pasa a `aprobada` (con `con_goce` si RRHH lo cambia), registra quién la aprobó, audita `solicitud_aprobada` y
 /// devuelve a las pendientes que competían por una unidad que con esta aprobación llegó al límite.
-/// El llamador ya bloqueó el departamento y la solicitud (orden usuario, departamento, solicitudes).
+/// El llamador ya bloqueó a la persona, el departamento y la solicitud (orden usuario, departamento, solicitudes).
 pub async fn aprobar_en_transaccion(
     conexion: &mut sqlx::MySqlConnection,
     actor_id: u64,
@@ -123,6 +163,16 @@ pub async fn aprobar_en_transaccion(
     autoaprobada: bool,
 ) -> Result<(), ErrorApi> {
     let unidades = repo::unidades_de(&mut *conexion, solicitud.id).await?;
+    let horas = solicitud.hora_inicio.zip(solicitud.hora_fin);
+    verificar_sin_incidencias(
+        &mut *conexion,
+        solicitud.solicitante_id,
+        solicitud.tipo,
+        (solicitud.fecha_inicio, solicitud.fecha_fin),
+        &unidades,
+        horas,
+    )
+    .await?;
     if let Some(unidad) = primera_unidad_llena_del_departamento(conexion, departamento, &unidades).await? {
         return Err(ErrorApi::Conflicto { codigo: "cupo_lleno", mensaje: mensaje_cupo_lleno_al_aprobar(unidad) });
     }
@@ -308,11 +358,18 @@ pub async fn aprobar_rrhh(
     id: u64,
     aprobacion: Aprobacion,
 ) -> Result<SolicitudPublica, ErrorApi> {
-    let departamento_leido = departamento_de_la_solicitud(&estado.pool, id).await?;
+    let leida = repo::buscar_por_id(&estado.pool, id).await?.ok_or(ErrorApi::NoEncontrado)?;
     let mut transaccion = estado.pool.begin().await?;
-    usuarios::repo::bloquear_para_lectura(&mut transaccion, actor.id).await?;
+    // Quien aprueba y la persona de la solicitud, en modo compartido y por id: así una ausencia que se registra a la
+    // vez (que bloquea a la persona `FOR UPDATE`) y esta aprobación no pueden cruzarse.
+    let mut a_bloquear = vec![actor.id, leida.solicitante_id];
+    a_bloquear.sort_unstable();
+    a_bloquear.dedup();
+    for usuario_id in a_bloquear {
+        usuarios::repo::bloquear_para_lectura(&mut transaccion, usuario_id).await?;
+    }
     let (solicitud, departamento) =
-        bloquear_solicitud_con_su_departamento(&mut transaccion, id, departamento_leido).await?;
+        bloquear_solicitud_con_su_departamento(&mut transaccion, id, leida.departamento_id).await?;
     let accion = AccionSolicitud::AprobarRrhh {
         departamento_sin_supervisor: departamento_sin_supervisor(&departamento, &solicitud),
     };
