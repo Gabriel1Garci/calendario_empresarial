@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
 import '../navegacion/barra_superior.dart';
+import '../tema/error_con_reintento.dart';
 import 'formulario_incidencia.dart';
 import 'mis_incidencias.dart';
 import 'panel_como_funciona.dart';
@@ -75,23 +76,6 @@ class _EstadoPantallaIncidencias extends ConsumerState<PantallaIncidencias> {
   }
 }
 
-/// Mensaje de error de una sección con su botón para volver a pedirla.
-class _ErrorConReintento extends StatelessWidget {
-  final String mensaje;
-  final VoidCallback alReintentar;
-
-  const _ErrorConReintento({required this.mensaje, required this.alReintentar});
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Flexible(child: Text(mensaje)),
-      const SizedBox(width: 12),
-      TextButton(onPressed: alReintentar, child: const Text('Reintentar')),
-    ],
-  );
-}
-
 /// Historial de la persona; si falla, solo esta sección muestra el error y el formulario sigue disponible.
 class _Historial extends ConsumerWidget {
   const _Historial();
@@ -101,7 +85,7 @@ class _Historial extends ConsumerWidget {
       .watch(misIncidenciasProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => _ErrorConReintento(
+        error: (_, _) => ErrorConReintento(
           mensaje: 'No se pudo cargar el historial.',
           alReintentar: () => ref.read(misIncidenciasProvider.notifier).recargar(),
         ),
@@ -118,7 +102,7 @@ class _DelDepartamento extends ConsumerWidget {
       .watch(incidenciasDelDepartamentoProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => _ErrorConReintento(
+        error: (_, _) => ErrorConReintento(
           mensaje: 'No se pudo cargar lo de tu departamento.',
           alReintentar: () => ref.invalidate(incidenciasDelDepartamentoProvider),
         ),

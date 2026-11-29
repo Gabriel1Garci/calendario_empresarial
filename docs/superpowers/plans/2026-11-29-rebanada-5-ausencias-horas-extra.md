@@ -151,9 +151,9 @@ QA/pruebas/09-ausencias-y-horas-extra.spec.ts, QA/ayudas/{pantallas,entorno,fech
 
 **Interfaces:** `rolesQueRegistranHorasExtra = {'colaborador', 'supervisor'}`; ruta `/horas-extra`. Formulario: fecha, hora de inicio y de fin en bloques de 30 min y la casilla *Termina al día siguiente*. `class HorasExtra`, `class Tramo`, `HorasExtraApi { mias(), bandejaSupervisor(), bandejaRrhh(), registrar(...), aprobarSupervisor(id), confirmar(id), rechazar(id, motivo) }`, `DialogoDesglose({required HorasExtra registro})`: tabla con fecha, horario, período, tipo de día, horas, factor, monto, total y advertencias; "—" cuando no hay monto.
 
-- [ ] **Step 1: Pruebas:** `registra_y_aparece`, `termina_al_dia_siguiente_envia_la_fecha_correcta` (también de 31 dic a 1 ene), `solo_bloques_de_30`, `desglose_muestra_tramos_total_y_advertencia`, `sin_monto_muestra_guion`, `rechazada_muestra_el_motivo`, `error_de_la_api_visible`, `sin_desbordes_a_360_y_1280_px`, `rrhh_no_entra_a_registrar`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): pantalla de horas extra con desglose`.
+- [x] **Step 1: Pruebas:** `registra_y_aparece`, `termina_al_dia_siguiente_envia_la_fecha_correcta` (también de 31 dic a 1 ene), `solo_bloques_de_30`, `desglose_muestra_tramos_total_y_advertencia`, `sin_monto_muestra_guion`, `rechazada_muestra_el_motivo`, `error_de_la_api_visible`, `sin_desbordes_a_360_y_1280_px`, `rrhh_no_entra_a_registrar`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): pantalla de horas extra con desglose`.
 
 ### Task 6: Web — Aprobaciones con pestañas y calendario
 

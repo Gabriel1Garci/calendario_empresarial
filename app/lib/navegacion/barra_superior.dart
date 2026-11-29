@@ -37,11 +37,14 @@ const entradasDeOrganizacion = [
   EntradaMenu('Empleados', '/empleados'),
 ];
 
-/// Nombre del menú desplegable de lo que la persona registra (por ahora solo ausencias y tardanzas).
+/// Nombre del menú desplegable de lo que la persona registra (ausencias, tardanzas y horas extra).
 const etiquetaMenuRegistros = 'Registros';
 
+const _entradaIncidencias = EntradaMenu('Ausencias y tardanzas', '/incidencias');
+const _entradaHorasExtra = EntradaMenu('Horas extra', '/horas-extra');
+
 /// Pantallas que se agrupan bajo "Registros". Un grupo de una sola entrada sigue siendo desplegable.
-const entradasDeRegistros = [EntradaMenu('Ausencias y tardanzas', '/incidencias')];
+const entradasDeRegistros = [_entradaIncidencias, _entradaHorasExtra];
 
 /// Los desplegables de la barra ancha, en el orden en que aparecen.
 const gruposDeMenu = [
@@ -56,7 +59,8 @@ List<EntradaMenu> entradasMenu(String rol) => [
   if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
   if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
   if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
-  if (rolesQueSolicitan.contains(rol)) ...entradasDeRegistros,
+  if (rolesQueSolicitan.contains(rol)) _entradaIncidencias,
+  if (rolesQueRegistranHorasExtra.contains(rol)) _entradaHorasExtra,
   if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
 ];
 
