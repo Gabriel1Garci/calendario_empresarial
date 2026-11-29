@@ -32,6 +32,7 @@ const entradasDeOrganizacion = [
 /// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
 List<EntradaMenu> entradasMenu(String rol) => [
   const EntradaMenu('Inicio', '/'),
+  if (rolesConCalendario.contains(rol)) const EntradaMenu('Calendario', '/calendario'),
   if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
   if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
   if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),

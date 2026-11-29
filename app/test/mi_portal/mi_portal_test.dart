@@ -7,10 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
+import 'package:app/calendario/fechas_calendario.dart';
 import 'package:app/inicio/pantalla_inicio.dart';
+
+import '../calendario/apoyo_calendario.dart' show eventoJson, respuestaJson;
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
@@ -70,11 +74,15 @@ Map<String, Object?> _solicitud(int id) => {
   'enviada_en': '2027-02-01T13:05:00.123',
 };
 
+/// Respuesta del calendario del equipo: vacía si no se indica otra cosa.
+http.Response _calendario({Object? cuerpo, int estado = 200}) => _json(cuerpo ?? respuestaJson(), estado);
+
 MockClient _cliente(
   String rol, {
   Object? saldo,
   List<Map<String, Object?>> solicitudes = const [],
   List<String>? registro,
+  http.Response Function()? calendario,
 }) {
   return MockClient((peticion) async {
     registro?.add('${peticion.method} ${peticion.url.path}');
@@ -85,6 +93,8 @@ MockClient _cliente(
         return _json(saldo ?? _saldo());
       case '/api/solicitudes/mias':
         return _json(solicitudes);
+      case '/api/calendario':
+        return (calendario ?? _calendario)();
     }
     return _json(<String, Object?>{});
   });
@@ -177,7 +187,11 @@ void main() {
       expect(find.text('Hola, Sara'), findsOneWidget, reason: rol);
       expect(find.text(nombreDelRol), findsOneWidget, reason: rol);
       expect(find.text('Disponibles'), findsNothing, reason: rol);
-      expect(registro.where((r) => r.contains('saldo') || r.contains('mias')), isEmpty, reason: rol);
+      expect(
+        registro.where((r) => r.contains('saldo') || r.contains('mias') || r.contains('calendario')),
+        isEmpty,
+        reason: rol,
+      );
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -191,6 +205,8 @@ void main() {
         case '/api/saldo/mio':
           llamadas++;
           return llamadas == 1 ? _json({'error': 'interno', 'mensaje': 'Falló'}, 500) : _json(_saldo());
+        case '/api/calendario':
+          return _calendario();
       }
       return _json(<Object?>[]);
     });
@@ -254,5 +270,87 @@ void main() {
     (sinBase['saldo'] as Map<String, Object?>)['acumulados'] = '0';
     await _abrir(tester, _cliente('colaborador', saldo: sinBase));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('portal_muestra_el_mes_del_equipo', (tester) async {
+    final hoy = DateTime.now();
+    final fechaDeHoy = '${hoy.year}-${hoy.month.toString().padLeft(2, '0')}-${hoy.day.toString().padLeft(2, '0')}';
+    final red = _cliente(
+      'colaborador',
+      calendario: () => _calendario(
+        cuerpo: respuestaJson(
+          eventos: [
+            eventoJson(persona: 'Ana Ruiz', fechas: [fechaDeHoy]),
+          ],
+        ),
+      ),
+    );
+    await _abrir(tester, red);
+
+    expect(find.text('Disponibilidad de equipo — ${tituloDeMes(hoy)}'), findsOneWidget);
+    expect(find.text('Ana Ruiz'), findsOneWidget);
+    expect(find.text('Ver calendario completo'), findsOneWidget);
+    // Va entre el saldo y las últimas solicitudes.
+    final arriba = tester.getTopLeft(find.text('Disponibles')).dy;
+    final tarjeta = tester.getTopLeft(find.textContaining('Disponibilidad de equipo')).dy;
+    final abajo = tester.getTopLeft(find.text('Últimas solicitudes')).dy;
+    expect(arriba < tarjeta && tarjeta < abajo, isTrue);
+  });
+
+  testWidgets('si_el_calendario_falla_el_resto_del_portal_sigue', (tester) async {
+    final red = _cliente(
+      'colaborador',
+      solicitudes: [_solicitud(1)],
+      calendario: () => _calendario(cuerpo: {'error': 'interno', 'mensaje': 'Falló'}, estado: 500),
+    );
+    await _abrir(tester, red);
+
+    expect(find.text('No se pudo cargar el calendario.'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Reintentar'), findsOneWidget);
+    // El saldo y las solicitudes siguen a la vista.
+    expect(find.text('8.64'), findsOneWidget);
+    expect(find.text('Últimas solicitudes'), findsOneWidget);
+    expect(find.textContaining('Vacaciones'), findsWidgets);
+    expect(find.text('No se pudo cargar tu saldo.'), findsNothing);
+  });
+
+  testWidgets('sin_departamento_lo_explica', (tester) async {
+    const explicacion = 'Tu usuario no tiene departamento asignado.';
+    final red = _cliente(
+      'colaborador',
+      calendario: () => _calendario(cuerpo: {'error': 'sin_departamento', 'mensaje': explicacion}, estado: 409),
+    );
+    await _abrir(tester, red);
+
+    expect(find.text(explicacion), findsOneWidget);
+    expect(find.text('Reintentar'), findsNothing);
+    expect(find.text('8.64'), findsOneWidget);
+  });
+
+  testWidgets('enlace_lleva_a_calendario', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final enrutador = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const PantallaInicio()),
+        GoRoute(path: '/calendario', builder: (_, _) => const Scaffold(body: Text('Pantalla del calendario'))),
+      ],
+    );
+    addTearDown(enrutador.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [httpClienteProvider.overrideWithValue(_cliente('colaborador'))],
+        child: MaterialApp.router(routerConfig: enrutador),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ver calendario completo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pantalla del calendario'), findsOneWidget);
+    // Se llega con `go`, como los demás enlaces del portal: el retroceso del navegador sale de aquí.
+    expect(enrutador.state.uri.path, '/calendario');
   });
 }

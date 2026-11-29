@@ -44,6 +44,44 @@ export function haceDias(dias: number): Date {
   return fecha;
 }
 
+/** "AAAA-MM-DD", como la API recibe y entrega las fechas. */
+export function formatoAAAAMMDD(fecha: Date): string {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+/** `fecha` más `dias` (puede ser negativo); la fecha recibida no se modifica. */
+export function sumarDias(fecha: Date, dias: number): Date {
+  const resultado = new Date(fecha);
+  resultado.setDate(resultado.getDate() + dias);
+  return resultado;
+}
+
+const nombresDeMes = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "marzo": el mes en minúscula, como lo dicen las etiquetas de los días del calendario. */
+export function nombreDelMes(fecha: Date): string {
+  return nombresDeMes[fecha.getMonth()];
+}
+
+/** "Marzo 2027": el título del mes en el calendario. */
+export function tituloDelMes(fecha: Date): string {
+  const nombre = nombreDelMes(fecha);
+  return `${nombre[0].toUpperCase()}${nombre.slice(1)} ${fecha.getFullYear()}`;
+}
+
+/** Cuántos meses hay de `desde` a `hasta` (negativo si `hasta` es anterior). */
+export function mesesEntre(desde: Date, hasta: Date): number {
+  return (hasta.getFullYear() - desde.getFullYear()) * 12 + (hasta.getMonth() - desde.getMonth());
+}
+
+/** Primer día con ese día de la semana (0 domingo ... 6 sábado) entre `inicio` y `fin`, ambos incluidos; null si ninguno. */
+export function primerDiaDeLaSemana(diaSemana: number, inicio: Date, fin: Date): Date | null {
+  for (let fecha = new Date(inicio); fecha <= fin; fecha = sumarDias(fecha, 1)) {
+    if (fecha.getDay() === diaSemana) return fecha;
+  }
+  return null;
+}
+
 /** Rango de vacaciones de `diasCalendario` días (inicio y fin incluidos) que empieza y termina en día laborable, lejos en el futuro. */
 export function rangoDeVacaciones(diasCalendario: number, desdeDias: number): { inicio: Date; fin: Date } {
   let inicio = proximoDiaLaborable(desdeDias);
