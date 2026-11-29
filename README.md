@@ -6,7 +6,7 @@ Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ause
 
 - Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos; el Admin nunca se bloquea).
 - Cambio de contraseña y contraseña temporal asignada por RRHH (o por el Admin a RRHH), porque no hay recuperación por correo.
-- Gestión de usuarios (crear, editar, desbloquear, desactivar) para el Admin; RRHH la ve de solo lectura.
+- Gestión de usuarios (crear, editar, activar, desactivar, desbloquear) para el Admin y para RRHH. RRHH no ve al Admin, no se gestiona a sí misma y no da ni quita el rol RRHH.
 - Auditoría de las acciones importantes.
 
 Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las siguientes rebanadas.
@@ -31,7 +31,7 @@ Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y ho
 - Colaboradores, supervisores y RRHH ven *Mi portal* en Inicio: sus días *Disponibles*, *Acumulados*, *Tomados* y *En trámite*, los ajustes de RRHH con su motivo, sus últimas solicitudes y accesos rápidos. Si RRHH aún no registra su fecha de ingreso, el portal lo avisa y todavía no acumulan días.
 - Al pedir vacaciones, el formulario muestra los días solicitados y, si el saldo quedaría negativo, advierte *Saldo actual: 10. Solicita: 15. Quedaría en −5.* La advertencia no bloquea: se pueden pedir vacaciones adelantadas.
 - Supervisores y RRHH ven la misma advertencia en la columna *Saldo* de sus bandejas y en el diálogo de aprobar; aprobar con saldo negativo se permite.
-- RRHH y Admin usan *Organización* → *Empleados*: buscan por nombre o cédula, ven el saldo de cada persona, registran su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hacen ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
+- RRHH usa *Organización* → *Empleados*: busca por nombre o cédula, ve el saldo de cada persona, registra su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hace ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
 - Al cancelar una vacación aprobada, los días vuelven al saldo.
 
 Todavía no se piden ausencias ni horas extra: eso llega en las siguientes rebanadas.
@@ -96,7 +96,7 @@ comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves 
 4. El colaborador entra en otra ventana privada y cambia su contraseña.
 5. Falla 5 veces y queda bloqueado.
 6. El admin lo desbloquea y el colaborador vuelve a entrar.
-7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. Ve "Usuarios" de solo lectura.
+7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. En "Usuarios" gestiona a los demás, pero no ve al Admin ni tiene botones en su propia fila.
 8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
 9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin solo puede hacerlo con RRHH).
 10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.

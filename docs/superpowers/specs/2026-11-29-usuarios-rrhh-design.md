@@ -1,7 +1,7 @@
 # RRHH gestiona usuarios — Diseño corto
 
-**Estado:** pendiente de aprobación de Gabriel (2026-11-29).
-**Cambia:** `2026-11-26-gestio-libre-design.md` §3 (roles), §7 (pantalla Usuarios) y las reglas de usuarios y bloqueo.
+**Estado:** aprobado por Gabriel (2026-11-29). Plan: `../plans/2026-11-29-usuarios-rrhh.md`.
+**Cambia:** `2026-11-26-gestio-libre-design.md` §3 (roles), §7 (pantalla Usuarios) y §9 (usuarios y bloqueo).
 
 ## Qué y por qué
 
@@ -13,14 +13,14 @@ Hoy RRHH ve la lista completa, solo de lectura, porque el diseño del 26 de novi
 | Acción de RRHH | Sobre colaborador, supervisor y gerencia | Sobre otra persona de RRHH | Sobre sí mismo | Sobre el Admin |
 |---|---|---|---|---|
 | Ver en la lista | Sí | Sí | Sí | **No** (ni cuenta en el total) |
-| Crear | Sí | No [Propuesta] | — | No |
+| Crear | Sí | No [Decidido] | — | No |
 | Editar datos | Sí | Sí | No | 404 |
-| Cambiar el rol | Sí, entre esos tres roles | No [Propuesta] | No | 404 |
+| Cambiar el rol | Sí, entre esos tres roles | No [Decidido] | No | 404 |
 | Activar, desactivar, desbloquear | Sí | Sí | No | 404 |
 | Contraseña temporal | Sí (ya existe) | **No: solo el Admin** [Decidido: opción A] | No | 404 |
 
 - **Admin:** conserva todo lo que hace hoy, sin cambios.
-- **Roles que RRHH puede dar o quitar:** colaborador, supervisor y gerencia. Nunca RRHH ni Admin. [Propuesta]
+- **Roles que RRHH puede dar o quitar:** colaborador, supervisor y gerencia. Nunca RRHH ni Admin. [Decidido]
 - **Por qué RRHH no da ni quita el rol RRHH:** si pudiera, la opción A se saltaría de dos formas.
   1. Bajar a un compañero a colaborador, ponerle una contraseña temporal y devolverle el rol.
   2. Crear una segunda cuenta de RRHH, entrar con ella y cambiarse el salario.
@@ -39,7 +39,7 @@ Hoy RRHH ve la lista completa, solo de lectura, porque el diseño del 26 de novi
 - `rutas.rs`: crear, editar, activar, desactivar y desbloquear aceptan Admin y RRHH.
 - `servicio.rs`: recibe el rol del actor y comprueba la regla con la fila ya bloqueada. El orden de bloqueo no cambia.
 - `repo.rs`: `contar` y `listar_paginado` excluyen al Admin cuando consulta RRHH.
-- Errores: 404 sobre el Admin; 409 `usuario_propio` sobre sí mismo; 403 para un rol no permitido o la contraseña de otra persona de RRHH.
+- Errores: 404 sobre el Admin; 409 `usuario_propio` sobre sí mismo (la contraseña temporal propia sigue en 403); 403 para un rol no permitido o la contraseña de otra persona de RRHH.
 - `PUT /api/empleados/{id}/datos-laborales` sigue igual para RRHH.
 - La auditoría no cambia: cada acción ya registra quién la hizo.
 
@@ -53,7 +53,7 @@ Hoy RRHH ve la lista completa, solo de lectura, porque el diseño del 26 de novi
 
 - **API:** tabla completa actor × objetivo × acción; el Admin no aparece ni cuenta; 404 por id directo; los dos atajos de arriba fallan; RRHH no se edita a sí mismo; cambio de rol simultáneo.
 - **Web:** botones por fila, roles del formulario y mensajes de error.
-- **QA:** spec `07`: RRHH crea a un colaborador, lo edita, lo desactiva y reactiva, y le recupera la contraseña; no ve al Admin. Se ajustan 02 y 04, donde RRHH era de solo lectura.
+- **QA:** spec `07`: RRHH crea a un colaborador, lo edita, lo desactiva y reactiva, y le recupera la contraseña; no ve al Admin. Se ajusta 02, donde RRHH era de solo lectura.
 
 ## Fuera de alcance
 

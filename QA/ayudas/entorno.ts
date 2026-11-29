@@ -126,3 +126,33 @@ export const colaboradorLeo = {
   contrasenaInicial: 'InicialLeo12345',
   contrasenaNueva: 'DefinitivaLeo12345',
 };
+
+/** Persona de RRHH que gestiona usuarios en el recorrido 07 (solo existe en la base de QA). */
+export const rrhhNora = {
+  nombre: 'Nora',
+  apellido: 'Navarro',
+  cedula: '8-818-9191',
+  correo: 'nora.navarro@gestio.test',
+  contrasenaInicial: 'InicialNora12345',
+  contrasenaNueva: 'DefinitivaNora12345',
+};
+
+/** Otra persona de RRHH: Nora la edita, pero no le pone contraseña ni le cambia el rol. */
+export const rrhhNoel = {
+  nombre: 'Noel',
+  apellido: 'Noriega',
+  cedula: '8-828-9292',
+  correo: 'noel.noriega@gestio.test',
+  contrasenaInicial: 'InicialNoel12345',
+};
+
+/** Colaboradora que crea y gestiona Nora. */
+export const colaboradoraDora = {
+  nombre: 'Dora',
+  apellido: 'Duarte',
+  cedula: '8-838-9393',
+  correo: 'dora.duarte@gestio.test',
+  contrasenaInicial: 'InicialDora12345',
+  contrasenaNueva: 'DefinitivaDora12345',
+  contrasenaTemporal: 'TemporalDora12345',
+};

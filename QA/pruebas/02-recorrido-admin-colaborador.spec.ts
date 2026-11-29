@@ -156,7 +156,7 @@ test.describe('Recorrido del administrador, el colaborador y RRHH', () => {
     await usuarios.esperarEstado(rrhh.correo, 'Activo');
   });
 
-  test('RRHH entra, cambia su contraseña y ve Usuarios de solo lectura', async () => {
+  test('RRHH entra, cambia su contraseña y gestiona Usuarios sin ver al Admin', async () => {
     const login = new PantallaLogin(paginaRrhh);
     await login.abrir();
     await login.iniciarSesion(rrhh.correo, rrhh.contrasenaInicial);
@@ -168,8 +168,8 @@ test.describe('Recorrido del administrador, el colaborador y RRHH', () => {
     const inicio = new PantallaInicio(paginaRrhh);
     await inicio.esperarSaludo(rrhh.nombre, 'Recursos Humanos');
     await inicio.irA('Usuarios');
-    // El colaborador tiene botón de contraseña temporal; el admin no (RRHH no puede tocar al admin).
-    await new PantallaUsuarios(paginaRrhh).esperarSoloLectura(colaborador.correo, adminCorreo());
+    // Gestiona al colaborador, no a sí misma, y el admin no aparece en su lista.
+    await new PantallaUsuarios(paginaRrhh).esperarVistaDeRrhh(colaborador.correo, rrhh.correo, adminCorreo());
   });
 
   test('RRHH asigna una contraseña temporal al colaborador y su sesión se cierra', async () => {
