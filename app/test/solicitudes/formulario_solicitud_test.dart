@@ -13,9 +13,22 @@ import 'package:app/solicitudes/formulario_solicitud.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
-MockClient _cliente(List<String> registro, {List<Map<String, String>>? rangosPedidos, List<Map<String, Object?>> dias = const [], List<Map<String, Object?>> franjas = const []}) {
+/// `disponibles` es el saldo que devuelve `/api/saldo/mio`; con `estadoSaldo` distinto de 200 esa petición falla.
+MockClient _cliente(List<String> registro, {List<Map<String, String>>? rangosPedidos, List<Map<String, Object?>> dias = const [], List<Map<String, Object?>> franjas = const [], String disponibles = '30', int estadoSaldo = 200}) {
   return MockClient((peticion) async {
     registro.add('${peticion.method} ${peticion.url.path}');
+    if (peticion.url.path == '/api/saldo/mio') {
+      if (estadoSaldo != 200) return http.Response(jsonEncode({'error': 'interno', 'mensaje': 'Falló'}), estadoSaldo, headers: _cabeceras);
+      return http.Response(
+        jsonEncode({
+          'fecha_ingreso': '2026-01-05',
+          'saldo': {'acumulados': '30', 'tomados': '0', 'en_tramite': '0', 'ajustes': '0', 'disponibles': disponibles, 'disponibles_enteros': 3},
+          'ajustes': [],
+        }),
+        200,
+        headers: _cabeceras,
+      );
+    }
     if (peticion.url.path == '/api/solicitudes/disponibilidad') rangosPedidos?.add(peticion.url.queryParameters);
     if (peticion.url.path == '/api/solicitudes/disponibilidad') {
       return http.Response(
@@ -146,6 +159,58 @@ void main() {
 
       expect(find.text('10:00'), findsNothing, reason: '"Hasta" debía quedar sin elegir');
       expect(find.text('11:00'), findsOneWidget);
+    });
+  });
+
+  group('saldo_en_el_formulario', () {
+    FormularioSolicitud vacaciones() =>
+        FormularioSolicitud(fechaInicial: DateTime(2027, 3, 1), fechaFinal: DateTime(2027, 3, 7));
+    const advertencia = 'Saldo actual: 3. Solicita: 7. Quedaría en −4.';
+
+    testWidgets('formulario_advierte_saldo_negativo_y_deja_enviar', (tester) async {
+      final registro = <String>[];
+      await _abrirFormulario(tester, _cliente(registro, disponibles: '3.5'), vacaciones());
+
+      expect(find.text('Días solicitados: 7.'), findsOneWidget);
+      expect(find.text(advertencia), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+      await tester.pumpAndSettle();
+
+      expect(registro, contains('POST /api/solicitudes'));
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('con_saldo_suficiente_cuenta_los_dias_pero_no_advierte', (tester) async {
+      await _abrirFormulario(tester, _cliente([], disponibles: '30'), vacaciones());
+
+      expect(find.text('Días solicitados: 7.'), findsOneWidget);
+      expect(find.textContaining('Saldo actual'), findsNothing);
+    });
+
+    testWidgets('formulario_funciona_si_el_saldo_falla', (tester) async {
+      final registro = <String>[];
+      await _abrirFormulario(tester, _cliente(registro, estadoSaldo: 500), vacaciones());
+
+      expect(find.textContaining('Saldo actual'), findsNothing);
+      final enviar = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Enviar'));
+      expect(enviar.onPressed, isNotNull);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+      await tester.pumpAndSettle();
+
+      expect(registro, contains('POST /api/solicitudes'));
+    });
+
+    testWidgets('permiso_no_muestra_saldo', (tester) async {
+      await _abrirFormulario(
+        tester,
+        _cliente([], disponibles: '3.5'),
+        FormularioSolicitud(tipoInicial: 'permiso_dia', fechaInicial: DateTime(2027, 3, 1), fechaFinal: DateTime(2027, 3, 7)),
+      );
+
+      expect(find.textContaining('Días solicitados'), findsNothing);
+      expect(find.textContaining('Saldo actual'), findsNothing);
     });
   });
 

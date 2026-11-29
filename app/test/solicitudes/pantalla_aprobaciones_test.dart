@@ -20,6 +20,7 @@ Map<String, Object?> _solicitud(
   bool? conGoce,
   int? orden,
   Map<String, Object?>? aviso,
+  Map<String, Object?>? avisoSaldo,
   String enviadaEn = '2027-02-01T13:05:00.123',
 }) => {
   'id': id,
@@ -41,6 +42,7 @@ Map<String, Object?> _solicitud(
   'enviada_en': enviadaEn,
   'orden_de_llegada': ?orden,
   'aviso_total': ?aviso,
+  'aviso_saldo': avisoSaldo,
 };
 
 String _sesion(String rol) => jsonEncode({
@@ -209,5 +211,32 @@ void main() {
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(registro, ['POST /api/solicitudes/5/aprobar-rrhh', 'GET /api/solicitudes/bandeja-rrhh']);
+  });
+
+  testWidgets('bandeja_muestra_saldo_y_dialogo_advierte', (tester) async {
+    const negativo = {'saldo_actual': 8, 'dias_solicitados': 15, 'saldo_resultante': -7, 'negativo': true};
+    const suficiente = {'saldo_actual': 20, 'dias_solicitados': 5, 'saldo_resultante': 15, 'negativo': false};
+    const textoNegativo = 'Saldo actual: 8. Solicita: 15. Quedaría en −7.';
+    final red = _cliente('supervisor', [
+      _solicitud(1, avisoSaldo: negativo),
+      _solicitud(2, avisoSaldo: suficiente),
+      _solicitud(3, tipo: 'permiso_dia', conGoce: true),
+    ]);
+    await _abrirPantalla(tester, red);
+
+    expect(find.text('Saldo'), findsOneWidget);
+    expect(find.text(textoNegativo), findsOneWidget);
+    expect(find.text('Saldo actual: 20. Solicita: 5. Quedaría en 15.'), findsOneWidget);
+
+    // Con saldo negativo el diálogo repite la advertencia en un recuadro; con saldo suficiente no.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Aprobar').at(0));
+    await tester.pumpAndSettle();
+    expect(find.text(textoNegativo), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Aprobar').at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Saldo actual: 20. Solicita: 5. Quedaría en 15.'), findsOneWidget);
   });
 }

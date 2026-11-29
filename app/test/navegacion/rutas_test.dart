@@ -131,8 +131,10 @@ void main() {
 
   testWidgets('un 401 fuera de login borra la sesión y vuelve al login', (tester) async {
     // Se sustituye solo la red: así se usa el ClienteApi real y su cableado del 401.
+    // Mi portal también pide datos al abrir Inicio: la sesión "vence" solo cuando la prueba lo indica.
+    var sesionVencida = false;
     final red = MockClient((peticion) async {
-      if (peticion.url.path == '/api/auth/yo') {
+      if (peticion.url.path == '/api/auth/yo' || !sesionVencida) {
         return http.Response(
           _usuarioJson(rol: 'colaborador', debeCambiar: false),
           200,
@@ -151,6 +153,7 @@ void main() {
     expect(find.text('Hola, Ana'), findsOneWidget);
 
     final contenedor = ProviderScope.containerOf(tester.element(find.byType(AplicacionGestio)));
+    sesionVencida = true;
     await expectLater(contenedor.read(clienteApiProvider).get('/usuarios'), throwsA(isA<ErrorApi>()));
     await tester.pumpAndSettle();
 

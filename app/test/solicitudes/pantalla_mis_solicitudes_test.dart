@@ -75,6 +75,12 @@ MockClient _cliente(
         return _json(solicitudes);
       case '/api/solicitudes/disponibilidad':
         return _json({'departamento_id': 1, 'limite_por_dia': 1, 'limite_por_hora': 1, 'dias': [], 'franjas_llenas': []});
+      case '/api/saldo/mio':
+        return _json({
+          'fecha_ingreso': '2026-01-05',
+          'saldo': {'acumulados': '30', 'tomados': '0', 'en_tramite': '0', 'ajustes': '0', 'disponibles': '30', 'disponibles_enteros': 30},
+          'ajustes': [],
+        });
     }
     cuerpos?.add(peticion.body);
     return alEscribir?.call(peticion) ?? _json(_solicitud(1, 'pendiente_supervisor'), 201);
@@ -140,7 +146,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
     await tester.pumpAndSettle();
 
-    expect(registro, ['GET /api/solicitudes/disponibilidad', 'POST /api/solicitudes', 'GET /api/solicitudes/mias']);
+    expect(registro, ['GET /api/solicitudes/disponibilidad', 'GET /api/saldo/mio', 'POST /api/solicitudes', 'GET /api/solicitudes/mias']);
     final cuerpo = jsonDecode(cuerpos.single) as Map<String, dynamic>;
     expect(cuerpo['tipo'], 'vacaciones');
     expect(cuerpo['fecha_inicio'], '2027-03-01');
@@ -220,7 +226,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
     await tester.pumpAndSettle();
 
-    expect(registro, ['GET /api/solicitudes/disponibilidad', 'PUT /api/solicitudes/7', 'GET /api/solicitudes/mias']);
+    expect(registro, ['GET /api/solicitudes/disponibilidad', 'GET /api/saldo/mio', 'PUT /api/solicitudes/7', 'GET /api/solicitudes/mias']);
     final cuerpo = jsonDecode(cuerpos.single) as Map<String, dynamic>;
     expect(cuerpo['fecha_inicio'], '2027-03-01');
     expect(cuerpo['fecha_fin'], '2027-03-05');

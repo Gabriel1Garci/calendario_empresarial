@@ -1,5 +1,5 @@
 // Patrón Formulario controlado: diálogo para aprobar una solicitud. Muestra el resumen, el interruptor de goce
-// en permisos y, en RRHH, el aviso de total fuera (que informa pero no bloquea).
+// en permisos, el aviso de saldo negativo y, en RRHH, el aviso de total fuera (ambos informan pero no bloquean).
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +60,7 @@ class _EstadoDialogoAprobar extends ConsumerState<DialogoAprobar> {
   Widget build(BuildContext context) {
     final solicitud = widget.solicitud;
     final aviso = solicitud.avisoTotal;
+    final avisoSaldo = solicitud.avisoSaldo;
     final colores = Theme.of(context).colorScheme;
     return AlertDialog(
       title: const Text('Aprobar solicitud'),
@@ -92,6 +93,19 @@ class _EstadoDialogoAprobar extends ConsumerState<DialogoAprobar> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text('Si la apruebas: ${aviso.texto}.', style: TextStyle(color: colores.onTertiaryContainer)),
+                ),
+              // Solo informa: aprobar con saldo negativo se permite (vacaciones adelantadas).
+              if (avisoSaldo != null && avisoSaldo.negativo)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colores.errorContainer,
+                    border: Border.all(color: colores.error),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(avisoSaldo.texto, style: TextStyle(color: colores.onErrorContainer)),
                 ),
               if (_error != null)
                 Padding(

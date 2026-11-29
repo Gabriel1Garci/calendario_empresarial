@@ -1,5 +1,6 @@
 // Patrón Formulario controlado: diálogo para pedir vacaciones o un permiso (o ajustar y reenviar una devuelta).
 // Pide la disponibilidad al abrir para bloquear en el calendario los días llenos y muestra dentro el mensaje de la API ante un rechazo.
+// También pide el saldo para advertir (sin bloquear) si las vacaciones lo dejarían negativo; si el saldo no carga, el formulario funciona igual.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/cliente_api.dart';
 import '../catalogos/catalogos_api.dart';
 import '../feriados/feriados_api.dart';
+import '../saldo/saldo_api.dart';
 import '../tema/tema.dart';
 import 'solicitudes_api.dart';
 
@@ -64,6 +66,9 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
   late String? _horaInicio = widget.solicitud?.horaInicio ?? widget.horaInicialInicio;
   late String? _horaFin = widget.solicitud?.horaFin ?? widget.horaInicialFin;
   Disponibilidad? _disponibilidad;
+
+  /// Saldo disponible en días (decimal); `null` mientras carga o si falló: entonces no hay advertencia.
+  double? _saldoDisponible;
   String? _error;
   bool _enviando = false;
 
@@ -79,6 +84,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     super.initState();
     _escribirFechas();
     _cargarDisponibilidad();
+    _cargarSaldo();
   }
 
   @override
@@ -105,6 +111,49 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     } catch (_) {
       if (mounted) setState(() => _error = mensajeSinConexion);
     }
+  }
+
+  /// El saldo solo sirve para advertir: cualquier fallo se ignora y no toca `_error` ni el botón Enviar.
+  Future<void> _cargarSaldo() async {
+    try {
+      final detalle = await ref.read(saldoApiProvider).mio();
+      final disponibles = double.tryParse(detalle.saldo.disponibles);
+      if (mounted && disponibles != null) setState(() => _saldoDisponible = disponibles);
+    } catch (_) {
+      // Sin saldo no hay advertencia; enviar la solicitud sigue siendo posible.
+    }
+  }
+
+  /// Días calendario de las vacaciones elegidas, o `null` si no es vacaciones o faltan fechas.
+  int? get _diasDeVacaciones {
+    if (_esPermiso || _fechaInicio == null || _fechaFin == null || _fechaFin!.isBefore(_fechaInicio!)) return null;
+    return diasCalendario(_fechaInicio!, _fechaFin!);
+  }
+
+  /// "Días solicitados: N." y, si el saldo quedaría negativo, la advertencia resaltada.
+  Widget _resumenDeVacaciones(int dias, Color colorError) {
+    final aviso = _saldoDisponible == null ? null : AvisoSaldo.calcular(_saldoDisponible!, dias);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Días solicitados: $dias.'),
+          if (aviso != null && aviso.negativo)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                border: Border.all(color: colorError),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(aviso.texto, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+            ),
+        ],
+      ),
+    );
   }
 
   /// Primer día elegible desde `desde` dentro de la ventana de 366 días contando hoy, o `null` si no hay ninguno.
@@ -343,6 +392,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
                       ),
                     ),
                 ],
+                if (_diasDeVacaciones case final dias?) _resumenDeVacaciones(dias, colorError),
                 TextFormField(
                   controller: _comentario,
                   maxLength: _largoMaximoComentario,
