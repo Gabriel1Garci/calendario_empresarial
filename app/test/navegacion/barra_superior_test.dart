@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
 import 'package:app/main.dart';
+import 'package:app/navegacion/barra_superior.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
@@ -75,5 +76,16 @@ void main() {
     for (final etiqueta in ['Departamentos', 'Feriados', 'Catálogos', 'Empleados', 'Mis solicitudes', 'Aprobaciones']) {
       expect(find.text(etiqueta), findsOneWidget);
     }
+  });
+
+  test('calendario_va_despues_de_inicio_y_solo_para_quien_lo_tiene', () {
+    List<String> etiquetas(String rol) => [for (final e in entradasMenu(rol)) e.etiqueta];
+
+    for (final rol in ['colaborador', 'supervisor', 'rrhh', 'gerencia']) {
+      final lista = etiquetas(rol);
+      expect(lista.indexOf('Calendario'), lista.indexOf('Inicio') + 1, reason: rol);
+    }
+    expect(etiquetas('admin'), isNot(contains('Calendario')));
+    expect(entradasMenu('gerencia').map((e) => e.ruta), ['/', '/calendario']);
   });
 }

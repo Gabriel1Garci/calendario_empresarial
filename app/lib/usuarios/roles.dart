@@ -59,3 +59,9 @@ const rolesQueSolicitan = {'colaborador', 'supervisor', 'rrhh'};
 
 /// Roles que aprueban solicitudes (el supervisor las de su departamento; RRHH todas).
 const rolesQueAprueban = {'supervisor', 'rrhh'};
+
+/// Roles que tienen la pantalla Calendario (el Admin no: no pide ni aprueba días).
+const rolesConCalendario = {'colaborador', 'supervisor', 'rrhh', 'gerencia'};
+
+/// Roles que ven a toda la empresa en el calendario y pueden filtrar por departamento.
+const rolesQueVenTodaLaEmpresa = {'rrhh', 'gerencia'};

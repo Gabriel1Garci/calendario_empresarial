@@ -134,9 +134,9 @@ QA/pruebas/08-calendario.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 
 **Pantalla:** barra con *Anterior*, *Hoy*, *Siguiente*, título, selector *Mes | Semana* y, para RRHH y Gerencia, el desplegable *Departamento* (primera opción: *Toda la empresa*). Leyenda: *Vacaciones*, *Permiso*, *Feriado* y, con departamento, *Día lleno*. Celda del mes: número, marca *HOY*, nombre del feriado, hasta 2 eventos (*Mis vacaciones* y *Mi permiso* si son propios; si no, el nombre) y *+N más*; los días de otro mes y los no laborables, atenuados; candado en los llenos. Al tocar un día se abre un diálogo con la lista completa: persona, tipo, horario, motivo si llega y, al ver toda la empresa, el departamento. La semana muestra siete columnas con todos los eventos y sus horas. Con menos de 700 px, la cuadrícula se desplaza en horizontal. Cada día es un botón accesible con etiqueta como *2 de marzo, 3 personas fuera*.
 
-- [ ] **Step 1: Pruebas de widget:** `muestra_mes_con_eventos_y_feriado`, `mas_de_dos_eventos_muestra_mas_n_y_el_dialogo_los_lista`, `cambia_a_semana_y_muestra_las_horas`, `anterior_siguiente_y_hoy_piden_el_rango_correcto`, `rrhh_filtra_por_departamento`, `colaborador_no_ve_el_filtro`, `dia_lleno_con_candado`, `error_de_la_api_con_boton_reintentar`, `respuesta_lenta_de_un_mes_anterior_no_se_pinta` (con `Completer`), `sin_desbordes_a_360_y_1280_px`, `admin_no_entra_a_calendario` (ruta y menú), `gerencia_ve_inicio_y_calendario`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): pantalla Calendario con mes, semana y filtro`.
+- [x] **Step 1: Pruebas de widget:** `muestra_mes_con_eventos_y_feriado`, `mas_de_dos_eventos_muestra_mas_n_y_el_dialogo_los_lista`, `cambia_a_semana_y_muestra_las_horas`, `anterior_siguiente_y_hoy_piden_el_rango_correcto`, `rrhh_filtra_por_departamento`, `colaborador_no_ve_el_filtro`, `dia_lleno_con_candado`, `error_de_la_api_con_boton_reintentar`, `respuesta_lenta_de_un_mes_anterior_no_se_pinta` (con `Completer`), `sin_desbordes_a_360_y_1280_px`, `admin_no_entra_a_calendario` (ruta y menú), `gerencia_ve_inicio_y_calendario`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): pantalla Calendario con mes, semana y filtro`.
 
 ### Task 4: Web — Disponibilidad de equipo en Mi portal
 

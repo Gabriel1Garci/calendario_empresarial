@@ -27,4 +27,10 @@ void main() {
     expect(gestiona('admin', 'admin', idObjetivo: 1), isTrue);
     expect(gestiona('rrhh', 'rrhh', idObjetivo: 1), isFalse);
   });
+
+  test('quien_tiene_calendario_y_quien_ve_toda_la_empresa', () {
+    expect(rolesConCalendario, {'colaborador', 'supervisor', 'rrhh', 'gerencia'});
+    expect(rolesQueVenTodaLaEmpresa, {'rrhh', 'gerencia'});
+    expect(rolesConCalendario.contains('admin'), isFalse);
+  });
 }

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/pantalla_cambiar_contrasena.dart';
 import '../auth/pantalla_login.dart';
 import '../auth/sesion.dart';
+import '../calendario/pantalla_calendario.dart';
 import '../catalogos/pantalla_catalogos.dart';
 import '../departamentos/pantalla_departamentos.dart';
 import '../empleados/pantalla_empleados.dart';
@@ -29,6 +30,7 @@ const _rutaCatalogos = '/catalogos';
 const _rutaEmpleados = '/empleados';
 const _rutaSolicitudes = '/solicitudes';
 const _rutaAprobaciones = '/aprobaciones';
+const _rutaCalendario = '/calendario';
 const _parametroDesde = 'desde';
 
 /// Roles que pueden abrir cada ruta protegida; las rutas que no están aquí las ve cualquier sesión válida.
@@ -40,6 +42,7 @@ const rolesPorRuta = {
   _rutaEmpleados: rolesConAccesoAOrganizacion,
   _rutaSolicitudes: rolesQueSolicitan,
   _rutaAprobaciones: rolesQueAprueban,
+  _rutaCalendario: rolesConCalendario,
 };
 
 /// El enrutador vive en un provider para crearse una sola vez y poder leerlo desde la app y las pruebas.
@@ -67,6 +70,7 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaEmpleados, builder: (_, _) => const PantallaEmpleados()),
       GoRoute(path: _rutaSolicitudes, builder: (_, _) => const PantallaMisSolicitudes()),
       GoRoute(path: _rutaAprobaciones, builder: (_, _) => const PantallaAprobaciones()),
+      GoRoute(path: _rutaCalendario, builder: (_, _) => const PantallaCalendario()),
     ],
   );
   ref.onDispose(() {
