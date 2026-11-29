@@ -26,7 +26,7 @@ const MAXIMO_BUSQUEDA: usize = 80;
 const MAXIMO_MOTIVO: usize = 300;
 
 /// Aplica la fórmula del saldo a los datos leídos de la base, con la fecha de hoy en Panamá.
-fn saldo_calculado(datos: &DatosDeSaldo) -> Saldo {
+pub fn saldo_calculado(datos: &DatosDeSaldo) -> Saldo {
     calcular_saldo(datos.fecha_ingreso, hoy_en_panama(), datos.tomados, datos.en_tramite, datos.ajustes)
 }
 

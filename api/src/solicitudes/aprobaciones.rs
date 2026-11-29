@@ -2,6 +2,8 @@
 //! en el departamento, la aprueba o rechaza y devuelve a las pendientes que compiten por el último cupo.
 //! Lo usan la autoaprobación de RRHH al pedir y las bandejas del supervisor y de RRHH.
 
+use std::collections::HashMap;
+
 use serde_json::json;
 use sqlx::MySqlPool;
 
@@ -10,8 +12,14 @@ use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::roles::Rol;
+use crate::saldo::modelo::DatosDeSaldo;
+use crate::saldo::reglas::{aviso_de_saldo, dias_calendario, AvisoSaldo};
+use crate::saldo::repo as repo_saldo;
+use crate::saldo::servicio::saldo_calculado;
 use crate::solicitudes::bitacora::auditar;
-use crate::solicitudes::modelo::{Aprobacion, CambioDeEstado, Rechazo, SolicitudEnBandeja, SolicitudFila, SolicitudPublica};
+use crate::solicitudes::modelo::{
+    Aprobacion, CambioDeEstado, Rechazo, SolicitudEnBandeja, SolicitudFila, SolicitudParaSupervisor, SolicitudPublica,
+};
 use crate::solicitudes::reglas::{
     aviso_total, mensaje_cupo_lleno_al_aprobar, mensaje_devolucion, siguiente_estado, AccionSolicitud, EstadoSolicitud,
     TipoSolicitud, UnidadCupo,
@@ -204,30 +212,58 @@ async fn publica_actualizada(conexion: &mut sqlx::MySqlConnection, id: u64) -> R
     armar_publica(conexion, fila).await
 }
 
-/// Bandeja del supervisor: sus `pendiente_supervisor` por orden de envío (vacía si no lidera ningún departamento).
-pub async fn bandeja_supervisor(estado: &EstadoApp, actor: &Usuario) -> Result<Vec<SolicitudPublica>, ErrorApi> {
-    let mut conexion = estado.pool.acquire().await?;
-    let mut publicas = Vec::new();
-    for fila in repo::pendientes_del_supervisor(&mut *conexion, actor.id).await? {
-        publicas.push(armar_publica(&mut conexion, fila).await?);
+/// Saldos de todas las personas con vacaciones en la bandeja, pedidos UNA sola vez (sin una consulta por solicitud).
+async fn saldos_de_la_bandeja(
+    conexion: &mut sqlx::MySqlConnection,
+    filas: &[SolicitudFila],
+) -> Result<HashMap<u64, DatosDeSaldo>, ErrorApi> {
+    let mut ids: Vec<u64> =
+        filas.iter().filter(|fila| fila.tipo == TipoSolicitud::Vacaciones).map(|fila| fila.solicitante_id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    repo_saldo::saldos_de(conexion, &ids).await
+}
+
+/// Aviso de saldo de una solicitud: solo las vacaciones lo tienen (días calendario contra los disponibles de hoy).
+fn aviso_de_la_solicitud(fila: &SolicitudFila, saldos: &HashMap<u64, DatosDeSaldo>) -> Option<AvisoSaldo> {
+    if fila.tipo != TipoSolicitud::Vacaciones {
+        return None;
     }
-    Ok(publicas)
+    let datos = saldos.get(&fila.solicitante_id)?;
+    Some(aviso_de_saldo(saldo_calculado(datos).disponibles, dias_calendario(fila.fecha_inicio, fila.fecha_fin)))
+}
+
+/// Bandeja del supervisor: sus `pendiente_supervisor` por orden de envío (vacía si no lidera ningún departamento).
+pub async fn bandeja_supervisor(estado: &EstadoApp, actor: &Usuario) -> Result<Vec<SolicitudParaSupervisor>, ErrorApi> {
+    let mut conexion = estado.pool.acquire().await?;
+    let filas = repo::pendientes_del_supervisor(&mut *conexion, actor.id).await?;
+    let saldos = saldos_de_la_bandeja(&mut conexion, &filas).await?;
+    let mut bandeja = Vec::new();
+    for fila in filas {
+        let aviso_saldo = aviso_de_la_solicitud(&fila, &saldos);
+        bandeja.push(SolicitudParaSupervisor { solicitud: armar_publica(&mut conexion, fila).await?, aviso_saldo });
+    }
+    Ok(bandeja)
 }
 
 /// Bandeja de RRHH: orden de llegada y aviso de cuántas personas faltarían si se aprueba cada solicitud.
 pub async fn bandeja_rrhh(estado: &EstadoApp) -> Result<Vec<SolicitudEnBandeja>, ErrorApi> {
     let mut conexion = estado.pool.acquire().await?;
+    let filas = repo::pendientes_de_rrhh(&mut *conexion).await?;
+    let saldos = saldos_de_la_bandeja(&mut conexion, &filas).await?;
     let mut bandeja = Vec::new();
-    for (posicion, fila) in repo::pendientes_de_rrhh(&mut *conexion).await?.into_iter().enumerate() {
+    for (posicion, fila) in filas.into_iter().enumerate() {
         let unidades = repo::unidades_de(&mut *conexion, fila.id).await?;
         let por_dia = repo::ocupacion_por_dia(&mut *conexion, fila.departamento_id, fila.fecha_inicio, fila.fecha_fin).await?;
         let por_franja =
             repo::ocupacion_por_franja(&mut *conexion, fila.departamento_id, fila.fecha_inicio, fila.fecha_fin).await?;
         let aviso = aviso_total(&unidades, &por_dia, &por_franja);
+        let aviso_saldo = aviso_de_la_solicitud(&fila, &saldos);
         bandeja.push(SolicitudEnBandeja {
             solicitud: armar_publica(&mut conexion, fila).await?,
             orden_de_llegada: u32::try_from(posicion + 1).unwrap_or(u32::MAX),
             aviso_total: aviso,
+            aviso_saldo,
         });
     }
     Ok(bandeja)
