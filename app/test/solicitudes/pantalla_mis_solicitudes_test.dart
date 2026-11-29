@@ -16,7 +16,9 @@ import 'package:app/solicitudes/solicitudes_api.dart';
 
 const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 
-Map<String, Object?> _solicitud(int id, String estado, {
+Map<String, Object?> _solicitud(
+  int id,
+  String estado, {
   String? motivo,
   String? mensaje,
   String tipo = 'vacaciones',
@@ -57,7 +59,8 @@ String _sesion() => jsonEncode({
   'activo': true,
 });
 
-http.Response _json(Object? cuerpo, [int estado = 200]) => http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
+http.Response _json(Object? cuerpo, [int estado = 200]) =>
+    http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
 
 /// Cliente simulado: sesión colaborador, `mias` con las solicitudes dadas y las escrituras que indique `alEscribir`.
 MockClient _cliente(
@@ -74,11 +77,24 @@ MockClient _cliente(
       case '/api/solicitudes/mias':
         return _json(solicitudes);
       case '/api/solicitudes/disponibilidad':
-        return _json({'departamento_id': 1, 'limite_por_dia': 1, 'limite_por_hora': 1, 'dias': [], 'franjas_llenas': []});
+        return _json({
+          'departamento_id': 1,
+          'limite_por_dia': 1,
+          'limite_por_hora': 1,
+          'dias': [],
+          'franjas_llenas': [],
+        });
       case '/api/saldo/mio':
         return _json({
           'fecha_ingreso': '2026-01-05',
-          'saldo': {'acumulados': '30', 'tomados': '0', 'en_tramite': '0', 'ajustes': '0', 'disponibles': '30', 'disponibles_enteros': 30},
+          'saldo': {
+            'acumulados': '30',
+            'tomados': '0',
+            'en_tramite': '0',
+            'ajustes': '0',
+            'disponibles': '30',
+            'disponibles_enteros': 30,
+          },
           'ajustes': [],
         });
     }
@@ -107,8 +123,22 @@ void main() {
       'limite_por_dia': 1,
       'limite_por_hora': 1,
       'dias': [
-        {'fecha': '2027-03-03', 'laborable': true, 'feriado': false, 'lleno': true, 'hora_entrada': '08:00', 'hora_salida': '17:00'},
-        {'fecha': '2027-03-06', 'laborable': false, 'feriado': false, 'lleno': false, 'hora_entrada': null, 'hora_salida': null},
+        {
+          'fecha': '2027-03-03',
+          'laborable': true,
+          'feriado': false,
+          'lleno': true,
+          'hora_entrada': '08:00',
+          'hora_salida': '17:00',
+        },
+        {
+          'fecha': '2027-03-06',
+          'laborable': false,
+          'feriado': false,
+          'lleno': false,
+          'hora_entrada': null,
+          'hora_salida': null,
+        },
       ],
       'franjas_llenas': [],
     });
@@ -138,7 +168,11 @@ void main() {
     final registro = <String>[];
     final cuerpos = <String>[];
     final red = _cliente(registro, [], cuerpos: cuerpos);
-    await _abrirPantalla(tester, red, rangoDePrueba: DateTimeRange(start: DateTime(2027, 3, 1), end: DateTime(2027, 3, 5)));
+    await _abrirPantalla(
+      tester,
+      red,
+      rangoDePrueba: DateTimeRange(start: DateTime(2027, 3, 1), end: DateTime(2027, 3, 5)),
+    );
     registro.clear();
 
     await tester.tap(find.text('Nueva solicitud'));
@@ -146,7 +180,12 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
     await tester.pumpAndSettle();
 
-    expect(registro, ['GET /api/solicitudes/disponibilidad', 'GET /api/saldo/mio', 'POST /api/solicitudes', 'GET /api/solicitudes/mias']);
+    expect(registro, [
+      'GET /api/solicitudes/disponibilidad',
+      'GET /api/saldo/mio',
+      'POST /api/solicitudes',
+      'GET /api/solicitudes/mias',
+    ]);
     final cuerpo = jsonDecode(cuerpos.single) as Map<String, dynamic>;
     expect(cuerpo['tipo'], 'vacaciones');
     expect(cuerpo['fecha_inicio'], '2027-03-01');
@@ -156,12 +195,12 @@ void main() {
 
   testWidgets('dia_no_disponible_muestra_el_mensaje_de_la_api', (tester) async {
     const mensaje = 'El día 03/03/2027 ya no tiene cupo en tu departamento. Ajusta las fechas.';
-    final red = _cliente(
-      [],
-      [],
-      alEscribir: (_) => _json({'error': 'dia_no_disponible', 'mensaje': mensaje}, 409),
+    final red = _cliente([], [], alEscribir: (_) => _json({'error': 'dia_no_disponible', 'mensaje': mensaje}, 409));
+    await _abrirPantalla(
+      tester,
+      red,
+      rangoDePrueba: DateTimeRange(start: DateTime(2027, 3, 1), end: DateTime(2027, 3, 5)),
     );
-    await _abrirPantalla(tester, red, rangoDePrueba: DateTimeRange(start: DateTime(2027, 3, 1), end: DateTime(2027, 3, 5)));
 
     await tester.tap(find.text('Nueva solicitud'));
     await tester.pumpAndSettle();
@@ -226,7 +265,12 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
     await tester.pumpAndSettle();
 
-    expect(registro, ['GET /api/solicitudes/disponibilidad', 'GET /api/saldo/mio', 'PUT /api/solicitudes/7', 'GET /api/solicitudes/mias']);
+    expect(registro, [
+      'GET /api/solicitudes/disponibilidad',
+      'GET /api/saldo/mio',
+      'PUT /api/solicitudes/7',
+      'GET /api/solicitudes/mias',
+    ]);
     final cuerpo = jsonDecode(cuerpos.single) as Map<String, dynamic>;
     expect(cuerpo['fecha_inicio'], '2027-03-01');
     expect(cuerpo['fecha_fin'], '2027-03-05');

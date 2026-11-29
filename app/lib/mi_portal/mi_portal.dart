@@ -1,5 +1,5 @@
 // Widget de presentación: "Mi portal", la parte de Inicio para quien solicita días. Muestra el saldo de vacaciones,
-// las acciones rápidas, las últimas solicitudes y los ajustes de RRHH. Pide los datos solo cuando se muestra.
+// los accesos rápidos, las últimas solicitudes y los ajustes de RRHH. Pide los datos solo cuando se muestra.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,10 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../saldo/lista_ajustes.dart';
 import '../saldo/mi_saldo.dart';
 import '../saldo/saldo_api.dart';
-import '../solicitudes/formulario_solicitud.dart';
-import '../solicitudes/mis_solicitudes.dart';
 import '../tema/tema.dart';
 import '../usuarios/roles.dart';
+import 'tarjeta_con_titulo.dart';
 import 'tarjetas_saldo.dart';
 import 'ultimas_solicitudes.dart';
 
@@ -48,19 +47,11 @@ class MiPortal extends ConsumerWidget {
   }
 }
 
-class _ContenidoSaldo extends ConsumerWidget {
+class _ContenidoSaldo extends StatelessWidget {
   final DetalleSaldo detalle;
   final String rol;
 
   const _ContenidoSaldo({required this.detalle, required this.rol});
-
-  /// Abre el formulario ahí mismo; si se envió algo, el saldo y las últimas solicitudes se piden de nuevo.
-  Future<void> _nuevaSolicitud(BuildContext context, WidgetRef ref) async {
-    final envio = await showDialog<bool>(context: context, builder: (_) => const FormularioSolicitud());
-    if (envio != true) return;
-    ref.invalidate(misSolicitudesProvider);
-    await ref.read(miSaldoProvider.notifier).recargar();
-  }
 
   /// Nota bajo las tarjetas: falta la fecha de ingreso, o cuánto suman los ajustes de RRHH.
   String? get _nota {
@@ -70,23 +61,18 @@ class _ContenidoSaldo extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final nota = _nota;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TarjetasSaldo(saldo: detalle.saldo),
+        TarjetasSaldo(saldo: detalle.saldo, acumula: detalle.fechaIngreso != null),
         if (nota != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(nota)),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
           runSpacing: 8,
           children: [
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-              onPressed: () => _nuevaSolicitud(context, ref),
-              child: const Text('Nueva solicitud'),
-            ),
             OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: tamanoBotonDialogo),
               onPressed: () => context.go('/solicitudes'),
@@ -117,13 +103,6 @@ class _Ajustes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Ajustes de saldo', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(margin: EdgeInsets.zero, child: ListaAjustes(ajustes: ajustes)),
-      ],
-    );
+    return TarjetaConTitulo(titulo: 'Ajustes de saldo', hijo: ListaAjustes(ajustes: ajustes));
   }
 }

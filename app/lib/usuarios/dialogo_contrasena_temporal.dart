@@ -91,10 +91,7 @@ class _EstadoDialogoContrasenaTemporal extends ConsumerState<DialogoContrasenaTe
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancelar'),
-        ),
+        TextButton(onPressed: _enviando ? null : () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
           onPressed: _enviando ? null : _guardar,

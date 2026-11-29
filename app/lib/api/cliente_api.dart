@@ -31,8 +31,7 @@ class ClienteApi {
   /// Va como callback para que este archivo no dependa de Riverpod.
   final void Function()? alNoAutenticado;
 
-  ClienteApi({http.Client? cliente, this._base = '/api', this.alNoAutenticado})
-      : _cliente = cliente ?? http.Client();
+  ClienteApi({http.Client? cliente, this._base = '/api', this.alNoAutenticado}) : _cliente = cliente ?? http.Client();
 
   Future<dynamic> get(String ruta) => _enviar('GET', ruta);
 
@@ -72,11 +71,7 @@ class ClienteApi {
         mensaje: json['mensaje'] as String,
       );
     } catch (_) {
-      return ErrorApi(
-        estado: respuesta.statusCode,
-        codigo: 'desconocido',
-        mensaje: _mensajeInesperado,
-      );
+      return ErrorApi(estado: respuesta.statusCode, codigo: 'desconocido', mensaje: _mensajeInesperado);
     }
   }
 }

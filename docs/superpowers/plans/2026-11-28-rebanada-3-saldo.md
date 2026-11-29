@@ -59,7 +59,7 @@ QA/pruebas/06-saldo-de-vacaciones.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 
 ---
 
-### Task 1: Esquema y reglas puras del saldo
+### ✓ Task 1: Esquema y reglas puras del saldo
 
 **Files:** Create `api/migrations/0004_saldo.sql`, `api/src/saldo/{mod,reglas}.rs`; Modify `api/src/lib.rs`.
 
@@ -76,13 +76,13 @@ QA/pruebas/06-saldo-de-vacaciones.spec.ts, QA/ayudas/{pantallas,entorno}.ts
   - `validar_dias_de_ajuste(dias: Decimal) -> Result<Decimal, ErrorApi>` (400 `dias_invalidos`, *"Los días deben ser distintos de 0, entre −365 y 365, con máximo 2 decimales."*).
   - `validar_fecha_ingreso(fecha, hoy) -> Result<NaiveDate, ErrorApi>` (400 `fecha_ingreso_invalida`).
 
-- [ ] **Step 1: Pruebas unitarias** en `reglas.rs`: `acumula_un_dia_cada_once` (0, 10→0.909…, 11→1, 330→30), `sin_fecha_o_futura_no_acumula`, `dias_calendario_incluye_fin_de_semana_y_ambos_extremos` (2027-03-01..07 = 7; un día = 1), `formula_completa` (ingreso hace 330 días, tomados 10, ajustes 2.5 → 22.5; en trámite 5 no resta), `aviso_redondea_hacia_abajo` (8.64 y 15 → 8, 15, −7, negativo; 15 y 15 → 0, no negativo; −0.5 y 1 → −1, 1, −2), `ajuste_valido_e_invalido` (0, 365.01, −365.01, 1.005 fallan; −3, 12.5, 365 pasan), `fecha_de_ingreso_valida_e_invalida`.
-- [ ] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test saldo`.
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr** — verde.
-- [ ] **Step 5: Commit** — `feat(api): esquema de ajustes y reglas puras del saldo de vacaciones`.
+- [x] **Step 1: Pruebas unitarias** en `reglas.rs`: `acumula_un_dia_cada_once` (0, 10→0.909…, 11→1, 330→30), `sin_fecha_o_futura_no_acumula`, `dias_calendario_incluye_fin_de_semana_y_ambos_extremos` (2027-03-01..07 = 7; un día = 1), `formula_completa` (ingreso hace 330 días, tomados 10, ajustes 2.5 → 22.5; en trámite 5 no resta), `aviso_redondea_hacia_abajo` (8.64 y 15 → 8, 15, −7, negativo; 15 y 15 → 0, no negativo; −0.5 y 1 → −1, 1, −2), `ajuste_valido_e_invalido` (0, 365.01, −365.01, 1.005 fallan; −3, 12.5, 365 pasan), `fecha_de_ingreso_valida_e_invalida`.
+- [x] **Step 2: Correr y ver que fallan** — `docker compose run --rm rust cargo test saldo`.
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr** — verde.
+- [x] **Step 5: Commit** — `feat(api): esquema de ajustes y reglas puras del saldo de vacaciones`.
 
-### Task 2: API de mi saldo, empleados y ajustes
+### ✓ Task 2: API de mi saldo, empleados y ajustes
 
 **Files:** Create `api/src/saldo/{modelo,repo,servicio,rutas}.rs`, `api/tests/saldo.rs`; Modify `api/src/app.rs`.
 
@@ -94,7 +94,7 @@ QA/pruebas/06-saldo-de-vacaciones.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 - `PUT /api/empleados/{id}/datos-laborales` (RRHH) `{ fecha_ingreso?, salario_mensual? }` → el empleado. Reutiliza `usuarios::servicio::editar` (audita `usuario_editado`) tras validar que sea empleado, que no sea uno mismo (403 `Prohibido` no sirve: usar 409 `datos_propios`, *"Tus propios datos laborales los cambia el Administrador."*) y `validar_fecha_ingreso`.
 - `saldo::repo::saldos_de(conexion, ids: &[u64]) -> HashMap<u64, DatosDeSaldo>` (fecha_ingreso, tomados, en_tramite, ajustes) con subconsultas agregadas por persona; `saldo::servicio::saldo_de(conexion, usuario_id) -> Saldo` para reutilizar en la Tarea 3.
 
-- [ ] **Step 1: Pruebas de integración** en `api/tests/saldo.rs` (ayudantes de `comun/solicitudes.rs`; la fecha de ingreso se fija con SQL relativa a `hoy_en_panama()` para que las cifras no caduquen):
+- [x] **Step 1: Pruebas de integración** en `api/tests/saldo.rs` (ayudantes de `comun/solicitudes.rs`; la fecha de ingreso se fija con SQL relativa a `hoy_en_panama()` para que las cifras no caduquen):
   - `mi_saldo_desde_la_fecha_de_ingreso` (ingreso hace 330 días → acumulados `"30"`, disponibles `"30"`).
   - `vacaciones_pendientes_son_en_tramite_y_aprobadas_tomadas` (2027-03-01..07 → en_tramite 7 → aprobada: tomados 7, disponibles 23; permiso de día aprobado no cambia nada).
   - `cancelar_una_aprobada_devuelve_los_dias`; `rechazada_sale_de_tramite`.
@@ -108,22 +108,22 @@ QA/pruebas/06-saldo-de-vacaciones.spec.ts, QA/ayudas/{pantallas,entorno}.ts
   - `empleados_paginados_y_con_busqueda` (incluye `%` literal que no encuentra a todos; gerencia, admin e inactivos no aparecen; saldos correctos de cada uno).
   - `rrhh_completa_datos_laborales_pero_no_los_suyos` (futura → 400; suyos → 409 `datos_propios`; audita `usuario_editado`).
   - `dos_de_rrhh_se_ajustan_a_la_vez` (`tokio::join!`, 20 rondas; ambos 201 y suma correcta).
-- [ ] **Step 2: Correr y ver que fallan.**
-- [ ] **Step 3: Implementar.**
-- [ ] **Step 4: Correr** — `cargo test` completo y clippy sin avisos.
-- [ ] **Step 5: Commit** — `feat(api): mi saldo, empleados y ajustes manuales con auditoría`.
+- [x] **Step 2: Correr y ver que fallan.**
+- [x] **Step 3: Implementar.**
+- [x] **Step 4: Correr** — `cargo test` completo y clippy sin avisos.
+- [x] **Step 5: Commit** — `feat(api): mi saldo, empleados y ajustes manuales con auditoría`.
 
-### Task 3: Advertencia de saldo en las bandejas
+### ✓ Task 3: Advertencia de saldo en las bandejas
 
 **Files:** Modify `api/src/solicitudes/{aprobaciones,modelo,rutas}.rs`, `api/tests/aprobaciones.rs`.
 
 **Interfaces (produce):** las dos bandejas agregan `aviso_saldo: AvisoSaldo | null` (solo vacaciones). La del supervisor pasa a `Vec<SolicitudParaSupervisor>` (`#[serde(flatten)] solicitud` + `aviso_saldo`). Los saldos se piden **una vez** con `saldo::repo::saldos_de` para todas las personas de la bandeja.
 
-- [ ] **Step 1: Pruebas** en `aprobaciones.rs`: `supervisor_ve_aviso_de_saldo_negativo` (ingreso hace 95 días = 8.63 y pide 15 días → `{8, 15, -7, true}`), `rrhh_ve_aviso_de_saldo` (suficiente → `negativo: false`), `permiso_no_trae_aviso_de_saldo`, `aprobar_con_saldo_negativo_se_permite` (200 y disponibles negativos en `/api/saldo/mio`), `rrhh_se_autoaprueba_con_saldo_negativo`.
-- [ ] **Step 2: Correr y ver que fallan.** — [ ] **Step 3: Implementar.** — [ ] **Step 4: `cargo test` completo y clippy.**
-- [ ] **Step 5: Commit** — `feat(api): advertencia de saldo en las bandejas`.
+- [x] **Step 1: Pruebas** en `aprobaciones.rs`: `supervisor_ve_aviso_de_saldo_negativo` (ingreso hace 95 días = 8.63 y pide 15 días → `{8, 15, -7, true}`), `rrhh_ve_aviso_de_saldo` (suficiente → `negativo: false`), `permiso_no_trae_aviso_de_saldo`, `aprobar_con_saldo_negativo_se_permite` (200 y disponibles negativos en `/api/saldo/mio`), `rrhh_se_autoaprueba_con_saldo_negativo`.
+- [x] **Step 2: Correr y ver que fallan.** — [x] **Step 3: Implementar.** — [x] **Step 4: `cargo test` completo y clippy.**
+- [x] **Step 5: Commit** — `feat(api): advertencia de saldo en las bandejas`.
 
-### Task 4: Web — Mi portal y advertencia de saldo
+### ✓ Task 4: Web — Mi portal y advertencia de saldo
 
 **Files:** Create `app/lib/saldo/{saldo_api,mi_saldo}.dart`, `app/lib/mi_portal/{mi_portal,tarjetas_saldo}.dart`, `app/test/mi_portal/mi_portal_test.dart`, `app/test/saldo/saldo_api_test.dart`; Modify `inicio/pantalla_inicio.dart`, `solicitudes/{solicitudes_api,formulario_solicitud,dialogo_aprobar,pantalla_aprobaciones}.dart` y sus pruebas.
 
@@ -133,26 +133,26 @@ QA/pruebas/06-saldo-de-vacaciones.spec.ts, QA/ayudas/{pantallas,entorno}.ts
 - **Formulario:** al abrir pide también el saldo; en vacaciones con fechas muestra *"Días solicitados: N."* y, si quedaría negativo, la advertencia resaltada (no bloquea el envío). Si el saldo no carga, el formulario funciona igual sin la advertencia.
 - **Bandejas:** columna *Saldo* (texto solo en vacaciones; color de error si es negativo) y recuadro en *Aprobar* si `negativo`.
 
-- [ ] **Step 1: Pruebas de widgets:** `texto_de_la_advertencia` (exacto, con `−`), `mi_portal_muestra_los_cuatro_numeros`, `mi_portal_avisa_sin_fecha_de_ingreso`, `gerencia_y_admin_no_piden_saldo`, `formulario_advierte_saldo_negativo_y_deja_enviar`, `formulario_funciona_si_el_saldo_falla`, `permiso_no_muestra_saldo`, `bandeja_muestra_saldo_y_dialogo_advierte`, `error_de_saldo_permite_reintentar`.
-- [ ] **Step 2: Ver que fallan.** — [ ] **Step 3: Implementar.** — [ ] **Step 4: `flutter test` y `flutter analyze` sin avisos.**
-- [ ] **Step 5: Commit** — `feat(app): Mi portal y advertencia de saldo`.
+- [x] **Step 1: Pruebas de widgets:** `texto_de_la_advertencia` (exacto, con `−`), `mi_portal_muestra_los_cuatro_numeros`, `mi_portal_avisa_sin_fecha_de_ingreso`, `gerencia_y_admin_no_piden_saldo`, `formulario_advierte_saldo_negativo_y_deja_enviar`, `formulario_funciona_si_el_saldo_falla`, `permiso_no_muestra_saldo`, `bandeja_muestra_saldo_y_dialogo_advierte`, `error_de_saldo_permite_reintentar`.
+- [x] **Step 2: Ver que fallan.** — [x] **Step 3: Implementar.** — [x] **Step 4: `flutter test` y `flutter analyze` sin avisos.**
+- [x] **Step 5: Commit** — `feat(app): Mi portal y advertencia de saldo`.
 
-### Task 5: Web — Empleados (RRHH)
+### ✓ Task 5: Web — Empleados (RRHH)
 
 **Files:** Create `app/lib/empleados/*.dart`, `app/test/empleados/pantalla_empleados_test.dart`; Modify `navegacion/{rutas,barra_superior}.dart` y sus pruebas.
 
 **Interfaces (produce):** ruta `/empleados` (`rolesConAccesoAOrganizacion`), entrada *Empleados* dentro del desplegable *Organización*. Tabla paginada *Nombre, Cédula, Departamento, Ingreso, Salario, Disponibles, Tomados, En trámite, Acciones* con campo *Buscar*; *Datos laborales* (oculto en la propia fila) y *Ajustar saldo* (campos *Días (+ suma, − resta)* y *Motivo*, vista del resultado *"Quedará en N días."*, historial de ajustes). Acepta coma o punto decimal. Ante 400/409 muestra el mensaje de la API en el diálogo.
 
-- [ ] **Step 1: Pruebas:** `lista_empleados_con_saldo`, `ajustar_envia_dias_y_motivo_y_recarga`, `ajustar_sin_motivo_no_envia`, `coma_decimal_se_envia_como_punto`, `error_de_la_api_se_ve_en_el_dialogo`, `datos_laborales_envia_solo_lo_cambiado`, `rrhh_no_ve_datos_laborales_en_su_fila`, `buscar_pide_la_primera_pagina`, `colaborador_no_entra_a_empleados`.
-- [ ] **Step 2–4:** ver que fallan, implementar, `flutter test` y `flutter analyze`.
-- [ ] **Step 5: Commit** — `feat(app): empleados, datos laborales y ajustes de saldo`.
+- [x] **Step 1: Pruebas:** `lista_empleados_con_saldo`, `ajustar_envia_dias_y_motivo_y_recarga`, `ajustar_sin_motivo_no_envia`, `coma_decimal_se_envia_como_punto`, `error_de_la_api_se_ve_en_el_dialogo`, `datos_laborales_envia_solo_lo_cambiado`, `rrhh_no_ve_datos_laborales_en_su_fila`, `buscar_pide_la_primera_pagina`, `colaborador_no_entra_a_empleados`.
+- [x] **Step 2–4:** ver que fallan, implementar, `flutter test` y `flutter analyze`.
+- [x] **Step 5: Commit** — `feat(app): empleados, datos laborales y ajustes de saldo`.
 
-### Task 6: QA de punta a punta, documentación y verificación final
+### ✓ Task 6: QA de punta a punta, documentación y verificación final
 
 **Files:** Create `QA/pruebas/06-saldo-de-vacaciones.spec.ts`; Modify `QA/ayudas/{pantallas,entorno}.ts`, `README.md`, este plan.
 
-- [ ] **Step 1: Recorrido** (en serie, personas propias con cédulas y correos nuevos, departamento *Bodega*): el Admin crea RRHH, supervisora y colaborador sin fecha de ingreso; el colaborador ve el aviso de fecha de ingreso; RRHH registra la fecha de ingreso (hoy − 110 días → 10 acumulados) desde *Empleados*; el colaborador pide vacaciones de 15 días y ve *"Saldo actual: 10. Solicita: 15. Quedaría en −5."*; la supervisora y RRHH ven la advertencia y aprueban; el portal muestra −5 disponibles y 15 tomados; RRHH ajusta +12.5 con motivo → 7.5 y el historial se ve en el portal; el colaborador cancela → 22.5. La auditoría contiene `saldo_ajustado` y `usuario_editado`.
-- [ ] **Step 2: `.\QA\correr.ps1`** — pruebas 01–06 en verde.
-- [ ] **Step 3: Verificación final** — `cargo test`, clippy, `cargo deny check`, `flutter test`, `flutter analyze`.
-- [ ] **Step 4: README** (qué se puede hacer en la rebanada 3), ✓ en este plan y en la issue #4.
-- [ ] **Step 5: Commit** — `test(qa): recorrido del saldo de vacaciones de punta a punta`; push y PR con "Closes #4".
+- [x] **Step 1: Recorrido** (en serie, personas propias con cédulas y correos nuevos, departamento *Bodega*): el Admin crea RRHH, supervisora y colaborador sin fecha de ingreso; el colaborador ve el aviso de fecha de ingreso; RRHH registra la fecha de ingreso (hoy − 110 días → 10 acumulados) desde *Empleados*; el colaborador pide vacaciones de 15 días y ve *"Saldo actual: 10. Solicita: 15. Quedaría en −5."*; la supervisora y RRHH ven la advertencia y aprueban; el portal muestra −5 disponibles y 15 tomados; RRHH ajusta +12.5 con motivo → 7.5 y el historial se ve en el portal; el colaborador cancela → 22.5. La auditoría contiene `saldo_ajustado` y `usuario_editado`.
+- [x] **Step 2: `.\QA\correr.ps1`** — pruebas 01–06 en verde.
+- [x] **Step 3: Verificación final** — `cargo test`, clippy, `cargo deny check`, `flutter test`, `flutter analyze`.
+- [x] **Step 4: README** (qué se puede hacer en la rebanada 3), ✓ en este plan y en la issue #4.
+- [x] **Step 5: Commit** — `test(qa): recorrido del saldo de vacaciones de punta a punta`; push y PR con "Closes #4".

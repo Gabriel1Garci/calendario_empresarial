@@ -60,7 +60,8 @@ String _sesion(String rol) => jsonEncode({
   'activo': true,
 });
 
-http.Response _json(Object? cuerpo, [int estado = 200]) => http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
+http.Response _json(Object? cuerpo, [int estado = 200]) =>
+    http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
 
 /// Cliente simulado: sesión con el rol dado, la bandeja indicada y las escrituras que resuelva `alEscribir`.
 MockClient _cliente(
@@ -191,7 +192,9 @@ void main() {
     final registro = <String>[];
     final red = _cliente(
       'rrhh',
-      [_solicitud(5, orden: 1, aviso: {'fecha': '2027-03-03', 'franja': null, 'personas': 1})],
+      [
+        _solicitud(5, orden: 1, aviso: {'fecha': '2027-03-03', 'franja': null, 'personas': 1}),
+      ],
       registro: registro,
       alEscribir: (_) => _json({'error': 'cupo_lleno', 'mensaje': mensaje}, 409),
     );

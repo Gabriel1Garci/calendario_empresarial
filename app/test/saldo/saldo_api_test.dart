@@ -21,7 +21,12 @@ void main() {
   });
 
   test('fromJson_lee_el_aviso_de_la_api', () {
-    final aviso = AvisoSaldo.fromJson({'saldo_actual': 8, 'dias_solicitados': 15, 'saldo_resultante': -7, 'negativo': true});
+    final aviso = AvisoSaldo.fromJson({
+      'saldo_actual': 8,
+      'dias_solicitados': 15,
+      'saldo_resultante': -7,
+      'negativo': true,
+    });
     expect(aviso.texto, 'Saldo actual: 8. Solicita: 15. Quedaría en −7.');
   });
 

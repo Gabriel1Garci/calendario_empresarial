@@ -24,10 +24,6 @@ class AplicacionGestio extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return MaterialApp.router(
-      title: 'Gestio Libre',
-      theme: temaGestio(),
-      routerConfig: ref.watch(rutasProvider),
-    );
+    return MaterialApp.router(title: 'Gestio Libre', theme: temaGestio(), routerConfig: ref.watch(rutasProvider));
   }
 }

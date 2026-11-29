@@ -34,7 +34,8 @@ class _EstadoDialogoRechazar extends ConsumerState<DialogoRechazar> {
     super.dispose();
   }
 
-  String? _motivoObligatorio(String? valor) => (valor?.trim().isEmpty ?? true) ? 'Escribe el motivo del rechazo.' : null;
+  String? _motivoObligatorio(String? valor) =>
+      (valor?.trim().isEmpty ?? true) ? 'Escribe el motivo del rechazo.' : null;
 
   Future<void> _rechazar() async {
     if (!_clave.currentState!.validate()) return;
@@ -92,7 +93,10 @@ class _EstadoDialogoRechazar extends ConsumerState<DialogoRechazar> {
         if (_recargarAlCerrar)
           TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Cerrar'))
         else ...[
-          TextButton(onPressed: _enviando ? null : () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
             onPressed: _enviando ? null : _rechazar,

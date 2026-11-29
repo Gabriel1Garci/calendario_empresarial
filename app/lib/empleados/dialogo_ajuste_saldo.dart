@@ -87,7 +87,9 @@ class _EstadoDialogoAjusteSaldo extends ConsumerState<DialogoAjusteSaldo> {
       _error = null;
     });
     try {
-      await ref.read(empleadosApiProvider).ajustar(widget.empleado.id, dias: _diasValidos!, motivo: _motivo.text.trim());
+      await ref
+          .read(empleadosApiProvider)
+          .ajustar(widget.empleado.id, dias: _diasValidos!, motivo: _motivo.text.trim());
       if (mounted) Navigator.of(context).pop(true);
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _error = error.mensaje);
@@ -128,7 +130,8 @@ class _EstadoDialogoAjusteSaldo extends ConsumerState<DialogoAjusteSaldo> {
                   maxLength: _largoMaximoMotivo,
                   maxLines: 2,
                   decoration: const InputDecoration(labelText: 'Motivo'),
-                  validator: (texto) => (texto == null || texto.trim().isEmpty) ? 'Escribe el motivo del ajuste.' : null,
+                  validator: (texto) =>
+                      (texto == null || texto.trim().isEmpty) ? 'Escribe el motivo del ajuste.' : null,
                 ),
                 if (historial != null && historial.isNotEmpty) ...[
                   const SizedBox(height: 8),

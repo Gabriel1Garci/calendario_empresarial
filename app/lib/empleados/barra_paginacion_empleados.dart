@@ -38,7 +38,9 @@ class BarraPaginacionEmpleados extends ConsumerWidget {
             value: _opcionesPorPagina.contains(pagina.porPagina) ? pagina.porPagina : 20,
             underline: const SizedBox.shrink(),
             isDense: true,
-            items: [for (final cantidad in _opcionesPorPagina) DropdownMenuItem(value: cantidad, child: Text('$cantidad'))],
+            items: [
+              for (final cantidad in _opcionesPorPagina) DropdownMenuItem(value: cantidad, child: Text('$cantidad')),
+            ],
             onChanged: (valor) {
               if (valor != null) notifier.cambiarPorPagina(valor);
             },

@@ -30,7 +30,10 @@ class PantallaAprobaciones extends ConsumerWidget {
             children: [
               const Text('No se pudo cargar la bandeja.'),
               const SizedBox(height: 12),
-              TextButton(onPressed: () => ref.read(bandejaProvider.notifier).recargar(), child: const Text('Reintentar')),
+              TextButton(
+                onPressed: () => ref.read(bandejaProvider.notifier).recargar(),
+                child: const Text('Reintentar'),
+              ),
             ],
           ),
         ),
@@ -100,7 +103,10 @@ class _Contenido extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(esRrhh ? 'Aprobación final de RRHH' : 'Bandeja del supervisor', style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            esRrhh ? 'Aprobación final de RRHH' : 'Bandeja del supervisor',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           const SizedBox(height: 16),
           if (solicitudes.isEmpty)
             const Text('No hay solicitudes pendientes.')

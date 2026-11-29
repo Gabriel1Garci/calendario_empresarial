@@ -234,7 +234,9 @@ class SolicitudesApi {
 
   /// Días y franjas llenas del departamento entre dos fechas.
   Future<Disponibilidad> disponibilidad(DateTime desde, DateTime hasta) async {
-    final json = await _api.get('/solicitudes/disponibilidad?desde=${fechaParaApi(desde)}&hasta=${fechaParaApi(hasta)}');
+    final json = await _api.get(
+      '/solicitudes/disponibilidad?desde=${fechaParaApi(desde)}&hasta=${fechaParaApi(hasta)}',
+    );
     return Disponibilidad.fromJson(json as Map<String, dynamic>);
   }
 
@@ -254,7 +256,8 @@ class SolicitudesApi {
   Future<void> aprobarSupervisor(int id, {bool? conGoce}) =>
       _api.post('/solicitudes/$id/aprobar-supervisor', {'con_goce': ?conGoce});
 
-  Future<void> aprobarRrhh(int id, {bool? conGoce}) => _api.post('/solicitudes/$id/aprobar-rrhh', {'con_goce': ?conGoce});
+  Future<void> aprobarRrhh(int id, {bool? conGoce}) =>
+      _api.post('/solicitudes/$id/aprobar-rrhh', {'con_goce': ?conGoce});
 
   Future<void> rechazar(int id, String motivo) => _api.post('/solicitudes/$id/rechazar', {'motivo': motivo});
 }

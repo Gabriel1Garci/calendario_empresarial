@@ -168,7 +168,8 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
   Future<DateTime?> _elegirDia({required DateTime primero, DateTime? actual}) {
     // La fecha actual solo sirve de inicio si está dentro de la ventana y se puede elegir (el selector lo exige).
     final ultimo = _hoy.add(const Duration(days: _diasPorAdelante));
-    final inicial = (actual != null &&
+    final inicial =
+        (actual != null &&
             !actual.isBefore(primero) &&
             !actual.isAfter(ultimo) &&
             (_disponibilidad?.seleccionable(actual, _tipo) ?? true))
@@ -221,9 +222,9 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
 
   /// Guarda la hora de inicio y limpia la de fin si dejó de ser posterior a ella.
   void _cambiarHoraDeInicio(String? hora) => setState(() {
-        _horaInicio = hora;
-        if (!_horasDeFin.contains(_horaFin)) _horaFin = null;
-      });
+    _horaInicio = hora;
+    if (!_horasDeFin.contains(_horaFin)) _horaFin = null;
+  });
 
   /// Franjas de 30 minutos elegidas ("HH:MM") que ya están llenas.
   List<String> get _franjasLlenasElegidas {
@@ -265,7 +266,9 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     if (!_clave.currentState!.validate()) return;
     final lleno = _primerDiaLleno();
     if (lleno != null) {
-      setState(() => _error = 'El día ${fechaParaPersonas(lleno)} ya no tiene cupo en tu departamento. Ajusta las fechas.');
+      setState(
+        () => _error = 'El día ${fechaParaPersonas(lleno)} ya no tiene cupo en tu departamento. Ajusta las fechas.',
+      );
       return;
     }
     setState(() {

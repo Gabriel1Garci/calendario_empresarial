@@ -74,7 +74,8 @@ class _EstadoDialogoAprobar extends ConsumerState<DialogoAprobar> {
               Text(solicitud.solicitante.nombre, style: Theme.of(context).textTheme.titleMedium),
               Text('${solicitud.departamento.nombre} · ${etiquetasDeTipoSolicitud[solicitud.tipo] ?? solicitud.tipo}'),
               Text(solicitud.textoDeFechas),
-              if (solicitud.comentario != null && solicitud.comentario!.isNotEmpty) Text('Comentario: ${solicitud.comentario}'),
+              if (solicitud.comentario != null && solicitud.comentario!.isNotEmpty)
+                Text('Comentario: ${solicitud.comentario}'),
               if (_esPermiso)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -121,7 +122,10 @@ class _EstadoDialogoAprobar extends ConsumerState<DialogoAprobar> {
         if (_recargarAlCerrar)
           TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Cerrar'))
         else ...[
-          TextButton(onPressed: _enviando ? null : () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
             onPressed: _enviando ? null : _aprobar,

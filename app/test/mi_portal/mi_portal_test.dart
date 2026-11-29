@@ -29,7 +29,8 @@ String _sesion(String rol) => jsonEncode({
   'activo': true,
 });
 
-http.Response _json(Object? cuerpo, [int estado = 200]) => http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
+http.Response _json(Object? cuerpo, [int estado = 200]) =>
+    http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
 
 Map<String, Object?> _saldo({
   String? fechaIngreso = '2026-01-05',
@@ -110,7 +111,13 @@ void main() {
       saldo: _saldo(
         ajustes: '12.5',
         historial: [
-          {'id': 1, 'dias': '12.5', 'motivo': 'Saldo inicial', 'registrado_por': 'Ana Prueba', 'creado_en': '2027-01-10T15:00:00.000'},
+          {
+            'id': 1,
+            'dias': '12.5',
+            'motivo': 'Saldo inicial',
+            'registrado_por': 'Ana Prueba',
+            'creado_en': '2027-01-10T15:00:00.000',
+          },
         ],
       ),
       solicitudes: [_solicitud(1)],
@@ -158,6 +165,8 @@ void main() {
       find.text('Recursos Humanos aún no registra tu fecha de ingreso: todavía no acumulas días.'),
       findsOneWidget,
     );
+    // La tarjeta no puede decir lo contrario que el aviso.
+    expect(find.text('Acumulas 1 día por cada 11 días.'), findsNothing);
   });
 
   testWidgets('gerencia_y_admin_no_piden_saldo', (tester) async {
@@ -197,7 +206,11 @@ void main() {
   });
 
   testWidgets('a_400_px_de_ancho_se_desplaza_sin_desbordar', (tester) async {
-    await _abrir(tester, _cliente('supervisor', solicitudes: [_solicitud(1), _solicitud(2)]), tamano: const Size(400, 700));
+    await _abrir(
+      tester,
+      _cliente('supervisor', solicitudes: [_solicitud(1), _solicitud(2)]),
+      tamano: const Size(400, 700),
+    );
 
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(find.text('Últimas solicitudes'), 200, scrollable: find.byType(Scrollable).first);
@@ -211,5 +224,35 @@ void main() {
 
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Tipo de solicitud'), findsOneWidget);
+  });
+
+  testWidgets('a_400_800_y_1400_px_no_desborda_y_las_tarjetas_miden_lo_mismo', (tester) async {
+    for (final tamano in const [Size(400, 900), Size(800, 900), Size(1400, 900)]) {
+      await _abrir(tester, _cliente('supervisor', solicitudes: [_solicitud(1), _solicitud(2)]), tamano: tamano);
+      expect(tester.takeException(), isNull, reason: '$tamano');
+      expect(find.text('Hola, Sara'), findsOneWidget);
+      final alturas = [
+        for (final etiqueta in ['Disponibles', 'Acumulados', 'Tomados', 'En trámite'])
+          tester.getSize(find.ancestor(of: find.text(etiqueta), matching: find.byType(Card)).first).height,
+      ];
+      // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo: en cada fila, la misma altura.
+      final porFila = tamano.width >= 800 ? 4 : 2; // el contenido mide el ancho menos 48 de margen
+      for (var inicio = 0; inicio < 4; inicio += porFila) {
+        expect(alturas.sublist(inicio, inicio + porFila).toSet().length, 1, reason: '$tamano');
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('la tarjeta destacada dibuja la barra y la nota; sin base no hay barra', (tester) async {
+    await _abrir(tester, _cliente('colaborador'));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('Acumulas 1 día por cada 11 días.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    final sinBase = _saldo(disponibles: '0');
+    (sinBase['saldo'] as Map<String, Object?>)['acumulados'] = '0';
+    await _abrir(tester, _cliente('colaborador', saldo: sinBase));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 }

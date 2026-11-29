@@ -94,8 +94,9 @@ class EmpleadosApi {
       DetalleSaldo.fromJson(await _api.get('/empleados/$id') as Map<String, dynamic>);
 
   /// Agrega un ajuste (positivo suma, negativo resta). `dias` va como texto con punto decimal.
-  Future<DetalleSaldo> ajustar(int id, {required String dias, required String motivo}) async =>
-      DetalleSaldo.fromJson(await _api.post('/empleados/$id/ajustes', {'dias': dias, 'motivo': motivo}) as Map<String, dynamic>);
+  Future<DetalleSaldo> ajustar(int id, {required String dias, required String motivo}) async => DetalleSaldo.fromJson(
+    await _api.post('/empleados/$id/ajustes', {'dias': dias, 'motivo': motivo}) as Map<String, dynamic>,
+  );
 
   /// Solo se envían los datos que cambiaron.
   Future<void> cambiarDatosLaborales(int id, {String? fechaIngreso, String? salarioMensual}) =>

@@ -41,10 +41,7 @@ class _EstadoPantallaCambiarContrasena extends ConsumerState<PantallaCambiarCont
       _mensajeError = null;
     });
     try {
-      await ref.read(sesionProvider.notifier).cambiarContrasena(
-            _controladorActual.text,
-            _controladorNueva.text,
-          );
+      await ref.read(sesionProvider.notifier).cambiarContrasena(_controladorActual.text, _controladorNueva.text);
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _mensajeError = error.mensaje);
     } catch (_) {

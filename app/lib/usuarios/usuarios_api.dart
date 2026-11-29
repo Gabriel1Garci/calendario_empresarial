@@ -41,19 +41,19 @@ class UsuarioAdmin {
   });
 
   factory UsuarioAdmin.fromJson(Map<String, dynamic> json) => UsuarioAdmin(
-        id: json['id'] as int,
-        nombre: json['nombre'] as String,
-        apellido: json['apellido'] as String,
-        cedula: json['cedula'] as String,
-        correo: json['correo'] as String,
-        rol: json['rol'] as String,
-        departamentoId: json['departamento_id'] as int?,
-        fechaIngreso: json['fecha_ingreso'] as String?,
-        // Acepta cadena ("1500.00") o número (1500.5) por si la API cambia de formato.
-        salarioMensual: json['salario_mensual']?.toString(),
-        bloqueado: json['bloqueado'] as bool,
-        activo: json['activo'] as bool,
-      );
+    id: json['id'] as int,
+    nombre: json['nombre'] as String,
+    apellido: json['apellido'] as String,
+    cedula: json['cedula'] as String,
+    correo: json['correo'] as String,
+    rol: json['rol'] as String,
+    departamentoId: json['departamento_id'] as int?,
+    fechaIngreso: json['fecha_ingreso'] as String?,
+    // Acepta cadena ("1500.00") o número (1500.5) por si la API cambia de formato.
+    salarioMensual: json['salario_mensual']?.toString(),
+    bloqueado: json['bloqueado'] as bool,
+    activo: json['activo'] as bool,
+  );
 
   String get nombreCompleto => '$nombre $apellido';
 }

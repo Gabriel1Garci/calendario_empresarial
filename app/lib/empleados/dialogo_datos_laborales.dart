@@ -93,7 +93,10 @@ class _EstadoDialogoDatosLaborales extends ConsumerState<DialogoDatosLaborales> 
                 controller: _fechaIngreso,
                 readOnly: true,
                 onTap: _elegirFecha,
-                decoration: const InputDecoration(labelText: 'Fecha de ingreso', suffixIcon: Icon(Icons.calendar_today)),
+                decoration: const InputDecoration(
+                  labelText: 'Fecha de ingreso',
+                  suffixIcon: Icon(Icons.calendar_today),
+                ),
               ),
               TextFormField(
                 controller: _salario,

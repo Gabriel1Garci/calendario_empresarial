@@ -34,7 +34,8 @@ String _sesion(String rol) => jsonEncode({
   'activo': true,
 });
 
-http.Response _json(Object? cuerpo, [int estado = 200]) => http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
+http.Response _json(Object? cuerpo, [int estado = 200]) =>
+    http.Response(jsonEncode(cuerpo), estado, headers: _cabeceras);
 
 Map<String, Object?> _saldo(String disponibles, {String tomados = '0', String enTramite = '0'}) => {
   'acumulados': '30',
@@ -57,10 +58,7 @@ Map<String, Object?> _empleado(int id, String nombre, String cedula, String disp
 };
 
 Map<String, Object?> _pagina({int pagina = 1, int totalPaginas = 1}) => {
-  'empleados': [
-    _empleado(9, 'Sara Jefa', '8-1-200', '30'),
-    _empleado(3, 'Luis Pérez', '8-3-300', '8.64'),
-  ],
+  'empleados': [_empleado(9, 'Sara Jefa', '8-1-200', '30'), _empleado(3, 'Luis Pérez', '8-3-300', '8.64')],
   'pagina': pagina,
   'por_pagina': 20,
   'total': 2,
@@ -72,7 +70,13 @@ Map<String, Object?> _detalle() => {
   'fecha_ingreso': '2026-01-05',
   'saldo': _saldo('8.64'),
   'ajustes': [
-    {'id': 1, 'dias': '2', 'motivo': 'Saldo inicial', 'registrado_por': 'Ana Prueba', 'creado_en': '2027-01-10T15:00:00.000'},
+    {
+      'id': 1,
+      'dias': '2',
+      'motivo': 'Saldo inicial',
+      'registrado_por': 'Ana Prueba',
+      'creado_en': '2027-01-10T15:00:00.000',
+    },
   ],
 };
 
@@ -95,8 +99,8 @@ MockClient _cliente({
   });
 }
 
-Future<void> _abrirPantalla(WidgetTester tester, MockClient red) async {
-  tester.view.physicalSize = const Size(2000, 900);
+Future<void> _abrirPantalla(WidgetTester tester, MockClient red, {Size tamano = const Size(2000, 900)}) async {
+  tester.view.physicalSize = tamano;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -118,7 +122,17 @@ void main() {
   testWidgets('lista_empleados_con_saldo', (tester) async {
     await _abrirPantalla(tester, _cliente());
 
-    for (final titulo in ['Nombre', 'Cédula', 'Departamento', 'Ingreso', 'Salario', 'Disponibles', 'Tomados', 'En trámite', 'Acciones']) {
+    for (final titulo in [
+      'Nombre',
+      'Cédula',
+      'Departamento',
+      'Ingreso',
+      'Salario',
+      'Disponibles',
+      'Tomados',
+      'En trámite',
+      'Acciones',
+    ]) {
       expect(find.text(titulo), findsOneWidget, reason: titulo);
     }
     expect(find.text('Luis Pérez'), findsOneWidget);
@@ -156,7 +170,11 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
     await tester.pumpAndSettle();
 
-    expect(registro, ['GET /api/empleados/3', 'POST /api/empleados/3/ajustes', 'GET /api/empleados?pagina=1&por_pagina=20']);
+    expect(registro, [
+      'GET /api/empleados/3',
+      'POST /api/empleados/3/ajustes',
+      'GET /api/empleados?pagina=1&por_pagina=20',
+    ]);
     expect(jsonDecode(cuerpos.single), {'dias': '12.5', 'motivo': 'Saldo inicial migrado'});
     expect(find.byType(AlertDialog), findsNothing);
   });
@@ -222,7 +240,10 @@ void main() {
   testWidgets('datos_laborales_envia_solo_lo_cambiado', (tester) async {
     final registro = <String>[];
     final cuerpos = <String>[];
-    await _abrirPantalla(tester, _cliente(registro: registro, cuerpos: cuerpos, alEscribir: (_) => _json(<String, Object?>{})));
+    await _abrirPantalla(
+      tester,
+      _cliente(registro: registro, cuerpos: cuerpos, alEscribir: (_) => _json(<String, Object?>{})),
+    );
     registro.clear();
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Datos laborales'));
@@ -280,5 +301,32 @@ void main() {
 
     expect(find.text('Hola, Sara'), findsOneWidget);
     expect(find.text('Empleados'), findsNothing);
+  });
+
+  testWidgets('a_400_800_y_1400_px_no_desborda_y_la_tabla_se_desplaza', (tester) async {
+    for (final tamano in const [Size(400, 900), Size(800, 900), Size(1400, 900)]) {
+      await _abrirPantalla(tester, _cliente(), tamano: tamano);
+      expect(tester.takeException(), isNull, reason: '$tamano');
+      expect(find.text('Luis Pérez'), findsOneWidget);
+      expect(find.text('Buscar'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('la tabla llena el ancho de la tarjeta y muestra las iniciales', (tester) async {
+    await _abrirPantalla(tester, _cliente(), tamano: const Size(2400, 900));
+    final tarjeta = tester.getSize(find.byType(Card).first).width;
+    expect(tester.getSize(find.byType(DataTable)).width, tarjeta);
+    expect(find.text('LP'), findsOneWidget);
+  });
+
+  testWidgets('buscar_es_un_nodo_de_accesibilidad_propio_y_no_abarca_la_tabla', (tester) async {
+    final semantica = tester.ensureSemantics();
+    await _abrirPantalla(tester, _cliente());
+
+    final campo = find.widgetWithText(TextField, 'Buscar');
+    // El nodo mide lo mismo que el campo: si se fusionara con la tarjeta, mediría lo que toda la tabla.
+    expect(tester.getSemantics(campo).rect.size, tester.getSize(campo));
+    semantica.dispose();
   });
 }
