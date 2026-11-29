@@ -14,6 +14,7 @@ pub mod feriados;
 pub mod horas_extra;
 pub mod planilla;
 pub mod roles;
+pub mod saldo;
 pub mod solicitudes;
 pub mod usuarios;
 pub mod validacion;
