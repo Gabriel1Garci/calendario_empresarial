@@ -131,19 +131,26 @@ const POR_PAGINA_POR_DEFECTO: u64 = 20;
 /// Límite máximo permitido por página para evitar consultas enormes.
 const POR_PAGINA_MAXIMO: u64 = 100;
 
-/// Lista una página de usuarios ordenados por apellido y nombre, junto con el total para la navegación.
-pub async fn listar(estado: &EstadoApp, consulta: ConsultaPaginada) -> Result<PaginaUsuarios, ErrorApi> {
-    let pagina = consulta.pagina.unwrap_or(1);
+/// Valida `pagina` (mínimo 1) y `por_pagina` (1 a 100) con sus valores por defecto; devuelve (pagina, por_pagina).
+/// También la usa el listado de empleados, para que ambas listas pidan páginas con las mismas reglas.
+pub fn validar_paginacion(pagina: Option<u64>, por_pagina: Option<u64>) -> Result<(u64, u64), ErrorApi> {
+    let pagina = pagina.unwrap_or(1);
     if pagina == 0 {
         return Err(invalido("pagina_invalida", "El número de página debe ser al menos 1."));
     }
-    let por_pagina = consulta.por_pagina.unwrap_or(POR_PAGINA_POR_DEFECTO);
+    let por_pagina = por_pagina.unwrap_or(POR_PAGINA_POR_DEFECTO);
     if por_pagina == 0 || por_pagina > POR_PAGINA_MAXIMO {
         return Err(invalido(
             "por_pagina_invalido",
             "La cantidad por página debe estar entre 1 y 100.",
         ));
     }
+    Ok((pagina, por_pagina))
+}
+
+/// Lista una página de usuarios ordenados por apellido y nombre, junto con el total para la navegación.
+pub async fn listar(estado: &EstadoApp, consulta: ConsultaPaginada) -> Result<PaginaUsuarios, ErrorApi> {
+    let (pagina, por_pagina) = validar_paginacion(consulta.pagina, consulta.por_pagina)?;
     let total = repo::contar(&estado.pool).await?;
     let total_paginas = if total == 0 { 1 } else { total.div_ceil(por_pagina) };
     let desplazamiento = (pagina - 1).saturating_mul(por_pagina);
