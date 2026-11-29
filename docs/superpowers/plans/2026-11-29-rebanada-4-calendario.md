@@ -27,7 +27,11 @@
 4. **Una persona cambia de departamento con vacaciones aprobadas:** las sigue viendo en su calendario, aunque el cupo quede en el departamento anterior (§6.3, regla 12). → Tarea 1.
 5. **Cambiar de mes rápido o con la API caída:** nunca queda pintado un mes con los datos de otro; el error se ve y se puede reintentar. → Tarea 3.
 
-## Decisiones de este plan (para que Gabriel las revise)
+## Decisiones de este plan
+
+Confirmadas por Gabriel el 2026-11-29: las tres primeras (solo aprobadas, motivo privado y vacaciones también en fines de semana y feriados).
+
+Los puntos de "Qué incluye" de la issue #5 se cubren así: *vista de mes y semana* → Tareas 2 y 3; *colores por tipo* → Tarea 2; *alcance por rol* → Tareas 1 y 3.
 
 - **Solo solicitudes aprobadas.** El calendario responde "quién está fuera"; las pendientes siguen en *Mis solicitudes* y en las bandejas.
 - **Privacidad:** los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo (tipo de permiso) lo ven la propia persona, el supervisor en su departamento y RRHH. El comentario y el goce de sueldo no salen en el calendario para nadie.
