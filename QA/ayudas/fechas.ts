@@ -29,6 +29,18 @@ export function diaLaborableDespuesDe(fecha: Date): Date {
   return siguiente;
 }
 
+/** Los últimos `cantidad` días laborables anteriores a hoy (de lunes a viernes, sin feriados fijos), del más reciente al más antiguo. */
+export function ultimosDiasLaborablesPasados(cantidad: number): Date[] {
+  const dias: Date[] = [];
+  const fecha = new Date();
+  fecha.setHours(12, 0, 0, 0);
+  while (dias.length < cantidad) {
+    fecha.setDate(fecha.getDate() - 1);
+    if (esDiaLaborable(fecha)) dias.push(new Date(fecha));
+  }
+  return dias;
+}
+
 /** "DD/MM/AAAA", como la app muestra las fechas. */
 export function formatoDDMMAAAA(fecha: Date): string {
   const dia = String(fecha.getDate()).padStart(2, '0');
