@@ -7,9 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/sesion.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/error_con_reintento.dart';
+import '../tema/panel_reglas.dart';
 import 'formulario_horas_extra.dart';
 import 'mis_horas_extra.dart';
-import 'panel_como_funciona_horas_extra.dart';
+import 'reglas_horas_extra.dart';
 import 'tabla_horas_extra.dart';
 
 /// Desde este ancho el formulario y el panel van lado a lado (2/3 y 1/3).
@@ -33,7 +34,7 @@ class _EstadoPantallaHorasExtra extends ConsumerState<PantallaHorasExtra> {
   Widget build(BuildContext context) {
     final esSupervisor = ref.watch(sesionProvider.select((sesion) => sesion.value?.rol)) == 'supervisor';
     final formulario = FormularioHorasExtra(key: _claveFormulario, hoy: widget.hoy ?? DateTime.now());
-    final panel = PanelComoFuncionaHorasExtra(esSupervisor: esSupervisor);
+    final panel = PanelReglas(reglas: reglasDeHorasExtra(esSupervisor: esSupervisor));
     final tema = Theme.of(context);
     return MarcoPantalla(
       cuerpo: SingleChildScrollView(

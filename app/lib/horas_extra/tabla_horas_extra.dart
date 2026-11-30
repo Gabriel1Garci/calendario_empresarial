@@ -3,7 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../incidencias/texto_recortado.dart';
+import '../tema/texto_recortado.dart';
 import 'dialogo_desglose.dart';
 import 'etiqueta_estado_horas_extra.dart';
 import 'horas_extra_api.dart';

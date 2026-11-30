@@ -82,9 +82,9 @@ class _FilaEvento extends StatelessWidget {
                       .copyWith(color: estilo.texto, fontWeight: FontWeight.w700),
                 ),
                 Text(horario == null ? estilo.etiqueta : '${estilo.etiqueta} · $horario', style: secundario),
-                if (evento.tipoPermiso != null)
+                if (evento.tipoPermiso != null || evento.motivo != null)
                   Text(
-                    'Motivo: ${evento.tipoPermiso}',
+                    'Motivo: ${evento.tipoPermiso ?? evento.motivo}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: secundario,

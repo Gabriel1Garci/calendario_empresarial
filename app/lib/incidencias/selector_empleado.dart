@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../empleados/empleados_api.dart';
-import 'campo_aislado.dart';
+import '../tema/campo_aislado.dart';
 
 /// Resultados que se piden por búsqueda.
 const _resultadosPorBusqueda = 10;

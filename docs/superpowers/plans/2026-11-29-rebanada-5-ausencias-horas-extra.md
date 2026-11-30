@@ -161,9 +161,9 @@ QA/pruebas/09-ausencias-y-horas-extra.spec.ts, QA/ayudas/{pantallas,entorno,fech
 
 **Pantalla:** *Aprobaciones* con pestañas **Vacaciones y permisos**, **Horas extra** y, solo RRHH, **Ausencias y tardanzas**; cada una con su cantidad pendiente. Horas extra: persona, departamento, horario, total de horas, advertencia del tope visible en la fila, *Ver desglose*, *Aprobar* o *Confirmar*, *Rechazar* (motivo obligatorio, reutilizando `dialogo_rechazar`). Ausencias: *Justificada* / *Injustificada*, con confirmación. Calendario: eventos nuevos en la cuadrícula y el diálogo, con motivo si llega; la leyenda agrega *Ausencia* para todos, y *Tardanza* y *Horas extra*.
 
-- [ ] **Step 1: Pruebas:** `rrhh_ve_tres_pestanas_y_supervisor_dos`, `contador_por_pestana`, `confirmar_horas_extra_recarga_la_bandeja`, `rechazar_exige_motivo`, `advertencia_de_tope_visible`, `rrhh_justifica_ausencia`, `una_bandeja_que_falla_no_tumba_las_otras`, `calendario_pinta_ausencia_tardanza_y_horas_extra`, `mi_ausencia_dice_mi_ausencia`, `leyenda_con_los_tipos_nuevos`. Las pruebas existentes de aprobaciones pasan.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
-- [ ] **Step 5: Commit** — `feat(app): bandejas de horas extra y ausencias, y sus eventos en el calendario`.
+- [x] **Step 1: Pruebas:** `rrhh_ve_tres_pestanas_y_supervisor_dos`, `contador_por_pestana`, `confirmar_horas_extra_recarga_la_bandeja`, `rechazar_exige_motivo`, `advertencia_de_tope_visible`, `rrhh_justifica_ausencia`, `una_bandeja_que_falla_no_tumba_las_otras`, `calendario_pinta_ausencia_tardanza_y_horas_extra`, `mi_ausencia_dice_mi_ausencia`, `leyenda_con_los_tipos_nuevos`. Las pruebas existentes de aprobaciones pasan.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4: `flutter test` y `flutter analyze`.**
+- [x] **Step 5: Commit** — `feat(app): bandejas de horas extra y ausencias, y sus eventos en el calendario`.
 
 ### Task 7: QA de punta a punta, documentación y verificación final
 

@@ -11,7 +11,7 @@ import '../feriados/feriados_api.dart';
 import '../tema/tema.dart';
 import 'incidencias_api.dart';
 import 'mis_incidencias.dart';
-import 'campo_aislado.dart';
+import '../tema/campo_aislado.dart';
 import 'selector_empleado.dart';
 import 'selector_motivo.dart';
 

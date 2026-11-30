@@ -45,7 +45,7 @@ void main() {
 
       await tester.tap(find.text('Registros'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Horas extra'));
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Horas extra'));
       await tester.pumpAndSettle();
       expect(find.text('Nuevo registro'), findsOneWidget, reason: rol);
       expect(find.text('Termina al día siguiente'), findsOneWidget, reason: rol);
@@ -61,7 +61,7 @@ void main() {
     await tester.tap(find.text('Registros'));
     await tester.pumpAndSettle();
     expect(find.text('Ausencias y tardanzas'), findsOneWidget);
-    expect(find.text('Horas extra'), findsNothing);
+    expect(find.widgetWithText(PopupMenuItem<String>, 'Horas extra'), findsNothing);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
@@ -88,7 +88,7 @@ void main() {
     await tester.tap(find.byTooltip('Menú'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Horas extra'), findsOneWidget);
+    expect(find.widgetWithText(PopupMenuItem<String>, 'Horas extra'), findsOneWidget);
     expect(find.text('Ausencias y tardanzas'), findsOneWidget);
   });
 

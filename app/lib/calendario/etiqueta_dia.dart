@@ -6,8 +6,14 @@ import 'estilo_evento.dart';
 import 'etiqueta_evento.dart';
 import 'fechas_calendario.dart';
 
-/// Cuántas personas distintas hay en la lista (una persona con vacaciones y un permiso cuenta una vez).
-int personasFuera(List<EventoCalendario> eventos) => {for (final e in eventos) e.personaId}.length;
+/// Tipos que dejan a la persona fuera todo el día o parte de él; una tardanza o unas horas extra no.
+const _tiposQueSacanDeLaOficina = {'vacaciones', 'permiso_dia', 'permiso_horas', 'ausencia'};
+
+/// Cuántas personas distintas están fuera (una persona con vacaciones y un permiso cuenta una vez).
+int personasFuera(List<EventoCalendario> eventos) => {
+  for (final e in eventos)
+    if (_tiposQueSacanDeLaOficina.contains(e.tipo)) e.personaId,
+}.length;
 
 /// Los eventos propios primero y los demás en su orden original (así lo propio nunca queda en "+N más").
 List<EventoCalendario> eventosPropiosPrimero(List<EventoCalendario> eventos) => [

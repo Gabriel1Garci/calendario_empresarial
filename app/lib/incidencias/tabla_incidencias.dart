@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'etiqueta_estado_incidencia.dart';
 import 'incidencias_api.dart';
-import 'texto_recortado.dart';
+import '../tema/texto_recortado.dart';
 
 class TablaIncidencias extends StatelessWidget {
   final List<Incidencia> incidencias;

@@ -8,9 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/sesion.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/error_con_reintento.dart';
+import '../tema/panel_reglas.dart';
 import 'formulario_incidencia.dart';
 import 'mis_incidencias.dart';
-import 'panel_como_funciona.dart';
+import 'reglas_incidencias.dart';
 import 'tabla_incidencias.dart';
 
 /// Desde este ancho el formulario y el panel van lado a lado (2/3 y 1/3).
@@ -35,7 +36,7 @@ class _EstadoPantallaIncidencias extends ConsumerState<PantallaIncidencias> {
     final rol = ref.watch(sesionProvider.select((sesion) => sesion.value?.rol));
     final esRrhh = rol == 'rrhh';
     final formulario = FormularioIncidencia(key: _claveFormulario, hoy: widget.hoy ?? DateTime.now(), esRrhh: esRrhh);
-    final panel = PanelComoFunciona(esRrhh: esRrhh);
+    final panel = PanelReglas(reglas: reglasDeIncidencias(esRrhh: esRrhh));
     final tema = Theme.of(context);
     return MarcoPantalla(
       cuerpo: SingleChildScrollView(
