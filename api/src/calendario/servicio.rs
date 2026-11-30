@@ -8,7 +8,7 @@ use crate::calendario::modelo::{
     IncidenciaDecidida, SolicitudAprobada,
 };
 use crate::calendario::reglas::{
-    alcance, fechas_visibles, inicio_de_tardanza, ve_registro, ve_tipo_de_permiso, Alcance, TipoEvento,
+    alcance, fechas_visibles, ve_registro, ve_tipo_de_permiso, Alcance, TipoEvento,
 };
 use crate::calendario::repo;
 use crate::departamentos::modelo::Departamento;
@@ -147,10 +147,9 @@ async fn eventos_de_incidencias(
 fn armar_evento_de_incidencia(actor: &Usuario, fila: IncidenciaDecidida, dias_de_la_ausencia: Vec<NaiveDate>) -> Option<EventoDelCalendario> {
     let es_mio = fila.persona_id == actor.id;
     let es_su_supervisor = fila.supervisor_id == Some(actor.id);
-    let (tipo, fechas, hora_inicio, hora_fin) = match (fila.tipo.as_str(), fila.hora_llegada, fila.minutos) {
-        ("tardanza", Some(llegada), Some(minutos)) => {
+    let (tipo, fechas, hora_inicio, hora_fin) = match (fila.tipo.as_str(), fila.hora_inicio, fila.hora_llegada) {
+        ("tardanza", Some(inicio), Some(llegada)) => {
             // La tardanza es de un solo día: su fecha ya cae en la ventana porque el repositorio filtró por ella.
-            let inicio = inicio_de_tardanza(llegada, u32::from(minutos));
             (TipoEvento::Tardanza, vec![fila.fecha_inicio], Some(hora_a_texto(inicio)), Some(hora_a_texto(llegada)))
         }
         ("ausencia", _, _) => (TipoEvento::Ausencia, dias_de_la_ausencia, None, None),

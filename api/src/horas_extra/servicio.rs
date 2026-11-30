@@ -19,7 +19,7 @@ use crate::horas_extra::modelo::{DatosHorasExtra, HorasExtra, NuevasHorasExtra};
 use crate::horas_extra::presentacion::{armar_publica, armar_publicas};
 use crate::horas_extra::repo;
 use crate::horas_extra::reglas::{estado_inicial, se_solapan, validar_plazo};
-use crate::solicitudes::reglas::horario_en;
+use crate::solicitudes::reglas::{con_primer_horario_desde_siempre, horario_en};
 use crate::solicitudes::servicio::a_vigencias;
 use crate::usuarios;
 use crate::usuarios::modelo::Usuario;
@@ -79,9 +79,11 @@ pub async fn registrar(
         .await?
         .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("el departamento {departamento_id} de la persona no existe")))?;
 
-    let horarios = a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *transaccion, departamento_id).await?);
-    let horario = horario_en(&horarios, inicio.date())
-        .ok_or_else(|| invalido("sin_horario", "El departamento no tenía un horario definido en esa fecha."))?;
+    let horarios =
+        con_primer_horario_desde_siempre(&a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *transaccion, departamento_id).await?));
+    if horario_en(&horarios, inicio.date()).is_none() {
+        return Err(invalido("sin_horario", "El departamento no tiene un horario definido."));
+    }
     let cercanos =
         repo::intervalos_activos_entre(&mut transaccion, persona.id, inicio - Duration::days(1), fin + Duration::days(1)).await?;
     if cercanos.into_iter().any(|existente| se_solapan(existente, (inicio, fin))) {
@@ -92,8 +94,8 @@ pub async fn registrar(
     }
     let feriados =
         repo_feriados::feriados_activos_entre(&mut *transaccion, inicio.date() - Duration::days(1), fin.date()).await?;
-    let calendario = CalendarioDepartamento { dias_laborables: horario.dias_laborables.clone(), feriados };
-    validar_fuera_de_horario(inicio, fin, horario.entrada, horario.salida, &calendario)?;
+    let calendario = CalendarioDepartamento { horarios, feriados };
+    validar_fuera_de_horario(inicio, fin, &calendario)?;
 
     let estado_nuevo = estado_inicial(persona.rol, departamento_sin_supervisor(&departamento, persona.id));
     let datos = DatosHorasExtra { persona_id: persona.id, departamento_id, inicio, fin, comentario, estado: estado_nuevo };

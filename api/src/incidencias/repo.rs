@@ -27,15 +27,16 @@ const SELECCION: &str = "SELECT i.id, i.persona_id, CONCAT(p.nombre, ' ', p.apel
 /// Inserta la incidencia con su estado y devuelve su id.
 pub async fn insertar(conexion: &mut sqlx::MySqlConnection, datos: &DatosIncidencia) -> Result<u64, ErrorApi> {
     let resultado = sqlx::query(
-        "INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_llegada, minutos, \
+        "INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_inicio, hora_llegada, minutos, \
          motivo_id, motivo_otro, comentario, estado, registrada_por, decidida_por, creado_en, actualizado_en) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
     )
     .bind(datos.persona_id)
     .bind(datos.departamento_id)
     .bind(datos.tipo.codigo())
     .bind(datos.fecha_inicio)
     .bind(datos.fecha_fin)
+    .bind(datos.hora_inicio)
     .bind(datos.hora_llegada)
     .bind(datos.minutos)
     .bind(datos.motivo_id)
@@ -194,7 +195,7 @@ pub async fn incidencias_de_persona_entre(
     hasta: NaiveDate,
 ) -> Result<Vec<IncidenciaDelDia>, ErrorApi> {
     let filas = sqlx::query_as::<_, IncidenciaDelDia>(
-        "SELECT d.fecha, i.tipo, i.hora_llegada, i.minutos FROM dias_incidencia d \
+        "SELECT d.fecha, i.tipo, i.hora_inicio, i.hora_llegada FROM dias_incidencia d \
          JOIN incidencias i ON i.id = d.incidencia_id \
          WHERE d.persona_id = ? AND d.fecha BETWEEN ? AND ? ORDER BY d.fecha",
     )
@@ -241,6 +242,24 @@ pub async fn dias_cubiertos_por_solicitudes_aprobadas(
     dias.sort_unstable();
     dias.dedup();
     Ok(dias)
+}
+
+/// Días de `desde` a `hasta` en que la persona tiene algún permiso por horas aprobado.
+pub async fn dias_con_permiso_por_horas_aprobado(
+    conexion: &mut sqlx::MySqlConnection,
+    persona_id: u64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Vec<NaiveDate>, ErrorApi> {
+    let filas: Vec<(NaiveDate,)> = sqlx::query_as(
+        "SELECT DISTINCT fecha_inicio FROM solicitudes WHERE solicitante_id = ? AND estado = 'aprobada'          AND tipo = 'permiso_horas' AND fecha_inicio BETWEEN ? AND ?",
+    )
+    .bind(persona_id)
+    .bind(desde)
+    .bind(hasta)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|(fecha,)| fecha).collect())
 }
 
 /// Permisos por horas aprobados de la persona en `fecha`, como (inicio, fin).

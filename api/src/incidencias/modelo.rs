@@ -34,6 +34,7 @@ pub struct DatosIncidencia {
     pub tipo: TipoIncidencia,
     pub fecha_inicio: NaiveDate,
     pub fecha_fin: NaiveDate,
+    pub hora_inicio: Option<NaiveTime>,
     pub hora_llegada: Option<NaiveTime>,
     pub minutos: Option<u32>,
     pub motivo_id: Option<u64>,
@@ -82,8 +83,8 @@ pub struct IncidenciaDelDia {
     pub fecha: NaiveDate,
     #[sqlx(try_from = "String")]
     pub tipo: TipoIncidencia,
+    pub hora_inicio: Option<NaiveTime>,
     pub hora_llegada: Option<NaiveTime>,
-    pub minutos: Option<u16>,
 }
 
 /// Persona resumida (id y nombre).

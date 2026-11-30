@@ -113,7 +113,7 @@ pub async fn primera_unidad_llena_del_departamento(
 
 /// Comprueba que la persona no tenga una ausencia o tardanza que se cruce con la solicitud (409 `ausencia_registrada`),
 /// para no descontar dos veces: vacaciones, cualquier incidencia de todo el rango; permiso de día, de sus días de cupo;
-/// permiso por horas, una ausencia ese día o una tardanza cuyo tramo `[llegada - minutos, llegada)` se cruce con sus horas.
+/// permiso por horas, una ausencia ese día o una tardanza cuyo tramo `[hora_inicio, llegada)` se cruce con sus horas.
 /// El llamador ya bloqueó la fila de la persona (así la incidencia y la aprobación no pueden cruzarse).
 pub async fn verificar_sin_incidencias(
     conexion: &mut sqlx::MySqlConnection,
@@ -131,9 +131,9 @@ pub async fn verificar_sin_incidencias(
     let (Some(desde), Some(hasta)) = (dias.iter().min().copied(), dias.iter().max().copied()) else { return Ok(()) };
     let existentes = incidencias::repo::incidencias_de_persona_entre(conexion, persona_id, desde, hasta).await?;
     let choca = existentes.iter().filter(|incidencia| dias.contains(&incidencia.fecha)).any(|incidencia| {
-        match (tipo, incidencia.tipo, incidencia.hora_llegada, incidencia.minutos, horas) {
-            (TipoSolicitud::PermisoHoras, TipoIncidencia::Tardanza, Some(llegada), Some(minutos), Some((desde, hasta))) => {
-                permiso_cruza_tardanza(llegada, u32::from(minutos), desde, hasta)
+        match (tipo, incidencia.tipo, incidencia.hora_inicio, incidencia.hora_llegada, horas) {
+            (TipoSolicitud::PermisoHoras, TipoIncidencia::Tardanza, Some(inicio), Some(llegada), Some((desde, hasta))) => {
+                permiso_cruza_tardanza(inicio, llegada, desde, hasta)
             }
             (TipoSolicitud::PermisoHoras, TipoIncidencia::Tardanza, ..) => false,
             _ => true,

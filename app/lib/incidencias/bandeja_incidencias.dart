@@ -4,9 +4,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/sesion.dart';
+import '../tema/aviso_registro_propio.dart';
 import '../tema/bandeja_base.dart';
 import '../tema/cuerpo_bandeja.dart';
 import '../tema/dialogo_decision.dart';
+import '../tema/dialogo_protegido.dart';
 import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import '../tema/texto_recortado.dart';
@@ -44,9 +47,9 @@ class _Contenido extends ConsumerWidget {
 
   Future<void> _decidir(BuildContext context, WidgetRef ref, Incidencia incidencia, {required bool justificada}) async {
     final tipo = etiquetasDeTipoIncidencia[incidencia.tipo] ?? incidencia.tipo;
-    final recargar = await showDialog<bool>(
-      context: context,
-      builder: (_) => DialogoDecision(
+    final recargar = await abrirDialogoProtegido(
+      context,
+      DialogoDecision(
         titulo: justificada ? 'Marcar como justificada' : 'Marcar como injustificada',
         lineas: [
           '${incidencia.persona.nombre} · $tipo',
@@ -57,12 +60,11 @@ class _Contenido extends ConsumerWidget {
             ? 'Justificada: no se descuenta en la planilla.'
             : 'Injustificada: se descuenta en la planilla.',
         textoConfirmar: justificada ? 'Justificada' : 'Injustificada',
-        accion: () => ref
-            .read(incidenciasApiProvider)
-            .decidir(incidencia.id, justificada ? 'justificada' : 'injustificada'),
+        accion: () =>
+            ref.read(incidenciasApiProvider).decidir(incidencia.id, justificada ? 'justificada' : 'injustificada'),
       ),
     );
-    if (recargar == true) await ref.read(bandejaIncidenciasProvider.notifier).recargar();
+    if (recargar) await ref.read(bandejaIncidenciasProvider.notifier).recargar();
   }
 
   Widget _motivoYComentario(BuildContext context, Incidencia incidencia) {
@@ -78,34 +80,39 @@ class _Contenido extends ConsumerWidget {
     );
   }
 
-  DataRow _fila(BuildContext context, WidgetRef ref, Incidencia incidencia) => DataRow(
-    cells: [
-      DataCell(Text(incidencia.persona.nombre)),
-      DataCell(Text(incidencia.departamento.nombre)),
-      DataCell(Text(etiquetasDeTipoIncidencia[incidencia.tipo] ?? incidencia.tipo)),
-      DataCell(Text(incidencia.textoDeFechas)),
-      DataCell(Text(incidencia.textoDeDuracion)),
-      DataCell(_motivoYComentario(context, incidencia)),
-      DataCell(
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(
-              style: estiloBotonRecuadroEditar(),
-              onPressed: () => _decidir(context, ref, incidencia, justificada: true),
-              child: const Text('Justificada'),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              style: estiloBotonRecuadroEditar(),
-              onPressed: () => _decidir(context, ref, incidencia, justificada: false),
-              child: const Text('Injustificada'),
-            ),
-          ],
+  DataRow _fila(BuildContext context, WidgetRef ref, Incidencia incidencia) {
+    final esPropia = incidencia.persona.id == ref.read(sesionProvider).value?.id;
+    return DataRow(
+      cells: [
+        DataCell(Text(incidencia.persona.nombre)),
+        DataCell(Text(incidencia.departamento.nombre)),
+        DataCell(Text(etiquetasDeTipoIncidencia[incidencia.tipo] ?? incidencia.tipo)),
+        DataCell(Text(incidencia.textoDeFechas)),
+        DataCell(Text(incidencia.textoDeDuracion)),
+        DataCell(_motivoYComentario(context, incidencia)),
+        DataCell(
+          esPropia
+              ? const AvisoRegistroPropio()
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _decidir(context, ref, incidencia, justificada: true),
+                      child: const Text('Justificada'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _decidir(context, ref, incidencia, justificada: false),
+                      child: const Text('Injustificada'),
+                    ),
+                  ],
+                ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => SingleChildScrollView(

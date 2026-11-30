@@ -44,8 +44,11 @@ class TablaIncidencias extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (incidencias.isEmpty) {
-      return Card(
-        child: Padding(padding: const EdgeInsets.all(20), child: Text(textoVacio)),
+      return SizedBox(
+        width: double.infinity,
+        child: Card(
+          child: Padding(padding: const EdgeInsets.all(20), child: Text(textoVacio)),
+        ),
       );
     }
     return Card(

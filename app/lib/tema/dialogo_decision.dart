@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import 'dialogo_protegido.dart';
 import 'tema.dart';
 
 /// Se cierra con `true` si decidió o si la API no lo permitió (la bandeja ya cambió: hay que recargarla).
@@ -62,48 +63,52 @@ class _EstadoDialogoDecision extends State<DialogoDecision> {
   @override
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Text(widget.titulo),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final linea in widget.lineas) Text(linea),
-              if (widget.efecto != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(top: 12),
-                  padding: const EdgeInsets.all(12),
-                  color: colores.tertiaryContainer,
-                  child: Text(widget.efecto!, style: TextStyle(color: colores.onTertiaryContainer)),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(_error!, style: TextStyle(color: colores.error)),
-                ),
-            ],
+    return DialogoProtegido(
+      enviando: _enviando,
+      recargarAlCerrar: _recargarAlCerrar,
+      child: AlertDialog(
+        title: Text(widget.titulo),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final linea in widget.lineas) Text(linea),
+                if (widget.efecto != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(12),
+                    color: colores.tertiaryContainer,
+                    child: Text(widget.efecto!, style: TextStyle(color: colores.onTertiaryContainer)),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(_error!, style: TextStyle(color: colores.error)),
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        if (_recargarAlCerrar)
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Cerrar'))
-        else ...[
-          TextButton(
-            onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-            onPressed: _enviando ? null : _confirmar,
-            child: Text(widget.textoConfirmar),
-          ),
+        actions: [
+          if (_recargarAlCerrar)
+            TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Cerrar'))
+          else ...[
+            TextButton(
+              onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+              onPressed: _enviando ? null : _confirmar,
+              child: Text(widget.textoConfirmar),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

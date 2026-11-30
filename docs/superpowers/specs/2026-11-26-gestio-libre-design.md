@@ -108,8 +108,9 @@ Cada usuario tiene **un solo rol**. [Propuesta]
 - Las **horas extra** deben estar **fuera** del horario de ese día o en un día no laborable o feriado.
 - Motivo **obligatorio** al rechazar. El solicitante lo ve.
 - **Plazo de los registros posteriores** (ausencia, tardanza, horas extra) [Propuesta, 2026-11-29]: hechos ya ocurridos, hasta 60 días atrás y nunca antes de la fecha de ingreso. Una ausencia abarca como máximo 31 días calendario y cuenta solo los días laborables no feriados. Una persona no puede tener dos incidencias el mismo día.
-- **Minutos de tardanza** [Propuesta, 2026-11-29]: los calcula el servidor. Si un permiso por horas aprobado cubre el inicio de la jornada, se cuentan desde que termina.
+- **Minutos de tardanza** [Propuesta, 2026-11-29]: los calcula el servidor desde la entrada, menos lo que cubran los permisos por horas aprobados (al inicio o a mitad).
 - **Horas extra** las registran colaborador y supervisor; RRHH no. [Propuesta, 2026-11-29]
+- **Fechas anteriores al primer horario del departamento:** para estos registros rige ese primer horario (si no, un departamento recién creado no podría registrar nada pasado). [Propuesta, 2026-11-29]
 
 ### 6.2 Flujo y estados (vacaciones y permisos)
 
@@ -133,7 +134,9 @@ Aprobada ── el solicitante o RRHH cancela, antes de la fecha de inicio ─�
 
 **Ausencias y tardanzas:** `Registrada → Justificada | Injustificada` (lo decide RRHH). El supervisor las ve en su departamento pero no decide. [Decidido]
 
-Nadie decide sobre un registro propio; lo que RRHH registra (también lo suyo) queda ya validado y auditado. Al confirmar unas horas extra se congelan las horas y los factores de cada tramo. Los topes del art. 36 cuentan lo ya confirmado de la semana, así que el exceso recae en lo que se confirma después. [Propuesta, 2026-11-29]
+Nadie decide sobre un registro propio; lo que RRHH registra (también lo suyo) queda ya validado y auditado. Al confirmar unas horas extra se congelan las horas y los factores de cada tramo. Los topes del art. 36 cuentan lo ya confirmado de la semana, así que el exceso recae en lo que se confirma después. Al confirmar se vuelve a comprobar que las horas sigan fuera del horario (pudo cambiar un feriado o el horario). [Propuesta, 2026-11-29]
+
+**Límites conocidos** [2026-11-29]: si la única persona de RRHH tiene un registro propio pendiente, el Admin debe dar el rol RRHH a otra para que lo decida; no hay historial de departamentos, así que un hecho anterior a una mudanza se registra con el departamento actual.
 
 ### 6.3 Cupos por departamento [Decidido]
 

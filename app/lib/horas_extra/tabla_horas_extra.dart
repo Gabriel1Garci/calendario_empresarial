@@ -48,8 +48,11 @@ class TablaHorasExtra extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (registros.isEmpty) {
-      return Card(
-        child: Padding(padding: const EdgeInsets.all(20), child: Text(textoVacio)),
+      return SizedBox(
+        width: double.infinity,
+        child: Card(
+          child: Padding(padding: const EdgeInsets.all(20), child: Text(textoVacio)),
+        ),
       );
     }
     return Card(

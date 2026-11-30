@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 
-use super::calculo::{calcular_horas_extra, CalendarioDepartamento, Tramo};
+use super::calculo::{calcular_horas_extra, validar_fuera_de_horario, CalendarioDepartamento, Tramo};
 use super::jornada::deducir_tipo_jornada;
 use super::modelo::HorasExtraFila;
 use super::recargos::ConfiguracionRecargos;
@@ -18,7 +18,7 @@ use crate::catalogos;
 use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
 use crate::feriados::repo as repo_feriados;
-use crate::solicitudes::reglas::{horario_en, HorarioVigencia};
+use crate::solicitudes::reglas::{con_primer_horario_desde_siempre, horario_en, HorarioVigencia};
 use crate::solicitudes::servicio::a_vigencias;
 
 /// Lo que se necesita de un registro para calcular su desglose. `por_calcular` dice si hay que contar las horas ya
@@ -56,9 +56,29 @@ pub struct Contexto {
 }
 
 impl Contexto {
-    /// Horario del departamento del registro que rige en la fecha de inicio.
+    /// Horario del departamento del registro que rige en la fecha de inicio (la jornada del art. 33 es la de ese día).
     fn horario_de(&self, registro: &DatosDelRegistro) -> Option<&HorarioVigencia> {
         horario_en(self.horarios.get(&registro.departamento_id)?, registro.inicio.date())
+    }
+
+    /// Horarios del departamento (con el primero rigiendo también hacia atrás) y feriados, para el tipo de día de cada fecha.
+    fn calendario_de(&self, registro: &DatosDelRegistro) -> CalendarioDepartamento {
+        CalendarioDepartamento {
+            horarios: self.horarios.get(&registro.departamento_id).cloned().unwrap_or_default(),
+            feriados: self.feriados.clone(),
+        }
+    }
+
+    /// Comprueba que el registro siga fuera del horario con lo vigente hoy (un feriado desactivado o un horario
+    /// nuevo pueden haberlo vuelto laborable); si no, 409 `horas_extra_dentro_del_horario`.
+    pub fn comprobar_fuera_de_horario(&self, registro: &DatosDelRegistro) -> Result<(), ErrorApi> {
+        validar_fuera_de_horario(registro.inicio, registro.fin, &self.calendario_de(registro)).map_err(|error| match error {
+            ErrorApi::Validacion { mensaje, .. } => ErrorApi::Conflicto {
+                codigo: "horas_extra_dentro_del_horario",
+                mensaje: format!("{mensaje} Ya no se pueden confirmar; rechaza el registro."),
+            },
+            otro => otro,
+        })
     }
 
     /// Valor de la hora ordinaria con el salario actual; `None` si no tiene salario o no hay horario.
@@ -72,8 +92,7 @@ impl Contexto {
     /// horario ese día. Sin salario los montos salen en cero (quien presenta los oculta).
     pub fn calcular(&self, registro: &DatosDelRegistro) -> Result<Option<Vec<Tramo>>, ErrorApi> {
         let Some(horario) = self.horario_de(registro) else { return Ok(None) };
-        let calendario =
-            CalendarioDepartamento { dias_laborables: horario.dias_laborables.clone(), feriados: self.feriados.clone() };
+        let calendario = self.calendario_de(registro);
         let acumulado = acumulado_previo(self.confirmadas.get(&registro.persona_id).unwrap_or(&HashMap::new()));
         let jornada = deducir_tipo_jornada(horario.entrada, horario.salida);
         let valor = self.valor_hora_de(registro).unwrap_or(Decimal::ZERO);
@@ -103,7 +122,7 @@ pub async fn cargar_contexto(
     for registro in registros {
         if let Entry::Vacant(vacio) = horarios.entry(registro.departamento_id) {
             let filas = repo_departamentos::horarios_del_departamento(&mut *conexion, registro.departamento_id).await?;
-            vacio.insert(a_vigencias(&filas));
+            vacio.insert(con_primer_horario_desde_siempre(&a_vigencias(&filas)));
         }
     }
     // Rango de semanas por persona: del lunes más temprano al domingo más tardío de sus registros por calcular.

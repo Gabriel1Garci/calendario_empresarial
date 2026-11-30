@@ -4,7 +4,7 @@
 /// Reglas del panel; el supervisor no tiene quien lo apruebe: lo suyo va directo a RRHH.
 List<String> reglasDeHorasExtra({required bool esSupervisor}) => [
   'Registra horas que ya ocurrieron: hasta 60 días atrás y nunca antes de la fecha de ingreso.',
-  'Deben ser fuera de tu horario, salvo en un día libre o un feriado.',
+  'Deben ser fuera de tu horario, salvo en un día libre o un feriado. RRHH lo comprueba otra vez al confirmar.',
   'Las horas van en bloques de 30 minutos. Si pasan de la medianoche, marca "Termina al día siguiente".',
   'El recargo lo calcula el sistema; lo verás en el desglose de cada registro.',
   esSupervisor

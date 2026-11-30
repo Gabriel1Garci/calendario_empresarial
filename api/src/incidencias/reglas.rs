@@ -130,17 +130,47 @@ fn minutos_desde(entrada: NaiveTime, hora: NaiveTime) -> i64 {
     (del_dia(hora) - del_dia(entrada)).rem_euclid(MINUTOS_POR_DIA)
 }
 
-/// Minutos de tardanza de una llegada, contados desde la entrada. Los permisos por horas aprobados que empiezan en
-/// la entrada (o donde termina otro) se descuentan; llegar dentro de uno de ellos se rechaza con 409.
-/// La llegada debe caer dentro del turno, no ser futura y haber pasado de la entrada (o del permiso).
-pub fn minutos_de_tardanza(
+/// Una tardanza ya calculada: desde cuándo se cuenta y cuántos minutos son.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tardanza {
+    /// Momento desde el que se cuenta: la entrada o el fin de los permisos encadenados al inicio.
+    pub hora_inicio: NaiveTime,
+    /// Minutos de [entrada, llegada) menos la unión de los permisos por horas aprobados que caen dentro.
+    pub minutos: u32,
+}
+
+/// Tramos `(inicio, fin)` en minutos desde la entrada, unidos cuando se solapan o se tocan.
+fn unir_permisos(entrada: NaiveTime, permisos: &[(NaiveTime, NaiveTime)]) -> Vec<(i64, i64)> {
+    let mut tramos: Vec<(i64, i64)> = permisos
+        .iter()
+        .map(|(inicio, fin)| {
+            let inicio = minutos_desde(entrada, *inicio);
+            let fin = minutos_desde(entrada, *fin);
+            (inicio, if fin <= inicio { MINUTOS_POR_DIA } else { fin })
+        })
+        .collect();
+    tramos.sort_unstable();
+    let mut unidos: Vec<(i64, i64)> = Vec::new();
+    for (inicio, fin) in tramos {
+        match unidos.last_mut() {
+            Some(ultimo) if inicio <= ultimo.1 => ultimo.1 = ultimo.1.max(fin),
+            _ => unidos.push((inicio, fin)),
+        }
+    }
+    unidos
+}
+
+/// Calcula la tardanza de una llegada: los minutos desde la entrada menos la unión de los permisos por horas aprobados
+/// que caen antes de la llegada (al inicio o a mitad). Llegar dentro de uno de ellos se rechaza con 409.
+/// La llegada debe caer dentro del turno, no ser futura y dejar al menos un minuto sin cubrir.
+pub fn calcular_tardanza(
     fecha: NaiveDate,
     entrada: NaiveTime,
     salida: NaiveTime,
     llegada: NaiveTime,
     permisos: &[(NaiveTime, NaiveTime)],
     ahora: NaiveDateTime,
-) -> Result<u32, ErrorApi> {
+) -> Result<Tardanza, ErrorApi> {
     let duracion = match minutos_desde(entrada, salida) {
         0 => MINUTOS_POR_DIA,
         minutos => minutos,
@@ -153,45 +183,30 @@ pub fn minutos_de_tardanza(
     if fecha.and_time(entrada) + Duration::minutes(desde_entrada) > ahora {
         return Err(llegada_invalida());
     }
-    let mut tramos: Vec<(i64, i64)> = permisos
-        .iter()
-        .map(|(inicio, fin)| {
-            let fin = match minutos_desde(entrada, *fin) {
-                0 => MINUTOS_POR_DIA,
-                minutos => minutos,
-            };
-            (minutos_desde(entrada, *inicio), fin)
-        })
-        .collect();
-    tramos.sort_unstable();
-    let cubierto_hasta = tramos
-        .into_iter()
-        .fold(0, |hasta, (inicio, fin)| if inicio <= hasta && fin > hasta { fin } else { hasta });
-    if desde_entrada < cubierto_hasta {
+    let unidos = unir_permisos(entrada, permisos);
+    if unidos.iter().any(|(inicio, fin)| *inicio < desde_entrada && desde_entrada < *fin) {
         return Err(ErrorApi::Conflicto {
             codigo: "dia_ya_cubierto",
             mensaje: "La hora de llegada cae dentro de un permiso por horas aprobado.".into(),
         });
     }
-    if desde_entrada == cubierto_hasta {
-        return Err(llegada_invalida());
-    }
-    u32::try_from(desde_entrada - cubierto_hasta).map_err(|_| llegada_invalida())
+    let cubierto: i64 = unidos.iter().map(|(inicio, fin)| (*fin).min(desde_entrada) - (*inicio).min(desde_entrada)).sum();
+    let minutos = u32::try_from(desde_entrada - cubierto).ok().filter(|minutos| *minutos > 0).ok_or_else(llegada_invalida)?;
+    let inicio_contado = unidos.first().filter(|(inicio, _)| *inicio == 0).map_or(0, |(_, fin)| *fin);
+    let hora_inicio = entrada.overflowing_add_signed(Duration::minutes(inicio_contado)).0;
+    Ok(Tardanza { hora_inicio, minutos })
 }
 
-/// Si un permiso por horas `desde`-`hasta` se cruza con los minutos de una tardanza: el tramo `[llegada - minutos, llegada)`.
-pub fn permiso_cruza_tardanza(llegada: NaiveTime, minutos: u32, desde: NaiveTime, hasta: NaiveTime) -> bool {
-    let minutos = i64::from(minutos);
-    let largo_del_permiso = match minutos_desde(desde, hasta) {
+/// Si un permiso por horas `desde`-`hasta` se cruza con el tramo de una tardanza `[hora_inicio, llegada)`;
+/// tocarse en el borde no cuenta.
+pub fn permiso_cruza_tardanza(hora_inicio: NaiveTime, llegada: NaiveTime, desde: NaiveTime, hasta: NaiveTime) -> bool {
+    let largo_de = |inicio: NaiveTime, fin: NaiveTime| match minutos_desde(inicio, fin) {
         0 => MINUTOS_POR_DIA,
         largo => largo,
     };
     // Dos tramos circulares (módulo 24 h, así valen los turnos que cruzan medianoche) se cruzan si uno empieza
-    // dentro del otro; empezar justo donde el otro termina no cuenta.
-    let inicio_de_tardanza = (minutos_desde(NaiveTime::MIN, llegada) - minutos).rem_euclid(MINUTOS_POR_DIA);
-    let permiso_desde_tardanza = (minutos_desde(NaiveTime::MIN, desde) - inicio_de_tardanza).rem_euclid(MINUTOS_POR_DIA);
-    let tardanza_desde_permiso = (inicio_de_tardanza - minutos_desde(NaiveTime::MIN, desde)).rem_euclid(MINUTOS_POR_DIA);
-    permiso_desde_tardanza < minutos || tardanza_desde_permiso < largo_del_permiso
+    // dentro del otro.
+    minutos_desde(hora_inicio, desde) < largo_de(hora_inicio, llegada) || minutos_desde(desde, hora_inicio) < largo_de(desde, hasta)
 }
 
 /// Estado al que pasa una incidencia con la decisión de RRHH; solo se decide lo registrado.
@@ -235,8 +250,12 @@ mod pruebas {
         fecha(2026, 12, 31).and_hms_opt(12, 0, 0).expect("hora válida")
     }
 
+    fn calculo(llegada: NaiveTime, permisos: &[(NaiveTime, NaiveTime)]) -> Result<Tardanza, ErrorApi> {
+        calcular_tardanza(fecha(2026, 11, 20), hora(8, 0), hora(17, 0), llegada, permisos, despues())
+    }
+
     fn tardanza(llegada: NaiveTime, permisos: &[(NaiveTime, NaiveTime)]) -> Result<u32, ErrorApi> {
-        minutos_de_tardanza(fecha(2026, 11, 20), hora(8, 0), hora(17, 0), llegada, permisos, despues())
+        calculo(llegada, permisos).map(|tardanza| tardanza.minutos)
     }
 
     #[test]
@@ -273,7 +292,7 @@ mod pruebas {
     #[test]
     fn turno_nocturno_cruza_medianoche() {
         let minutos =
-            minutos_de_tardanza(fecha(2026, 11, 20), hora(22, 0), hora(5, 0), hora(0, 30), &[], despues()).unwrap();
+            calcular_tardanza(fecha(2026, 11, 20), hora(22, 0), hora(5, 0), hora(0, 30), &[], despues()).unwrap().minutos;
         assert_eq!(minutos, 150);
     }
 
@@ -301,27 +320,80 @@ mod pruebas {
     #[test]
     fn llegada_futura_se_rechaza() {
         let ahora = fecha(2026, 11, 20).and_hms_opt(9, 0, 0).expect("hora válida");
-        let resultado = minutos_de_tardanza(fecha(2026, 11, 20), hora(8, 0), hora(17, 0), hora(9, 30), &[], ahora);
+        let resultado = calcular_tardanza(fecha(2026, 11, 20), hora(8, 0), hora(17, 0), hora(9, 30), &[], ahora);
         assert_eq!(codigo(resultado), "hora_llegada_invalida");
     }
 
     #[test]
     fn permiso_y_tardanza_se_cruzan() {
-        // Tardanza 08:00-09:30 (llega 09:30, 90 minutos).
-        assert!(permiso_cruza_tardanza(hora(9, 30), 90, hora(9, 0), hora(10, 0)));
-        assert!(permiso_cruza_tardanza(hora(9, 30), 90, hora(8, 0), hora(8, 30)));
-        assert!(!permiso_cruza_tardanza(hora(9, 30), 90, hora(9, 30), hora(10, 0)), "tocarse en el borde se permite");
-        assert!(!permiso_cruza_tardanza(hora(9, 30), 90, hora(7, 0), hora(8, 0)));
-        assert!(!permiso_cruza_tardanza(hora(9, 30), 90, hora(11, 0), hora(12, 0)));
+        // Tardanza 08:00-09:30.
+        let cruza = |desde, hasta| permiso_cruza_tardanza(hora(8, 0), hora(9, 30), desde, hasta);
+        assert!(cruza(hora(9, 0), hora(10, 0)));
+        assert!(cruza(hora(8, 0), hora(8, 30)));
+        assert!(!cruza(hora(9, 30), hora(10, 0)), "tocarse en el borde se permite");
+        assert!(!cruza(hora(7, 0), hora(8, 0)));
+        assert!(!cruza(hora(11, 0), hora(12, 0)));
     }
 
     #[test]
     fn permiso_y_tardanza_cruzando_medianoche() {
-        // Tardanza 22:00-00:30 (llega 00:30, 150 minutos).
-        assert!(permiso_cruza_tardanza(hora(0, 30), 150, hora(23, 0), hora(1, 0)));
-        assert!(permiso_cruza_tardanza(hora(0, 30), 150, hora(0, 0), hora(0, 15)));
-        assert!(!permiso_cruza_tardanza(hora(0, 30), 150, hora(0, 30), hora(1, 30)));
-        assert!(!permiso_cruza_tardanza(hora(0, 30), 150, hora(21, 0), hora(22, 0)));
+        // Tardanza 22:00-00:30.
+        let cruza = |desde, hasta| permiso_cruza_tardanza(hora(22, 0), hora(0, 30), desde, hasta);
+        assert!(cruza(hora(23, 0), hora(1, 0)));
+        assert!(cruza(hora(0, 0), hora(0, 15)));
+        assert!(!cruza(hora(0, 30), hora(1, 30)));
+        assert!(!cruza(hora(21, 0), hora(22, 0)));
+    }
+
+    #[test]
+    fn el_tramo_de_la_tardanza_empieza_donde_terminan_los_permisos_del_inicio() {
+        // Entrada 08:00, permiso 08:00-09:00, llegada 09:30: la tardanza va de 09:00 a 09:30.
+        assert!(!permiso_cruza_tardanza(hora(9, 0), hora(9, 30), hora(8, 0), hora(9, 0)));
+        assert!(permiso_cruza_tardanza(hora(9, 0), hora(9, 30), hora(9, 15), hora(9, 45)));
+    }
+
+    #[test]
+    fn permiso_a_mitad_se_descuenta() {
+        // 08:00 a 10:30 son 150 minutos; el permiso 09:00-10:00 cubre 60.
+        let tardanza = calculo(hora(10, 30), &[(hora(9, 0), hora(10, 0))]).unwrap();
+        assert_eq!(tardanza, Tardanza { hora_inicio: hora(8, 0), minutos: 90 });
+    }
+
+    #[test]
+    fn permisos_a_mitad_que_se_solapan_o_se_tocan_se_unen() {
+        // 09:00-10:00 y 09:30-10:30 se solapan (cubren 90); llegada 11:00 son 180 minutos.
+        let solapados = [(hora(9, 0), hora(10, 0)), (hora(9, 30), hora(10, 30))];
+        assert_eq!(tardanza(hora(11, 0), &solapados).unwrap(), 90);
+        // 09:00-10:00 y 10:00-11:00 se tocan (cubren 120); llegada 12:00 son 240 minutos.
+        let tocandose = [(hora(10, 0), hora(11, 0)), (hora(9, 0), hora(10, 0))];
+        assert_eq!(tardanza(hora(12, 0), &tocandose).unwrap(), 120);
+    }
+
+    #[test]
+    fn un_permiso_al_inicio_y_otro_a_mitad() {
+        let permisos = [(hora(10, 0), hora(11, 0)), (hora(8, 0), hora(9, 0))];
+        let tardanza = calculo(hora(12, 0), &permisos).unwrap();
+        assert_eq!(tardanza, Tardanza { hora_inicio: hora(9, 0), minutos: 120 });
+    }
+
+    #[test]
+    fn permiso_que_termina_despues_de_la_llegada_da_dia_ya_cubierto() {
+        assert_eq!(codigo(calculo(hora(9, 30), &[(hora(9, 0), hora(10, 0))])), "dia_ya_cubierto");
+    }
+
+    #[test]
+    fn permiso_posterior_a_la_llegada_no_cuenta() {
+        let tardanza = calculo(hora(9, 30), &[(hora(9, 30), hora(10, 0)), (hora(11, 0), hora(12, 0))]).unwrap();
+        assert_eq!(tardanza, Tardanza { hora_inicio: hora(8, 0), minutos: 90 });
+    }
+
+    #[test]
+    fn turno_nocturno_con_permiso_pasada_la_medianoche() {
+        // Entrada 22:00, permiso 00:00-01:00, llegada 02:00: son 240 minutos y el permiso cubre 60.
+        let tardanza =
+            calcular_tardanza(fecha(2026, 11, 20), hora(22, 0), hora(5, 0), hora(2, 0), &[(hora(0, 0), hora(1, 0))], despues())
+                .unwrap();
+        assert_eq!(tardanza, Tardanza { hora_inicio: hora(22, 0), minutos: 180 });
     }
 
     #[test]

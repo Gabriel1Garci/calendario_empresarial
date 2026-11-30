@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
 import '../solicitudes/dialogo_rechazar.dart';
+import '../tema/aviso_registro_propio.dart';
 import '../tema/bandeja_base.dart';
 import '../tema/cuerpo_bandeja.dart';
 import '../tema/dialogo_decision.dart';
+import '../tema/dialogo_protegido.dart';
 import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import '../tema/texto_recortado.dart';
@@ -54,8 +56,7 @@ class _Contenido extends ConsumerWidget {
 
   /// Abre el diálogo y, si decidió algo o hubo un error de la API (`true`), recarga la bandeja.
   Future<void> _abrir(BuildContext context, WidgetRef ref, Widget dialogo) async {
-    final recargar = await showDialog<bool>(context: context, builder: (_) => dialogo);
-    if (recargar != true) return;
+    if (!await abrirDialogoProtegido(context, dialogo)) return;
     await ref.read(bandejaHorasExtraProvider.notifier).recargar();
   }
 
@@ -101,7 +102,10 @@ class _Contenido extends ConsumerWidget {
         children: [
           Icon(Icons.warning_amber, size: 18, color: colorAdvertenciaOscuro),
           SizedBox(width: 6),
-          Text('Supera el tope', style: TextStyle(color: colorAdvertenciaOscuro, fontWeight: FontWeight.w700)),
+          Text(
+            'Supera el tope',
+            style: TextStyle(color: colorAdvertenciaOscuro, fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );
@@ -110,39 +114,47 @@ class _Contenido extends ConsumerWidget {
   Widget _verDesglose(BuildContext context, HorasExtra registro) => registro.desglose == null
       ? const SizedBox.shrink()
       : TextButton(
-          onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoDesglose(registro: registro)),
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => DialogoDesglose(registro: registro),
+          ),
           child: const Text('Ver desglose'),
         );
 
-  DataRow _fila(BuildContext context, WidgetRef ref, HorasExtra registro) => DataRow(
-    cells: [
-      DataCell(Text(registro.persona.nombre)),
-      DataCell(Text(registro.departamento.nombre)),
-      DataCell(Text(registro.textoDeHorario)),
-      DataCell(Text(registro.textoDeDuracion)),
-      DataCell(_avisoDeTope(registro)),
-      DataCell(TextoRecortado(texto: registro.comentario ?? '')),
-      DataCell(_verDesglose(context, registro)),
-      DataCell(
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(
-              style: estiloBotonRecuadroEditar(),
-              onPressed: () => _abrir(context, ref, _aprobar(ref, registro)),
-              child: Text(esRrhh ? 'Confirmar' : 'Aprobar'),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              style: estiloBotonRecuadroEditar(),
-              onPressed: () => _abrir(context, ref, _rechazar(ref, registro)),
-              child: const Text('Rechazar'),
-            ),
-          ],
+  DataRow _fila(BuildContext context, WidgetRef ref, HorasExtra registro) {
+    final esPropio = registro.persona.id == ref.read(sesionProvider).value?.id;
+    return DataRow(
+      cells: [
+        DataCell(Text(registro.persona.nombre)),
+        DataCell(Text(registro.departamento.nombre)),
+        DataCell(Text(registro.textoDeHorario)),
+        DataCell(Text(registro.textoDeDuracion)),
+        DataCell(_avisoDeTope(registro)),
+        DataCell(TextoRecortado(texto: registro.comentario ?? '')),
+        DataCell(_verDesglose(context, registro)),
+        DataCell(
+          esPropio
+              ? const AvisoRegistroPropio()
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _abrir(context, ref, _aprobar(ref, registro)),
+                      child: Text(esRrhh ? 'Confirmar' : 'Aprobar'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _abrir(context, ref, _rechazar(ref, registro)),
+                      child: const Text('Rechazar'),
+                    ),
+                  ],
+                ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => SingleChildScrollView(

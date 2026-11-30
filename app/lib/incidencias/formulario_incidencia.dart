@@ -12,6 +12,7 @@ import '../tema/tema.dart';
 import 'incidencias_api.dart';
 import 'mis_incidencias.dart';
 import '../tema/campo_aislado.dart';
+import '../tema/campos_separados.dart';
 import 'selector_empleado.dart';
 import 'selector_motivo.dart';
 
@@ -122,6 +123,11 @@ class _EstadoFormularioIncidencia extends ConsumerState<FormularioIncidencia> {
   }
 
   Future<void> _enviar() async {
+    // Lo de un intento anterior ya no vale: se limpia antes de validar.
+    setState(() {
+      _error = null;
+      _exito = null;
+    });
     final valido = _clave.currentState!.validate();
     final sinEmpleado = widget.esRrhh && _paraOtro && _empleado == null;
     setState(() => _empleadoFaltante = sinEmpleado);
@@ -130,11 +136,7 @@ class _EstadoFormularioIncidencia extends ConsumerState<FormularioIncidencia> {
       setState(() => _error = 'Los motivos aún no están disponibles. Intenta de nuevo.');
       return;
     }
-    setState(() {
-      _enviando = true;
-      _error = null;
-      _exito = null;
-    });
+    setState(() => _enviando = true);
     try {
       final otro = _motivoId == motivoOtro;
       final comentario = _comentario.text.trim();
@@ -177,19 +179,22 @@ class _EstadoFormularioIncidencia extends ConsumerState<FormularioIncidencia> {
       );
 
   List<Widget> _camposDeRrhh() => [
-    DropdownButtonFormField<bool>(
-      isExpanded: true,
-      initialValue: _paraOtro,
-      decoration: const InputDecoration(labelText: 'Registrar para'),
-      items: const [
-        DropdownMenuItem(value: false, child: Text('Para mí')),
-        DropdownMenuItem(value: true, child: Text('Otro empleado')),
-      ],
-      onChanged: (otro) => setState(() {
-        _paraOtro = otro!;
-        _empleado = null;
-        _empleadoFaltante = false;
-      }),
+    Semantics(
+      container: true,
+      child: DropdownButtonFormField<bool>(
+        isExpanded: true,
+        initialValue: _paraOtro,
+        decoration: const InputDecoration(labelText: 'Registrar para'),
+        items: const [
+          DropdownMenuItem(value: false, child: Text('Para mí')),
+          DropdownMenuItem(value: true, child: Text('Otro empleado')),
+        ],
+        onChanged: (otro) => setState(() {
+          _paraOtro = otro!;
+          _empleado = null;
+          _empleadoFaltante = false;
+        }),
+      ),
     ),
     if (_paraOtro)
       SelectorEmpleado(
@@ -200,16 +205,19 @@ class _EstadoFormularioIncidencia extends ConsumerState<FormularioIncidencia> {
         }),
         error: _empleadoFaltante ? 'Elige un empleado' : null,
       ),
-    DropdownButtonFormField<String>(
-      isExpanded: true,
-      initialValue: _decision,
-      decoration: const InputDecoration(labelText: 'Decisión'),
-      items: [
-        for (final estado in ['justificada', 'injustificada'])
-          DropdownMenuItem(value: estado, child: Text(etiquetasDeEstadoIncidencia[estado]!)),
-      ],
-      onChanged: (decision) => setState(() => _decision = decision),
-      validator: (decision) => decision == null ? 'Elige una decisión' : null,
+    Semantics(
+      container: true,
+      child: DropdownButtonFormField<String>(
+        isExpanded: true,
+        initialValue: _decision,
+        decoration: const InputDecoration(labelText: 'Decisión'),
+        items: [
+          for (final estado in ['justificada', 'injustificada'])
+            DropdownMenuItem(value: estado, child: Text(etiquetasDeEstadoIncidencia[estado]!)),
+        ],
+        onChanged: (decision) => setState(() => _decision = decision),
+        validator: (decision) => decision == null ? 'Elige una decisión' : null,
+      ),
     ),
   ];
 
@@ -228,48 +236,52 @@ class _EstadoFormularioIncidencia extends ConsumerState<FormularioIncidencia> {
               children: [
                 Text('Nuevo registro', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
-                SegmentedButton<String>(
-                  style: const ButtonStyle(shape: WidgetStatePropertyAll(RoundedRectangleBorder())),
-                  showSelectedIcon: false,
-                  expandedInsets: EdgeInsets.zero,
-                  segments: [
-                    for (final tipo in etiquetasDeTipoIncidencia.entries)
-                      ButtonSegment(value: tipo.key, label: Text(tipo.value)),
+                ...camposSeparados([
+                  SegmentedButton<String>(
+                    style: const ButtonStyle(shape: WidgetStatePropertyAll(RoundedRectangleBorder())),
+                    showSelectedIcon: false,
+                    expandedInsets: EdgeInsets.zero,
+                    segments: [
+                      for (final tipo in etiquetasDeTipoIncidencia.entries)
+                        ButtonSegment(value: tipo.key, label: Text(tipo.value)),
+                    ],
+                    selected: {_tipo},
+                    onSelectionChanged: (elegido) => setState(() => _tipo = elegido.first),
+                  ),
+                  if (widget.esRrhh) ..._camposDeRrhh(),
+                  if (_esAusencia) ...[
+                    _campoFecha('Fecha de inicio', _textoInicio, _elegirInicio, _inicio),
+                    _campoFecha('Fecha final', _textoFin, _elegirFin, _fin),
+                  ] else ...[
+                    _campoFecha('Fecha', _textoInicio, _elegirInicio, _inicio),
+                    CampoAislado(
+                      etiqueta: 'Hora de llegada (HH:MM)',
+                      controlador: _hora,
+                      validar: (texto) => _formatoDeHora.hasMatch(texto ?? '') ? null : 'Escribe la hora como HH:MM',
+                    ),
                   ],
-                  selected: {_tipo},
-                  onSelectionChanged: (elegido) => setState(() => _tipo = elegido.first),
-                ),
-                if (widget.esRrhh) ..._camposDeRrhh(),
-                if (_esAusencia) ...[
-                  _campoFecha('Fecha de inicio', _textoInicio, _elegirInicio, _inicio),
-                  _campoFecha('Fecha final', _textoFin, _elegirFin, _fin),
-                ] else ...[
-                  _campoFecha('Fecha', _textoInicio, _elegirInicio, _inicio),
+                  SelectorMotivo(motivoId: _motivoId, alCambiar: (id) => setState(() => _motivoId = id)),
+                  if (_motivoId == motivoOtro)
+                    CampoAislado(
+                      etiqueta: 'Describe el motivo',
+                      controlador: _otro,
+                      largoMaximo: _largoMaximoTexto,
+                      validar: (texto) => (texto ?? '').trim().isEmpty ? 'Escribe el motivo' : null,
+                    ),
                   CampoAislado(
-                    etiqueta: 'Hora de llegada (HH:MM)',
-                    controlador: _hora,
-                    pista: '09:30',
-                    validar: (texto) => _formatoDeHora.hasMatch(texto ?? '') ? null : 'Escribe la hora como HH:MM',
-                  ),
-                ],
-                SelectorMotivo(motivoId: _motivoId, alCambiar: (id) => setState(() => _motivoId = id)),
-                if (_motivoId == motivoOtro)
-                  CampoAislado(
-                    etiqueta: 'Describe el motivo',
-                    controlador: _otro,
+                    etiqueta: 'Comentario (opcional)',
+                    controlador: _comentario,
                     largoMaximo: _largoMaximoTexto,
-                    validar: (texto) => (texto ?? '').trim().isEmpty ? 'Escribe el motivo' : null,
+                    lineas: 2,
                   ),
-                CampoAislado(
-                  etiqueta: 'Comentario (opcional)',
-                  controlador: _comentario,
-                  largoMaximo: _largoMaximoTexto,
-                  lineas: 2,
-                ),
+                ]),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(_error!, style: TextStyle(color: colorError)),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(_error!, style: TextStyle(color: colorError)),
+                    ),
                   ),
                 if (_exito != null)
                   Padding(

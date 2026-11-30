@@ -15,6 +15,11 @@ use super::repo;
 use crate::error::ErrorApi;
 use crate::incidencias::modelo::{DepartamentoResumen, PersonaResumen};
 
+/// Horas para mostrar: redondeadas a 4 decimales y normalizadas (1.3333333333 se ve 1.3333; 3.0000 se ve 3).
+fn horas_para_mostrar(horas: Decimal) -> Decimal {
+    horas.round_dp(4).normalize()
+}
+
 /// Desglose para el cliente: decimales normalizados y montos solo si se conoce el valor de la hora.
 fn desglose_publico(tramos: Vec<Tramo>, con_monto: bool) -> DesglosePublico {
     let advertencias = advertencias_de(&tramos);
@@ -26,7 +31,7 @@ fn desglose_publico(tramos: Vec<Tramo>, con_monto: bool) -> DesglosePublico {
             fecha: tramo.fecha,
             inicio: tramo.inicio,
             fin: tramo.fin,
-            horas: tramo.horas.normalize(),
+            horas: horas_para_mostrar(tramo.horas),
             periodo: codigo_de_periodo(tramo.periodo),
             tipo_dia: codigo_de_tipo_dia(tramo.tipo_dia),
             factor_art33: tramo.factor_art33.normalize(),
@@ -36,7 +41,7 @@ fn desglose_publico(tramos: Vec<Tramo>, con_monto: bool) -> DesglosePublico {
             monto: con_monto.then_some(tramo.monto),
         })
         .collect();
-    DesglosePublico { tramos, total_horas: total_horas.normalize(), total_monto, advertencias }
+    DesglosePublico { tramos, total_horas: horas_para_mostrar(total_horas), total_monto, advertencias }
 }
 
 /// Convierte un tramo guardado en un tramo de cálculo, con el monto de hoy (valor de la hora actual).

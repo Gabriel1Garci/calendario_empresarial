@@ -89,8 +89,8 @@ pub struct IncidenciaDecidida {
     /// `ausencia` o `tardanza`, tal como se guarda.
     pub tipo: String,
     pub fecha_inicio: NaiveDate,
+    pub hora_inicio: Option<NaiveTime>,
     pub hora_llegada: Option<NaiveTime>,
-    pub minutos: Option<u16>,
     /// Motivo del catálogo o el texto de "Otro" (uso interno: solo viaja a quien puede verlo).
     pub motivo: Option<String>,
 }

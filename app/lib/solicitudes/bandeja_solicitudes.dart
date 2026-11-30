@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
 import '../saldo/saldo_api.dart';
+import '../tema/aviso_registro_propio.dart';
 import '../tema/cuerpo_bandeja.dart';
+import '../tema/dialogo_protegido.dart';
 import '../tema/tema.dart';
 import 'bandeja.dart';
 import 'dialogo_aprobar.dart';
@@ -36,8 +38,7 @@ class _Contenido extends ConsumerWidget {
 
   /// Abre el diálogo y, si decidió algo o hubo un conflicto (`true`), recarga la bandeja.
   Future<void> _abrir(BuildContext context, WidgetRef ref, Widget dialogo) async {
-    final recargar = await showDialog<bool>(context: context, builder: (_) => dialogo);
-    if (recargar != true) return;
+    if (!await abrirDialogoProtegido(context, dialogo)) return;
     await ref.read(bandejaProvider.notifier).recargar();
   }
 
@@ -58,6 +59,7 @@ class _Contenido extends ConsumerWidget {
   );
 
   DataRow _fila(BuildContext context, WidgetRef ref, Solicitud solicitud) {
+    final esPropia = solicitud.solicitante.id == ref.read(sesionProvider).value?.id;
     return DataRow(
       cells: [
         if (esRrhh) DataCell(Text('${solicitud.ordenDeLlegada ?? ''}')),
@@ -69,22 +71,24 @@ class _Contenido extends ConsumerWidget {
         if (esRrhh) DataCell(Text(solicitud.avisoTotal?.texto ?? '')),
         DataCell(_celdaSaldo(context, solicitud.avisoSaldo)),
         DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton(
-                style: estiloBotonRecuadroEditar(),
-                onPressed: () => _abrir(context, ref, DialogoAprobar(solicitud: solicitud, esRrhh: esRrhh)),
-                child: const Text('Aprobar'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                style: estiloBotonRecuadroEditar(),
-                onPressed: () => _abrir(context, ref, _rechazar(ref, solicitud)),
-                child: const Text('Rechazar'),
-              ),
-            ],
-          ),
+          esPropia
+              ? const AvisoRegistroPropio()
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _abrir(context, ref, DialogoAprobar(solicitud: solicitud, esRrhh: esRrhh)),
+                      child: const Text('Aprobar'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: estiloBotonRecuadroEditar(),
+                      onPressed: () => _abrir(context, ref, _rechazar(ref, solicitud)),
+                      child: const Text('Rechazar'),
+                    ),
+                  ],
+                ),
         ),
       ],
     );

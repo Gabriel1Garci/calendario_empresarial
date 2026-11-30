@@ -70,7 +70,7 @@ pub async fn incidencias_decididas_entre(
     let mut consulta = QueryBuilder::new(
         "SELECT i.id, i.persona_id, CONCAT(u.nombre, ' ', u.apellido) AS persona_nombre, \
          i.departamento_id, d.nombre AS departamento_nombre, d.supervisor_id, i.tipo, i.fecha_inicio, \
-         i.hora_llegada, i.minutos, COALESCE(m.nombre, i.motivo_otro) AS motivo \
+         i.hora_inicio, i.hora_llegada, COALESCE(m.nombre, i.motivo_otro) AS motivo \
          FROM incidencias i \
          JOIN usuarios u ON u.id = i.persona_id \
          JOIN departamentos d ON d.id = i.departamento_id \

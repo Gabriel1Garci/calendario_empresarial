@@ -127,6 +127,7 @@ pub async fn confirmar(
         por_calcular: true,
     };
     let contexto = cargar_contexto(&mut transaccion, std::slice::from_ref(&datos)).await?;
+    contexto.comprobar_fuera_de_horario(&datos)?;
     let tramos = contexto.calcular(&datos)?.ok_or_else(|| ErrorApi::Validacion {
         codigo: "sin_horario",
         mensaje: "El departamento no tenía un horario definido en esa fecha.".into(),

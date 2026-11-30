@@ -18,11 +18,11 @@ use crate::incidencias::bitacora::{auditar, Autor};
 use crate::incidencias::modelo::{DatosIncidencia, Incidencia, NuevaIncidencia};
 use crate::incidencias::presentacion::{armar_publica, armar_publicas};
 use crate::incidencias::reglas::{
-    minutos_de_tardanza, siguiente_estado, validar_periodo, Decision, EstadoIncidencia, TipoIncidencia,
+    calcular_tardanza, siguiente_estado, validar_periodo, Decision, EstadoIncidencia, TipoIncidencia,
 };
 use crate::incidencias::repo;
 use crate::roles::Rol;
-use crate::solicitudes::reglas::{dias_de_cupo, es_dia_de_cupo, horario_en};
+use crate::solicitudes::reglas::{con_primer_horario_desde_siempre, dias_de_cupo, es_dia_de_cupo, horario_en};
 use crate::solicitudes::servicio::a_vigencias;
 use crate::usuarios;
 use crate::usuarios::modelo::Usuario;
@@ -100,11 +100,13 @@ pub async fn bloquear_persona_y_actor(
 }
 
 /// Comprueba que ninguno de los días esté ya cubierto por una incidencia (409 `incidencia_duplicada`) ni por
-/// vacaciones o un permiso de día aprobados (409 `dia_ya_cubierto`).
+/// vacaciones o un permiso de día aprobados (409 `dia_ya_cubierto`). Una ausencia (día completo) tampoco admite un
+/// permiso por horas aprobado ese día; a una tardanza esos permisos solo le descuentan minutos.
 async fn comprobar_dias_libres(
     conexion: &mut sqlx::MySqlConnection,
     persona_id: u64,
     dias: &[NaiveDate],
+    tipo: TipoIncidencia,
 ) -> Result<(), ErrorApi> {
     let (Some(desde), Some(hasta)) = (dias.iter().min().copied(), dias.iter().max().copied()) else { return Ok(()) };
     let con_incidencia = repo::dias_con_incidencia_entre(&mut *conexion, persona_id, desde, hasta).await?;
@@ -114,11 +116,14 @@ async fn comprobar_dias_libres(
             mensaje: "Ya hay una incidencia registrada para esa persona en esas fechas.".into(),
         });
     }
-    let cubiertos = repo::dias_cubiertos_por_solicitudes_aprobadas(&mut *conexion, persona_id, desde, hasta).await?;
+    let mut cubiertos = repo::dias_cubiertos_por_solicitudes_aprobadas(&mut *conexion, persona_id, desde, hasta).await?;
+    if tipo == TipoIncidencia::Ausencia {
+        cubiertos.extend(repo::dias_con_permiso_por_horas_aprobado(&mut *conexion, persona_id, desde, hasta).await?);
+    }
     if dias.iter().any(|dia| cubiertos.contains(dia)) {
         return Err(ErrorApi::Conflicto {
             codigo: "dia_ya_cubierto",
-            mensaje: "Esa persona tiene vacaciones o un permiso de día aprobado en esas fechas.".into(),
+            mensaje: "Esa persona tiene vacaciones o un permiso aprobado en esas fechas.".into(),
         });
     }
     Ok(())
@@ -132,6 +137,7 @@ fn datos_de_auditoria(datos: &DatosIncidencia, estado: EstadoIncidencia) -> Valu
         "departamento_id": datos.departamento_id,
         "fecha_inicio": datos.fecha_inicio,
         "fecha_fin": datos.fecha_fin,
+        "hora_inicio": datos.hora_inicio.map(hora_a_texto),
         "hora_llegada": datos.hora_llegada.map(hora_a_texto),
         "minutos": datos.minutos,
         "motivo_id": datos.motivo_id,
@@ -186,7 +192,8 @@ pub async fn registrar(
     validar_periodo(fecha_inicio, fecha_fin, hoy_en_panama(), persona.fecha_ingreso)?;
     comprobar_motivo(&mut transaccion, &motivo).await?;
 
-    let horarios = a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *transaccion, departamento_id).await?);
+    let horarios =
+        con_primer_horario_desde_siempre(&a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *transaccion, departamento_id).await?));
     if horarios.is_empty() {
         return Err(invalido("sin_horario", "El departamento no tiene un horario definido."));
     }
@@ -205,11 +212,11 @@ pub async fn registrar(
     if dias.is_empty() {
         return Err(invalido("sin_dias_laborables", "El rango elegido no tiene días laborables."));
     }
-    comprobar_dias_libres(&mut transaccion, persona.id, &dias).await?;
-    let minutos = match (llegada, horario) {
+    comprobar_dias_libres(&mut transaccion, persona.id, &dias, nueva.tipo).await?;
+    let tardanza = match (llegada, horario) {
         (Some(llegada), Some(horario)) => {
             let permisos = repo::permisos_por_horas_aprobados(&mut transaccion, persona.id, fecha_inicio).await?;
-            Some(minutos_de_tardanza(fecha_inicio, horario.entrada, horario.salida, llegada, &permisos, ahora_en_panama())?)
+            Some(calcular_tardanza(fecha_inicio, horario.entrada, horario.salida, llegada, &permisos, ahora_en_panama())?)
         }
         _ => None,
     };
@@ -221,8 +228,9 @@ pub async fn registrar(
         tipo: nueva.tipo,
         fecha_inicio,
         fecha_fin,
+        hora_inicio: tardanza.map(|tardanza| tardanza.hora_inicio),
         hora_llegada: llegada,
-        minutos,
+        minutos: tardanza.map(|tardanza| tardanza.minutos),
         motivo_id: motivo.id,
         motivo_otro: motivo.otro,
         comentario,

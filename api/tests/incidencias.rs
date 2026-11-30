@@ -109,7 +109,11 @@ async fn ausencia_salta_fines_de_semana_y_feriados(pool: MySqlPool) {
     let e = escenario(&pool).await;
     let hoy = hoy_en_panama();
     let (inicio, fin) = (hoy - Duration::days(10), hoy - Duration::days(1));
-    let feriado = inicio.iter_days().find(|dia| es_entre_semana(*dia)).expect("un día de semana");
+    let ya_feriados = feriados(&pool).await;
+    let feriado = inicio
+        .iter_days()
+        .find(|dia| es_entre_semana(*dia) && !ya_feriados.contains(dia))
+        .expect("un día de semana que no sea feriado");
     sqlx::query("INSERT INTO feriados (fecha, nombre, activo, precargado, creado_en, actualizado_en) VALUES (?, 'Prueba', TRUE, FALSE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
         .bind(feriado)
         .execute(&pool)
@@ -586,4 +590,77 @@ async fn sin_sesion_401(pool: MySqlPool) {
     }
     let (estado, _, _) = pedir(&app, "POST", "/api/incidencias/1/decidir", None, Some(json!({"decision": "justificada"}))).await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn ausencia_sobre_permiso_por_horas_aprobado_da_409(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let dia = ultimo_dia_laborable(&pool).await;
+    insertar_permiso_por_horas_aprobado(&pool, e.colaborador.0, e.dep, dia, "09:00", "10:00").await;
+    let (estado, error) = registrar_ausencia(&e.app, &e.colaborador.1, dia, dia, e.enfermedad).await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::CONFLICT, "dia_ya_cubierto"));
+}
+
+/// Hace que el único horario del departamento rija desde `desde` (para probar fechas anteriores al primer horario).
+async fn horario_desde(pool: &MySqlPool, dep: u64, desde: chrono::NaiveDate) {
+    sqlx::query("UPDATE horarios_base SET vigente_desde = ? WHERE departamento_id = ?")
+        .bind(desde)
+        .bind(dep)
+        .execute(pool)
+        .await
+        .expect("mover el horario");
+}
+
+#[sqlx::test]
+async fn ausencia_anterior_al_primer_horario_usa_el_primero(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let hoy = hoy_en_panama();
+    horario_desde(&pool, e.dep, hoy).await;
+    let dias = dias_laborables_anteriores(&pool, 3).await;
+    let (estado, creada) = registrar_ausencia(&e.app, &e.colaborador.1, dias[0], dias[2], e.enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    let esperados: Vec<String> = dias[0]
+        .iter_days()
+        .take_while(|dia| *dia <= dias[2])
+        .filter(|dia| dias.contains(dia))
+        .map(|dia| dia.to_string())
+        .collect();
+    assert_eq!(creada["dias"], json!(esperados));
+}
+
+#[sqlx::test]
+async fn tardanza_anterior_al_primer_horario_usa_el_primero(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    horario_desde(&pool, e.dep, hoy_en_panama()).await;
+    let dia = ultimo_dia_laborable(&pool).await;
+    let (estado, creada) = registrar_tardanza(&e.app, &e.colaborador.1, dia, "09:30", e.enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    assert_eq!(creada["minutos"], 90);
+}
+
+/// Hora de inicio guardada ("HH:MM:SS") de una tardanza.
+async fn hora_inicio_en_base(pool: &MySqlPool, id: u64) -> String {
+    let (hora,): (String,) = sqlx::query_as("SELECT CAST(hora_inicio AS CHAR) FROM incidencias WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .expect("hora de inicio");
+    hora
+}
+
+#[sqlx::test]
+async fn tardanza_con_permiso_a_mitad_descuenta_y_guarda_el_inicio(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    insertar_permiso_por_horas_aprobado(&pool, e.colaborador.0, e.dep, dias[1], "09:00", "10:00").await;
+    let (estado, creada) = registrar_tardanza(&e.app, &e.colaborador.1, dias[1], "10:30", e.enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    assert_eq!(creada["minutos"], 90);
+    assert_eq!(hora_inicio_en_base(&pool, id_de(&creada)).await, "08:00:00");
+
+    insertar_permiso_por_horas_aprobado(&pool, e.colaborador.0, e.dep, dias[0], "08:00", "09:00").await;
+    let (estado, creada) = registrar_tardanza(&e.app, &e.colaborador.1, dias[0], "09:30", e.enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    assert_eq!(creada["minutos"], 30);
+    assert_eq!(hora_inicio_en_base(&pool, id_de(&creada)).await, "09:00:00");
 }

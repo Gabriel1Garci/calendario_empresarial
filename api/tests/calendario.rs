@@ -452,17 +452,19 @@ impl Empresa {
         id
     }
 
-    /// Tardanza de `minutos` con llegada a `llegada` ("HH:MM"), con el motivo secreto y en el estado dado.
-    async fn poner_tardanza(&self, pool: &MySqlPool, persona_id: u64, dia: NaiveDate, llegada: &str, minutos: u32, estado: &str) {
+    /// Tardanza contada desde `inicio` (los minutos salen de `inicio` a `llegada`) y con llegada a `llegada` ("HH:MM"), con el motivo secreto y en el estado dado.
+    async fn poner_tardanza(&self, pool: &MySqlPool, persona_id: u64, dia: NaiveDate, inicio: &str, llegada: &str, estado: &str) {
+        let minutos = (chrono::NaiveTime::parse_from_str(llegada, "%H:%M").unwrap() - chrono::NaiveTime::parse_from_str(inicio, "%H:%M").unwrap()).num_minutes();
         sqlx::query(
-            "INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_llegada, minutos, \
+            "INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_inicio, hora_llegada, minutos, \
              motivo_otro, estado, registrada_por, creado_en, actualizado_en) \
-             VALUES (?, ?, 'tardanza', ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+             VALUES (?, ?, 'tardanza', ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
         )
         .bind(persona_id)
         .bind(self.ventas)
         .bind(dia)
         .bind(dia)
+        .bind(inicio)
         .bind(llegada)
         .bind(minutos)
         .bind(MOTIVO_SECRETO)
@@ -496,7 +498,7 @@ impl Empresa {
     async fn registros_de_ana(&self, pool: &MySqlPool) -> Vec<NaiveDate> {
         let dias = dias_laborables_anteriores(pool, 3).await;
         self.poner_ausencia(pool, self.ana_id, dias[0], "justificada").await;
-        self.poner_tardanza(pool, self.ana_id, dias[1], "08:20", 20, "injustificada").await;
+        self.poner_tardanza(pool, self.ana_id, dias[1], "08:00", "08:20", "injustificada").await;
         self.horas_extra_de_ana(dias[2]).await;
         dias
     }
@@ -537,13 +539,24 @@ async fn companero_ve_ausencia_sin_motivo(pool: MySqlPool) {
 async fn companero_no_ve_tardanza_ni_horas_extra(pool: MySqlPool) {
     let empresa = Empresa::armar(&pool, 5).await;
     let dias = dias_laborables_anteriores(&pool, 2).await;
-    empresa.poner_tardanza(&pool, empresa.ana_id, dias[0], "08:20", 20, "justificada").await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[0], "08:00", "08:20", "justificada").await;
     empresa.horas_extra_de_ana(dias[1]).await;
 
     let json = empresa.ver_reciente(&empresa.cookie_beto).await;
     assert_eq!(json["eventos"], json!([]));
     let texto = json.to_string();
     assert!(!texto.contains(MOTIVO_SECRETO) && !texto.contains("tardanza") && !texto.contains("horas_extra"), "{texto}");
+}
+
+#[sqlx::test]
+async fn la_tardanza_se_muestra_desde_su_hora_de_inicio_guardada(pool: MySqlPool) {
+    let empresa = Empresa::armar(&pool, 5).await;
+    let dia = dias_laborables_anteriores(&pool, 1).await[0];
+    // Permiso al inicio 08:00-09:00: la tardanza se cuenta desde las 09:00 y llega 09:30.
+    empresa.poner_tardanza(&pool, empresa.ana_id, dia, "09:00", "09:30", "justificada").await;
+    let json = empresa.ver_reciente(&empresa.cookie_rrhh).await;
+    let tardanza = evento_de(&json, "tardanza");
+    assert_eq!((tardanza["hora_inicio"].as_str(), tardanza["hora_fin"].as_str()), (Some("09:00"), Some("09:30")));
 }
 
 #[sqlx::test]
@@ -576,7 +589,7 @@ async fn otro_supervisor_del_departamento_no_ve_tardanzas(pool: MySqlPool) {
     empresa.registros_de_ana(&pool).await;
     // Lo propio del otro supervisor sí le aparece, con su motivo.
     let dia_propio = dias_laborables_anteriores(&pool, 4).await[0];
-    empresa.poner_tardanza(&pool, otro_id, dia_propio, "09:00", 60, "justificada").await;
+    empresa.poner_tardanza(&pool, otro_id, dia_propio, "08:00", "09:00", "justificada").await;
 
     let json = empresa.ver_reciente(&cookie_otro).await;
     assert_eq!(tipos(&json).len(), 2, "{json}");
@@ -613,7 +626,7 @@ async fn solo_lo_decidido_aparece(pool: MySqlPool) {
     let dias = dias_laborables_anteriores(&pool, 7).await;
     // No decididas: no deben aparecer.
     empresa.poner_ausencia(&pool, empresa.ana_id, dias[0], "registrada").await;
-    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:20", 20, "registrada").await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:00", "08:20", "registrada").await;
     let (estado, pendiente) = registrar_horas_extra_de_dia(&empresa.app, &empresa.cookie_ana, dias[2], "17:00", "18:00").await;
     assert_eq!(estado, StatusCode::CREATED, "{pendiente}");
     let (estado, por_rrhh) = registrar_horas_extra_de_dia(&empresa.app, &empresa.cookie_beto, dias[3], "17:00", "18:00").await;
@@ -629,7 +642,7 @@ async fn solo_lo_decidido_aparece(pool: MySqlPool) {
 
     // Decididas: ahora sí (ausencia injustificada, tardanza justificada y horas extra confirmadas) de Beto.
     empresa.poner_ausencia(&pool, empresa.beto_id, dias[5], "injustificada").await;
-    empresa.poner_tardanza(&pool, empresa.beto_id, dias[6], "08:10", 10, "justificada").await;
+    empresa.poner_tardanza(&pool, empresa.beto_id, dias[6], "08:00", "08:10", "justificada").await;
     empresa.confirmar_horas_extra(&json!({"id": id_de(&por_rrhh), "estado": "pendiente_rrhh"})).await;
     let json = empresa.ver_reciente(&empresa.cookie_rrhh).await;
     let mut vistos = tipos(&json);
@@ -687,7 +700,7 @@ async fn lo_propio_el_departamento_guardado_y_los_inactivos_en_los_nuevos_evento
     let empresa = Empresa::armar(&pool, 5).await;
     let dias = dias_laborables_anteriores(&pool, 2).await;
     empresa.poner_ausencia(&pool, empresa.ana_id, dias[0], "justificada").await;
-    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:20", 20, "justificada").await;
+    empresa.poner_tardanza(&pool, empresa.ana_id, dias[1], "08:00", "08:20", "justificada").await;
     sqlx::query("UPDATE usuarios SET departamento_id = ? WHERE id = ?").bind(empresa.soporte).bind(empresa.ana_id).execute(&pool).await.unwrap();
 
     // Ana, ya en Soporte, sigue viendo lo suyo; Carla (Soporte) no ve nada de Ventas; Beto (Ventas) ve la ausencia.

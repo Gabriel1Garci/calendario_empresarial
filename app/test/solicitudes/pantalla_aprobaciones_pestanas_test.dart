@@ -16,9 +16,9 @@ import 'package:app/solicitudes/pantalla_aprobaciones.dart';
 import '../horas_extra/apoyo_horas_extra.dart';
 import '../incidencias/apoyo_incidencias.dart';
 
-Map<String, Object?> _solicitud(int id) => {
+Map<String, Object?> _solicitud(int id, {int solicitanteId = 1}) => {
   'id': id,
-  'solicitante': {'id': 1, 'nombre_completo': 'Ana Prueba'},
+  'solicitante': {'id': solicitanteId, 'nombre_completo': 'Ana Prueba'},
   'departamento': {'id': 1, 'nombre': 'Ventas'},
   'tipo': 'vacaciones',
   'tipo_permiso': null,
@@ -342,4 +342,43 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('lo_propio_no_se_decide', () {
+    const aviso = 'Es tuyo: lo decide otra persona de RRHH';
+
+    testWidgets('ausencias_y_tardanzas', (tester) async {
+      final red = RedAprobaciones(
+        rol: 'rrhh',
+        incidencias: [incidenciaJson(id: 21, personaId: 9), incidenciaJson(id: 22), incidenciaJson(id: 23)],
+      );
+      await _abrir(tester, red);
+      await _irA(tester, 'Ausencias y tardanzas (3)');
+
+      expect(find.text(aviso), findsOneWidget);
+      expect(_boton(OutlinedButton, 'Justificada'), findsNWidgets(2));
+      expect(_boton(OutlinedButton, 'Injustificada'), findsNWidgets(2));
+    });
+
+    testWidgets('horas_extra', (tester) async {
+      final red = RedAprobaciones(
+        rol: 'rrhh',
+        horasExtra: [horasExtraJson(id: 11, personaId: 9), horasExtraJson(id: 12)],
+      );
+      await _abrir(tester, red);
+      await _irA(tester, 'Horas extra (2)');
+
+      expect(find.text(aviso), findsOneWidget);
+      expect(_boton(OutlinedButton, 'Confirmar'), findsOneWidget);
+      expect(_boton(OutlinedButton, 'Rechazar'), findsOneWidget);
+    });
+
+    testWidgets('vacaciones_y_permisos', (tester) async {
+      final red = RedAprobaciones(rol: 'rrhh', solicitudes: [_solicitud(1, solicitanteId: 9), _solicitud(2)]);
+      await _abrir(tester, red);
+
+      expect(find.text(aviso), findsOneWidget);
+      expect(_boton(OutlinedButton, 'Aprobar'), findsOneWidget);
+      expect(_boton(OutlinedButton, 'Rechazar'), findsOneWidget);
+    });
+  });
 }

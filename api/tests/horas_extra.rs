@@ -99,6 +99,16 @@ fn horas_en_exceso(registro: &Value) -> Decimal {
         .sum()
 }
 
+/// El desglose sin los montos (que dependen del salario y del horario de hoy), para comparar lo congelado.
+fn sin_montos(desglose: &Value) -> Value {
+    let mut copia = desglose.clone();
+    copia.as_object_mut().expect("desglose").remove("total_monto");
+    for tramo in copia["tramos"].as_array_mut().expect("tramos") {
+        tramo.as_object_mut().expect("tramo").remove("monto");
+    }
+    copia
+}
+
 /// Registra de 17:00 a 20:00 (3 horas) en el día; devuelve el registro creado.
 async fn registrar_tres_horas(app: &axum::Router, cookie: &str, dia: chrono::NaiveDate) -> Value {
     let (estado, creada) = registrar_horas_extra_de_dia(app, cookie, dia, "17:00", "20:00").await;
@@ -572,7 +582,7 @@ async fn confirmada_no_cambia_con_los_recargos_ni_el_horario(pool: MySqlPool) {
     let (_, confirmada) = accion_horas_extra(&e.app, &e.rrhh.1, id_de(&pendiente_a), "confirmar", None).await;
     assert_eq!(tramos(&confirmada)[0]["factor_total"], "1.25");
 
-    // RRHH sube el recargo y el departamento cambia de horario desde hoy.
+    // RRHH sube el recargo y el departamento cambia de horario desde la fecha del registro confirmado.
     let config = ConfiguracionRecargos { diurna_periodo_diurno: Decimal::from(2), ..Default::default() };
     guardar_recargos(&mut pool.acquire().await.expect("conexión"), &config).await.expect("guardar recargos");
     sqlx::query(
@@ -580,7 +590,7 @@ async fn confirmada_no_cambia_con_los_recargos_ni_el_horario(pool: MySqlPool) {
          almuerzo_minutos, creado_en) VALUES (?, ?, 'lun,mar,mie,jue,vie,sab', '07:00', '15:00', 60, UTC_TIMESTAMP(3))",
     )
     .bind(e.dep)
-    .bind(hoy_en_panama())
+    .bind(dias[0])
     .execute(&pool)
     .await
     .expect("nuevo horario");
@@ -588,7 +598,9 @@ async fn confirmada_no_cambia_con_los_recargos_ni_el_horario(pool: MySqlPool) {
     let (_, mias) = listar_horas_extra(&e.app, &e.supervisor.1, "mias").await;
     let lista = mias.as_array().unwrap();
     let confirmada_ahora = lista.iter().find(|r| id_de(r) == id_de(&pendiente_a)).expect("la confirmada");
-    assert_eq!(confirmada_ahora["desglose"], confirmada["desglose"]);
+    // Lo congelado (horas, factores y tramos) no cambia; el monto sí sigue al valor de la hora del horario de esa fecha.
+    assert_eq!(sin_montos(&confirmada_ahora["desglose"]), sin_montos(&confirmada["desglose"]));
+    assert_eq!(tramos(confirmada_ahora)[0]["factor_total"], "1.25");
     // La que seguía pendiente se calcula con lo vigente.
     let pendiente_ahora = lista.iter().find(|r| id_de(r) == id_de(&pendiente_b)).expect("la pendiente");
     assert_eq!(tramos(pendiente_ahora)[0]["factor_total"], "2");
@@ -734,4 +746,118 @@ async fn cada_paso_se_audita(pool: MySqlPool) {
     assert_eq!(estado, StatusCode::CONFLICT);
     let (despues,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM auditoria WHERE entidad = 'horas_extra'").fetch_one(&pool).await.expect("auditoría");
     assert_eq!(despues, 5);
+}
+
+/// Hace que el horario del departamento sea 22:00-05:00 hasta el día anterior a `desde`, y `entrada`-`salida` desde `desde`.
+async fn cambiar_horario(pool: &MySqlPool, dep: u64, desde: chrono::NaiveDate, antes: (&str, &str), despues: (&str, &str)) {
+    sqlx::query("UPDATE horarios_base SET hora_entrada = ?, hora_salida = ? WHERE departamento_id = ?")
+        .bind(antes.0)
+        .bind(antes.1)
+        .bind(dep)
+        .execute(pool)
+        .await
+        .expect("horario de antes");
+    sqlx::query(
+        "INSERT INTO horarios_base (departamento_id, vigente_desde, dias_laborables, hora_entrada, hora_salida, \
+         almuerzo_minutos, creado_en) VALUES (?, ?, 'lun,mar,mie,jue,vie', ?, ?, 60, UTC_TIMESTAMP(3))",
+    )
+    .bind(dep)
+    .bind(desde)
+    .bind(despues.0)
+    .bind(despues.1)
+    .execute(pool)
+    .await
+    .expect("horario de después");
+}
+
+#[sqlx::test]
+async fn cambio_de_horario_al_dia_siguiente_se_respeta(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    desactivar_feriados(&pool).await;
+    // Martes D: 08-17 hasta D y 06-14 desde el miércoles. De D 18:00 a D+1 08:00 pisa el nuevo horario.
+    let martes = lunes_de_semana_pasada(1) + Duration::days(1);
+    cambiar_horario(&pool, e.dep, martes + Duration::days(1), ("08:00", "17:00"), ("06:00", "14:00")).await;
+    let (estado, error) = registrar_horas_extra(
+        &e.app,
+        &e.colaborador.1,
+        &momento_de(martes, "18:00"),
+        &momento_de(martes + Duration::days(1), "08:00"),
+    )
+    .await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::BAD_REQUEST, "horas_extra_dentro_del_horario"), "{error}");
+}
+
+#[sqlx::test]
+async fn turno_nocturno_anterior_al_cambio_bloquea(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    desactivar_feriados(&pool).await;
+    // Turno 22-05 hasta el martes D y 08-17 desde el miércoles: D+1 de 00:00 a 04:00 está dentro del turno de D.
+    let martes = lunes_de_semana_pasada(1) + Duration::days(1);
+    let miercoles = martes + Duration::days(1);
+    cambiar_horario(&pool, e.dep, miercoles, ("22:00", "05:00"), ("08:00", "17:00")).await;
+    let (estado, error) =
+        registrar_horas_extra(&e.app, &e.colaborador.1, &momento_de(miercoles, "00:00"), &momento_de(miercoles, "04:00")).await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::BAD_REQUEST, "horas_extra_dentro_del_horario"), "{error}");
+}
+
+#[sqlx::test]
+async fn confirmar_revalida_que_siga_fuera_del_horario(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let dia = ultimo_dia_laborable(&pool).await;
+    sqlx::query("INSERT INTO feriados (fecha, nombre, activo, precargado, creado_en, actualizado_en) VALUES (?, 'Prueba', TRUE, FALSE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+        .bind(dia)
+        .execute(&pool)
+        .await
+        .expect("feriado de prueba");
+    // En feriado se puede dentro del horario; si luego se desactiva el feriado, ese horario vuelve a ser laborable.
+    let (estado, creada) = registrar_horas_extra_de_dia(&e.app, &e.supervisor.1, dia, "10:00", "12:00").await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    sqlx::query("UPDATE feriados SET activo = FALSE WHERE fecha = ?").bind(dia).execute(&pool).await.expect("desactivar");
+    let id = id_de(&creada);
+    let (estado, error) = accion_horas_extra(&e.app, &e.rrhh.1, id, "confirmar", None).await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::CONFLICT, "horas_extra_dentro_del_horario"), "{error}");
+    assert!(error["mensaje"].as_str().unwrap_or("").contains("recha"), "sugiere rechazar: {error}");
+    assert_eq!(estado_en_base(&pool, id).await, "pendiente_rrhh");
+    assert_eq!(tramos_en_base(&pool, id).await, 0);
+    // Rechazarlas sigue siendo posible.
+    let (estado, _) = accion_horas_extra(&e.app, &e.rrhh.1, id, "rechazar", Some(json!({"motivo": "Ya no es feriado"}))).await;
+    assert_eq!(estado, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn fecha_anterior_al_primer_horario_usa_el_primero(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    // El departamento "se creó" hoy: su primer horario rige desde hoy y el registro es de días atrás.
+    sqlx::query("UPDATE horarios_base SET vigente_desde = ? WHERE departamento_id = ?")
+        .bind(hoy_en_panama())
+        .bind(e.dep)
+        .execute(&pool)
+        .await
+        .expect("mover el horario");
+    let dia = ultimo_dia_laborable(&pool).await;
+    let (estado, creada) = registrar_horas_extra_de_dia(&e.app, &e.colaborador.1, dia, "17:00", "18:00").await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    // Con ese mismo horario, dentro del turno sigue bloqueado.
+    let (estado, error) = registrar_horas_extra_de_dia(&e.app, &e.colaborador.1, dia, "09:00", "10:00").await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::BAD_REQUEST, "horas_extra_dentro_del_horario"));
+    // Y se calcula con ese primer horario: lo pendiente muestra monto.
+    assert_eq!(creada["desglose"]["total_monto"], "6.25");
+}
+
+#[sqlx::test]
+async fn tope_diario_con_decimales_pendiente_y_confirmada_dan_el_mismo_monto(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    // Tope diario de 2.34 h: la parte normal dura 140 minutos (2.3333... h), que no cabe en 2 decimales.
+    let config = ConfiguracionRecargos { tope_diario_horas: "2.34".parse().unwrap(), ..Default::default() };
+    guardar_recargos(&mut pool.acquire().await.expect("conexión"), &config).await.expect("guardar recargos");
+    let dia = ultimo_dia_laborable(&pool).await;
+    let pendiente = registrar_tres_horas(&e.app, &e.supervisor.1, dia).await;
+    let (estado, confirmada) = accion_horas_extra(&e.app, &e.rrhh.1, id_de(&pendiente), "confirmar", None).await;
+    assert_eq!(estado, StatusCode::OK, "{confirmada}");
+    // 17:00-18:00 es un tramo; de 18:00 a 19:20 (80 minutos = 1.3333... h) llega el tope y el resto es el exceso.
+    assert_eq!(tramos(&pendiente)[1]["horas"], "1.3333");
+    assert_eq!(pendiente["desglose"]["total_monto"], confirmada["desglose"]["total_monto"]);
+    assert_eq!(pendiente["desglose"]["tramos"], confirmada["desglose"]["tramos"]);
+    let (_, mias) = listar_horas_extra(&e.app, &e.supervisor.1, "mias").await;
+    assert_eq!(mias[0]["desglose"], confirmada["desglose"]);
 }

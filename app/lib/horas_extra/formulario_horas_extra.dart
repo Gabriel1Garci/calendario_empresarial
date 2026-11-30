@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/cliente_api.dart';
 import '../feriados/feriados_api.dart';
 import '../tema/campo_aislado.dart';
+import '../tema/campos_separados.dart';
 import '../incidencias/incidencias_api.dart';
 import '../tema/tema.dart';
 import 'horas_extra_api.dart';
@@ -112,12 +113,13 @@ class _EstadoFormularioHorasExtra extends ConsumerState<FormularioHorasExtra> {
   }
 
   Future<void> _enviar() async {
-    if (!_clave.currentState!.validate()) return;
+    // Lo de un intento anterior ya no vale: se limpia antes de validar.
     setState(() {
-      _enviando = true;
       _error = null;
       _exito = null;
     });
+    if (!_clave.currentState!.validate()) return;
+    setState(() => _enviando = true);
     try {
       final dia = _fecha!;
       // Sumar el día al calendario (no una Duration) evita errores en los cambios de mes, año y hora.
@@ -174,23 +176,23 @@ class _EstadoFormularioHorasExtra extends ConsumerState<FormularioHorasExtra> {
               children: [
                 Text('Nuevo registro', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
-                CampoAislado(
-                  etiqueta: 'Fecha',
-                  controlador: _textoFecha,
-                  soloLectura: true,
-                  alTocar: _elegirFecha,
-                  icono: const Icon(Icons.calendar_today),
-                  validar: (_) => _fecha == null ? 'Elige una fecha' : null,
-                ),
-                const SizedBox(height: 8),
-                _desplegableDeHora(
-                  'Hora de inicio',
-                  _horaInicio,
-                  (hora) => setState(() => _horaInicio = hora),
-                  (hora) => hora == null ? 'Elige la hora de inicio' : null,
-                ),
-                const SizedBox(height: 16),
-                _desplegableDeHora('Hora de fin', _horaFin, (hora) => setState(() => _horaFin = hora), _validarFin),
+                ...camposSeparados([
+                  CampoAislado(
+                    etiqueta: 'Fecha',
+                    controlador: _textoFecha,
+                    soloLectura: true,
+                    alTocar: _elegirFecha,
+                    icono: const Icon(Icons.calendar_today),
+                    validar: (_) => _fecha == null ? 'Elige una fecha' : null,
+                  ),
+                  _desplegableDeHora(
+                    'Hora de inicio',
+                    _horaInicio,
+                    (hora) => setState(() => _horaInicio = hora),
+                    (hora) => hora == null ? 'Elige la hora de inicio' : null,
+                  ),
+                  _desplegableDeHora('Hora de fin', _horaFin, (hora) => setState(() => _horaFin = hora), _validarFin),
+                ]),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -203,7 +205,7 @@ class _EstadoFormularioHorasExtra extends ConsumerState<FormularioHorasExtra> {
                     liveRegion: true,
                     child: Text('Total: ${textoDeMinutos(total)}', style: Theme.of(context).textTheme.titleSmall),
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: separacionEntreCampos),
                 CampoAislado(
                   etiqueta: 'Comentario (opcional)',
                   controlador: _comentario,
@@ -213,7 +215,10 @@ class _EstadoFormularioHorasExtra extends ConsumerState<FormularioHorasExtra> {
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(_error!, style: TextStyle(color: colorError)),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(_error!, style: TextStyle(color: colorError)),
+                    ),
                   ),
                 if (_exito != null)
                   Padding(

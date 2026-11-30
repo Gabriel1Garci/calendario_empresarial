@@ -34,7 +34,7 @@ Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y ho
 - RRHH usa *Organización* → *Empleados*: busca por nombre o cédula, ve el saldo de cada persona, registra su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hace ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
 - Al cancelar una vacación aprobada, los días vuelven al saldo.
 
-Todavía no se piden ausencias ni horas extra: eso llega en las siguientes rebanadas.
+Las ausencias, tardanzas y horas extra ya se registran desde el menú *Registros* (Rebanada 5); la planilla llega en la siguiente rebanada.
 
 ## Quién está fuera (Rebanada 4: calendario)
 

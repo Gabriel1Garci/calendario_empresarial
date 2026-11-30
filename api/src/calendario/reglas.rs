@@ -1,7 +1,7 @@
 //! Patrón Política de acceso (reglas puras): decide qué departamento puede mirar cada rol, quién ve el motivo
 //! de un permiso y qué fechas de un evento caen dentro de la ventana. Sin base de datos ni HTTP.
 
-use chrono::{Duration, NaiveDate, NaiveTime};
+use chrono::NaiveDate;
 use serde::Serialize;
 
 use crate::error::ErrorApi;
@@ -66,11 +66,6 @@ pub fn ve_registro(tipo: TipoEvento, rol: Rol, es_mio: bool, es_su_supervisor: b
         }
         _ => true,
     }
-}
-
-/// Hora en que debió empezar el turno de una tardanza: la llegada menos los minutos, con módulo de 24 horas (turno nocturno).
-pub fn inicio_de_tardanza(llegada: NaiveTime, minutos: u32) -> NaiveTime {
-    llegada.overflowing_sub_signed(Duration::minutes(i64::from(minutos))).0
 }
 
 /// Fechas de un evento que caen en la ventana: todos los días del rango en vacaciones, solo los de cupo en permisos.
@@ -169,15 +164,6 @@ mod pruebas {
         for (tipo, rol, es_mio, es_su_supervisor, esperado) in tabla {
             assert_eq!(ve_registro(tipo, rol, es_mio, es_su_supervisor), esperado, "{tipo:?} {rol:?} mio={es_mio} supervisor={es_su_supervisor}");
         }
-    }
-
-    #[test]
-    fn la_tardanza_empieza_tantos_minutos_antes_de_la_llegada() {
-        let hora = |texto: &str| NaiveTime::parse_from_str(texto, "%H:%M").unwrap();
-        assert_eq!(inicio_de_tardanza(hora("08:20"), 20), hora("08:00"));
-        // Turno nocturno: llega pasada la medianoche y el inicio cae la noche anterior (módulo 24 horas).
-        assert_eq!(inicio_de_tardanza(hora("00:10"), 20), hora("23:50"));
-        assert_eq!(inicio_de_tardanza(hora("00:00"), 0), hora("00:00"));
     }
 
     #[test]

@@ -58,9 +58,17 @@ class DialogoDesglose extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Desglose de horas extra', style: tema.textTheme.titleLarge),
+              // Cada texto con su propio nodo: si no, el lector de pantalla los funde con el resto del diálogo.
+              Semantics(
+                container: true,
+                header: true,
+                child: Text('Desglose de horas extra', style: tema.textTheme.titleLarge),
+              ),
               const SizedBox(height: 4),
-              Text(registro.textoDeHorario, style: tema.textTheme.bodyMedium),
+              Semantics(
+                container: true,
+                child: Text(registro.textoDeHorario, style: tema.textTheme.bodyMedium),
+              ),
               const SizedBox(height: 16),
               if (desglose == null)
                 const Text('Este registro no tiene desglose.')

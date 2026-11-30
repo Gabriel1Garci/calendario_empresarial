@@ -678,18 +678,8 @@ export class PantallaIncidencias {
   async llenarTardanza(dia: Date, horaDeLlegada: string, motivoOtro: string) {
     await this.elegirTipo('Tardanza');
     await this.elegirFecha('Fecha', dia);
-    await this.escribirHoraDeLlegada(horaDeLlegada);
+    await escribirEnCampo(this.pagina, 'Hora de llegada (HH:MM)', horaDeLlegada);
     await this.elegirMotivoOtro(motivoOtro);
-  }
-
-  /** Con el foco y el campo vacío, Flutter agrega la pista (09:30) al nombre accesible: `escribirEnCampo` no sirve aquí. */
-  private async escribirHoraDeLlegada(hora: string) {
-    await this.pagina.getByLabel('Hora de llegada (HH:MM)', { exact: true }).click();
-    await this.pagina.waitForFunction(
-      () => document.activeElement instanceof HTMLInputElement && (document.activeElement.getAttribute('aria-label') ?? '').startsWith('Hora de llegada (HH:MM)'),
-    );
-    await this.pagina.keyboard.type(hora, { delay: 10 });
-    expect(await this.pagina.evaluate(() => (document.activeElement as HTMLInputElement).value)).toBe(hora);
   }
 
   private async elegirMotivoOtro(motivoOtro: string) {

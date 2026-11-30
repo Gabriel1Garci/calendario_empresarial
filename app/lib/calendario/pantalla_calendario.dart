@@ -50,6 +50,12 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
   /// `null` es toda la empresa (solo RRHH y Gerencia pueden elegir otro).
   int? _departamentoId;
 
+  @override
+  void initState() {
+    super.initState();
+    refrescarSiYaEstabaEnMemoria(ref, _clave, sigueMontada: () => mounted);
+  }
+
   /// Rango que se pide a la API según la vista: las semanas completas del mes o la semana.
   ClaveCalendario get _clave {
     final dias = _modo == _Modo.mes ? diasDelMes(_fecha) : diasDeLaSemana(_fecha);

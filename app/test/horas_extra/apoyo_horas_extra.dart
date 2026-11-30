@@ -74,9 +74,10 @@ Map<String, Object?> horasExtraJson({
   String fin = '2027-03-08T20:00:00',
   String? motivoRechazo,
   Object? desglose = 'por_defecto',
+  int personaId = 1,
 }) => {
   'id': id,
-  'persona': {'id': 1, 'nombre_completo': 'Ana Prueba'},
+  'persona': {'id': personaId, 'nombre_completo': 'Ana Prueba'},
   'departamento': {'id': 1, 'nombre': 'Ventas'},
   'inicio': inicio,
   'fin': fin,

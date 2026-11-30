@@ -9,7 +9,7 @@
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { crearDepartamento, crearUsuario, SesionApi } from '../ayudas/api';
-import { accionesEnNombreDe, accionesHechasPor, consultarBase } from '../ayudas/auditoria';
+import { accionesEnNombreDe, accionesHechasPor } from '../ayudas/auditoria';
 import { texto } from '../ayudas/campos';
 import { capturar } from '../ayudas/capturas';
 import { departamentoIncidencias, personasIncidencias as personas } from '../ayudas/entorno';
@@ -108,10 +108,6 @@ test.describe('Ausencias, tardanzas y horas extra: registro, validación y priva
     await crearUsuario(admin, personas.mauro, 'colaborador', departamentoId);
     await crearUsuario(admin, personas.gerencia, 'gerencia', null);
     await rrhh.llamar('put', `/api/departamentos/${departamentoId}`, 200, { nombre: departamentoIncidencias, supervisor_id: supervisoraId });
-    // Un departamento nuevo nace con su horario vigente desde hoy, y la app solo registra hechos de días que ya tenían
-    // horario: se adelanta su vigencia (solo en la base de QA) al mismo 2026-01-01 del departamento precargado de RRHH.
-    // El horario por defecto ya es el de oficina: lunes a viernes, 08:00 a 17:00.
-    consultarBase(`UPDATE horarios_base SET vigente_desde = '2026-01-01' WHERE departamento_id = ${Number(departamentoId)}`);
     // Los datos que hacen falta para ver montos en el desglose.
     await rrhh.llamar('put', `/api/empleados/${paolaId}/datos-laborales`, 200, { fecha_ingreso: '2020-01-15', salario_mensual: '880' });
     await admin.cerrar();

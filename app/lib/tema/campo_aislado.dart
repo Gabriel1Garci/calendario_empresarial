@@ -13,7 +13,6 @@ class CampoAislado extends StatelessWidget {
   final ValueChanged<String>? alCambiar;
   final int? largoMaximo;
   final int lineas;
-  final String? pista;
 
   const CampoAislado({
     super.key,
@@ -26,7 +25,6 @@ class CampoAislado extends StatelessWidget {
     this.alCambiar,
     this.largoMaximo,
     this.lineas = 1,
-    this.pista,
   });
 
   @override
@@ -40,7 +38,7 @@ class CampoAislado extends StatelessWidget {
       maxLength: largoMaximo,
       maxLines: lineas,
       validator: validar,
-      decoration: InputDecoration(labelText: etiqueta, suffixIcon: icono, hintText: pista),
+      decoration: InputDecoration(labelText: etiqueta, suffixIcon: icono),
     ),
   );
 }

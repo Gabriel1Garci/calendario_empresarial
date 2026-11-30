@@ -31,16 +31,19 @@ class SelectorMotivo extends ConsumerWidget {
           data: (lista) {
             final activos = lista.where((motivo) => motivo.activo).toList();
             final conocido = motivoId == motivoOtro || activos.any((motivo) => motivo.id == motivoId);
-            return DropdownButtonFormField<int>(
-              isExpanded: true,
-              initialValue: conocido ? motivoId : null,
-              decoration: const InputDecoration(labelText: 'Motivo'),
-              items: [
-                for (final motivo in activos) DropdownMenuItem(value: motivo.id, child: Text(motivo.nombre)),
-                const DropdownMenuItem(value: motivoOtro, child: Text('Otro')),
-              ],
-              onChanged: alCambiar,
-              validator: (id) => id == null ? 'Elige un motivo' : null,
+            return Semantics(
+              container: true,
+              child: DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: conocido ? motivoId : null,
+                decoration: const InputDecoration(labelText: 'Motivo'),
+                items: [
+                  for (final motivo in activos) DropdownMenuItem(value: motivo.id, child: Text(motivo.nombre)),
+                  const DropdownMenuItem(value: motivoOtro, child: Text('Otro')),
+                ],
+                onChanged: alCambiar,
+                validator: (id) => id == null ? 'Elige un motivo' : null,
+              ),
             );
           },
         );

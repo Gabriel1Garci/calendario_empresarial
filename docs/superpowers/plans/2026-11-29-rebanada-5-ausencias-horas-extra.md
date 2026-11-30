@@ -169,7 +169,17 @@ QA/pruebas/09-ausencias-y-horas-extra.spec.ts, QA/ayudas/{pantallas,entorno,fech
 
 **Files:** Create `QA/pruebas/09-ausencias-y-horas-extra.spec.ts`; Modify `QA/ayudas/*`, `QA/README.md`, `README.md`, diseño §6.1, §6.2 y §7 (decisiones de este plan).
 
-- [ ] **Step 1: Recorrido 09:** una colaboradora registra una ausencia y RRHH la justifica; RRHH registra una tardanza en su nombre (minutos correctos) como injustificada; intentar otra incidencia el mismo día muestra el error; la colaboradora registra horas extra que pasan las 18:00, la supervisora ve el desglose y aprueba, RRHH confirma; otro registro se rechaza y ella ve el motivo; el compañero ve *Ausencia* sin motivo y no ve tardanza ni horas extra; Gerencia no tiene *Registros*; la auditoría guarda a RRHH y a la colaboradora.
-- [ ] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–09), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
-- [ ] **Step 3: Documentos, casillas de la issue #6, `MEMORY.md` y PR con `Closes #6`, sin fusionar.**
-- [ ] **Step 4: Commit** — `test(qa): recorrido 09 de ausencias y horas extra, y documentos al día`.
+- [x] **Step 1: Recorrido 09:** una colaboradora registra una ausencia y RRHH la justifica; RRHH registra una tardanza en su nombre (minutos correctos) como injustificada; intentar otra incidencia el mismo día muestra el error; la colaboradora registra horas extra que pasan las 18:00, la supervisora ve el desglose y aprueba, RRHH confirma; otro registro se rechaza y ella ve el motivo; el compañero ve *Ausencia* sin motivo y no ve tardanza ni horas extra; Gerencia no tiene *Registros*; la auditoría guarda a RRHH y a la colaboradora.
+- [x] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–09), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
+- [x] **Step 3: Documentos, casillas de la issue #6, `MEMORY.md` y PR con `Closes #6`, sin fusionar.**
+- [x] **Step 4: Commit** — `test(qa): recorrido 09 de ausencias y horas extra, y documentos al día`.
+
+## Cambios durante la ejecución
+
+La revisión final encontró casos que este plan no cubría; todos quedaron corregidos con su prueba:
+- Una tardanza también impide aprobar vacaciones o permisos que se crucen; una ausencia no se registra sobre un permiso por horas aprobado (evita el doble descuento en los dos órdenes).
+- Los minutos de tardanza descuentan también los permisos a mitad de turno; `incidencias.hora_inicio` guarda desde cuándo se cuenta.
+- Horas extra: horario y tipo de día **por fecha**, y `confirmar` vuelve a validar (409).
+- Antes del primer horario del departamento rige ese primero.
+- `tramos_horas_extra.horas` es `DECIMAL(14,10)`: pendiente y confirmado dan el mismo monto.
+- Para la rebanada 6: limitar una tardanza a lo que dura la jornada (hoy una llegada casi a la salida descontaría más que una ausencia) y tener presente que el monto de un registro confirmado se muestra con el salario y el horario actuales; lo congelado son horas y factores.
