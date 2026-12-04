@@ -86,3 +86,15 @@ export function completarDatosDePlanillaDeTodos(): void {
       `WHERE activo = TRUE AND rol IN ('colaborador', 'supervisor', 'rrhh') AND departamento_id IS NULL;`,
   );
 }
+
+/** Nombre de departamento que empieza con "=": en el CSV debe salir como celda de texto ('=2+2 Pruebas), nunca como fórmula. */
+export const departamentoConFormula = '=2+2 Pruebas';
+
+/** Crea el departamento con nombre de fórmula (texto fijo) y pone en él a esa persona, con salario, para que salga en el CSV. */
+export function sembrarDepartamentoConFormula(cedula: string): void {
+  const ced = cedulaSegura(cedula);
+  consultarBase(
+    `INSERT INTO departamentos (nombre, limite_por_dia, limite_por_hora, creado_en, actualizado_en) VALUES ('=2+2 Pruebas', 1, 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)); ` +
+      `UPDATE usuarios SET departamento_id = LAST_INSERT_ID(), salario_mensual = COALESCE(salario_mensual, 600) WHERE cedula = '${ced}' AND activo = TRUE;`,
+  );
+}

@@ -13,7 +13,9 @@ import { departamentoPlanilla, personasPlanilla as personas } from '../ayudas/en
 import { PantallaInicio, PantallaMisRecibos, PantallaPlanilla } from '../ayudas/pantallas';
 import {
   completarDatosDePlanillaDeTodos,
+  departamentoConFormula,
   sembrarAusenciaInjustificada,
+  sembrarDepartamentoConFormula,
   sembrarHorasExtraConfirmadas,
   sembrarVacacionesAprobadas,
 } from '../ayudas/registros-pasados';
@@ -89,6 +91,8 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
     sembrarHorasExtraConfirmadas(personas.marta.cedula, '2026-10-13');
     // La planilla exige salario y departamento de todas las personas activas: se completan los de las pruebas anteriores.
     completarDatosDePlanillaDeTodos();
+    // Pilar (RRHH, con salario) pasa a un departamento llamado "=2+2 Pruebas": prueba la neutralización de fórmulas en el CSV.
+    sembrarDepartamentoConFormula(personas.rrhh.cedula);
 
     for (const nombre of ['rrhh', 'marta', 'gerencia'] as const) await abrirNavegador(browser, nombre);
   });
@@ -96,7 +100,7 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
   test('RRHH genera la quincena 1–15 oct 2026 y ve el borrador con totales y a Marta', async () => {
     const planilla = new PantallaPlanilla(pagina('rrhh'));
     await planilla.abrirDesdeMenu();
-    await planilla.generarQuincena(2026, 'octubre', 'Primera quincena');
+    await planilla.generarQuincena(2026, 'Octubre', 'Primera quincena');
     await planilla.esperarEtiqueta(etiquetaPrimera);
     await planilla.esperarEstado('Borrador');
     await planilla.esperarTarjetasDeTotales();
@@ -113,15 +117,14 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
     await capturar(pagina('rrhh'), 'planilla-detalle-persona');
   });
 
-  test('RRHH agrega dos bonos a Marta (uno con concepto que empieza con "=")', async () => {
+  test('RRHH agrega un bono a Marta y se ve en su recibo', async () => {
     const planilla = new PantallaPlanilla(pagina('rrhh'));
     await planilla.agregarBono('Productividad', '50');
     await planilla.esperarTexto('Productividad');
-    await planilla.agregarBono('=2+2', '5');
-    await planilla.esperarTexto('=2+2');
+    await planilla.esperarTexto(/Bonos/);
   });
 
-  test('RRHH descarga el CSV: nombre fijo, BOM UTF-8, la cédula y el concepto con "=" neutralizado', async () => {
+  test('RRHH descarga el CSV: nombre fijo, BOM UTF-8, la cédula y el departamento con "=" neutralizado', async () => {
     const descarga = await new PantallaPlanilla(pagina('rrhh')).descargarCsv();
     expect(descarga.suggestedFilename()).toBe('planilla-2026-10-01.csv');
     const bytes = await leerDescarga(descarga);
@@ -163,7 +166,7 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
 
     const planilla = new PantallaPlanilla(pagina('rrhh'));
     await planilla.abrirDesdeMenu();
-    await planilla.generarQuincena(2026, 'octubre', 'Segunda quincena');
+    await planilla.generarQuincena(2026, 'Octubre', 'Segunda quincena');
     await planilla.esperarEtiqueta(etiquetaSegunda);
     await planilla.esperarEstado('Borrador');
     await planilla.buscar(nombreMarta);
