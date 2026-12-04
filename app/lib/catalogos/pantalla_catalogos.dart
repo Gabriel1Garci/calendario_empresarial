@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../navegacion/barra_superior.dart';
+import '../planilla/planilla_api.dart';
 import '../tema/tema.dart';
 import 'catalogos_api.dart';
 import 'formulario_catalogo.dart';
+import 'formulario_parametros_planilla.dart';
 import 'formulario_recargos.dart';
 
 class PantallaCatalogos extends StatelessWidget {
@@ -16,7 +18,7 @@ class PantallaCatalogos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: MarcoPantalla(
         cuerpo: Column(
           children: [
@@ -28,14 +30,19 @@ class PantallaCatalogos extends StatelessWidget {
               ),
             ),
             const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: 'Tipos de permiso'),
                 Tab(text: 'Motivos de ausencia y tardanza'),
                 Tab(text: 'Recargos de horas extra'),
+                Tab(text: 'Parámetros de planilla'),
               ],
             ),
             const Expanded(
-              child: TabBarView(children: [_PestanaTiposPermiso(), _PestanaMotivos(), _PestanaRecargos()]),
+              child: TabBarView(
+                children: [_PestanaTiposPermiso(), _PestanaMotivos(), _PestanaRecargos(), _PestanaParametrosPlanilla()],
+              ),
             ),
           ],
         ),
@@ -238,6 +245,23 @@ class _PestanaRecargos extends ConsumerWidget {
       (valores) => SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: FormularioRecargos(valores: valores),
+      ),
+    );
+  }
+}
+
+class _PestanaParametrosPlanilla extends ConsumerWidget {
+  const _PestanaParametrosPlanilla();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _segunEstado(
+      ref.watch(parametrosPlanillaProvider),
+      () => ref.invalidate(parametrosPlanillaProvider),
+      'No se pudieron cargar los parámetros de planilla.',
+      (valores) => SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: FormularioParametrosPlanilla(valores: valores),
       ),
     );
   }

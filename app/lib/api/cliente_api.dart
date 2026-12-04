@@ -1,5 +1,5 @@
-// Patrón Adaptador / cliente HTTP: esconde el paquete `http` detrás de tres métodos
-// (get, post, put) que hablan JSON con la API y traducen los errores a `ErrorApi`.
+// Patrón Adaptador / cliente HTTP: esconde el paquete `http` detrás de cuatro métodos
+// (get, post, put, delete) que hablan JSON con la API y traducen los errores a `ErrorApi`.
 
 import 'dart:convert';
 
@@ -14,7 +14,10 @@ class ErrorApi implements Exception {
   final String codigo;
   final String mensaje;
 
-  const ErrorApi({required this.estado, required this.codigo, required this.mensaje});
+  /// Datos extra que la API agrega a algunos errores (por ejemplo, quiénes faltan en `faltan_datos`); `null` si no hay.
+  final Object? detalle;
+
+  const ErrorApi({required this.estado, required this.codigo, required this.mensaje, this.detalle});
 
   @override
   String toString() => 'ErrorApi($estado, $codigo): $mensaje';
@@ -38,6 +41,8 @@ class ClienteApi {
   Future<dynamic> post(String ruta, [Object? cuerpo]) => _enviar('POST', ruta, cuerpo);
 
   Future<dynamic> put(String ruta, Object cuerpo) => _enviar('PUT', ruta, cuerpo);
+
+  Future<dynamic> delete(String ruta) => _enviar('DELETE', ruta);
 
   Future<dynamic> _enviar(String metodo, String ruta, [Object? cuerpo]) async {
     final peticion = http.Request(metodo, Uri.parse('$_base$ruta'));
@@ -69,6 +74,7 @@ class ClienteApi {
         estado: respuesta.statusCode,
         codigo: json['error'] as String,
         mensaje: json['mensaje'] as String,
+        detalle: json['detalle'],
       );
     } catch (_) {
       return ErrorApi(estado: respuesta.statusCode, codigo: 'desconocido', mensaje: _mensajeInesperado);

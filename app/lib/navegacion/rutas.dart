@@ -16,6 +16,7 @@ import '../feriados/pantalla_feriados.dart';
 import '../horas_extra/pantalla_horas_extra.dart';
 import '../incidencias/pantalla_incidencias.dart';
 import '../inicio/pantalla_inicio.dart';
+import '../planilla/pantalla_planilla.dart';
 import '../solicitudes/pantalla_aprobaciones.dart';
 import '../solicitudes/pantalla_mis_solicitudes.dart';
 import '../usuarios/pantalla_usuarios.dart';
@@ -35,6 +36,7 @@ const _rutaAprobaciones = '/aprobaciones';
 const _rutaCalendario = '/calendario';
 const _rutaIncidencias = '/incidencias';
 const _rutaHorasExtra = '/horas-extra';
+const _rutaPlanilla = '/planilla';
 const _parametroDesde = 'desde';
 
 /// Roles que pueden abrir cada ruta protegida; las rutas que no están aquí las ve cualquier sesión válida.
@@ -49,6 +51,7 @@ const rolesPorRuta = {
   _rutaCalendario: rolesConCalendario,
   _rutaIncidencias: rolesQueSolicitan,
   _rutaHorasExtra: rolesQueRegistranHorasExtra,
+  _rutaPlanilla: rolesConPlanilla,
 };
 
 /// El enrutador vive en un provider para crearse una sola vez y poder leerlo desde la app y las pruebas.
@@ -79,6 +82,7 @@ GoRouter crearRutas(Ref ref) {
       GoRoute(path: _rutaCalendario, builder: (_, _) => const PantallaCalendario()),
       GoRoute(path: _rutaIncidencias, builder: (_, _) => const PantallaIncidencias()),
       GoRoute(path: _rutaHorasExtra, builder: (_, _) => const PantallaHorasExtra()),
+      GoRoute(path: _rutaPlanilla, builder: (_, _) => const PantallaPlanilla()),
     ],
   );
   ref.onDispose(() {

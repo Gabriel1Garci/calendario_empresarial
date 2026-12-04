@@ -79,5 +79,11 @@ void main() {
     test('permiso por horas muestra sus horas', () {
       expect(duracionDeSolicitud(_solicitud(tipo: 'permiso_horas', fin: '2027-03-01', horas: '1.5')), '1.5 horas');
     });
+
+    test('un_permiso_de_una_hora_dice_1_hora', () {
+      expect(duracionDeSolicitud(_solicitud(tipo: 'permiso_horas', fin: '2027-03-01', horas: '1')), '1 hora');
+      expect(duracionDeSolicitud(_solicitud(tipo: 'permiso_horas', fin: '2027-03-01', horas: '1.0')), '1 hora');
+      expect(duracionDeSolicitud(_solicitud(tipo: 'permiso_horas', fin: '2027-03-01', horas: '2')), '2 horas');
+    });
   });
 }
