@@ -20,7 +20,7 @@ class ReciboPropio {
     id: json['id'] as int,
     planilla: PlanillaResumen.fromJson(json['planilla'] as Map<String, dynamic>),
     neto: json['neto'].toString(),
-    cerradaEn: json['cerrada_en'] as String? ?? '',
+    cerradaEn: json['cerrada_en'] as String,
   );
 }
 

@@ -90,13 +90,28 @@ void main() {
   });
 
   testWidgets('detalle_de_decimo_muestra_la_vista_sin_bonos', (tester) async {
-    await _abrirDecimo(tester, RedRecibos());
+    await _abrirDecimo(tester, RedRecibos(reciboDecimo: reciboDecimoJson(estado: 'borrador')));
     await tester.tap(find.text('Ana Pérez'));
     await tester.pumpAndSettle();
 
     expect(find.text('Devengado por quincena'), findsOneWidget);
     expect(find.text('estimado'), findsNWidgets(2));
     expect(find.text('Agregar bono'), findsNothing);
+    expect(find.text('Descargar PDF'), findsNothing);
+  });
+
+  testWidgets('descargar_pdf_solo_si_la_partida_esta_cerrada', (tester) async {
+    await _abrirDecimo(
+      tester,
+      RedRecibos(
+        decimoDetalle: decimoDetalleJson(estado: 'cerrada'),
+        decimos: [resumenDecimoJson(estado: 'cerrada')],
+        reciboDecimo: reciboDecimoJson(),
+      ),
+    );
+    await tester.tap(find.text('Ana Pérez'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Descargar PDF'), findsOneWidget);
   });
 

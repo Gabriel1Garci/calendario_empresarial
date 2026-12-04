@@ -1,4 +1,4 @@
-// Widget de presentación: el recibo de una persona (quincena o XIII mes) con su botón "Descargar PDF". Lo usan
+// Widget de presentación: el recibo de una persona (quincena o XIII mes) con su botón "Descargar PDF" (solo si está cerrada). Lo usan
 // "Mis recibos" y el detalle de RRHH de una planilla cerrada o de XIII mes. Dibuja el `ModeloRecibo`
 // (Stitch "Recibo Digital de Pago" y "Recibo de XIII mes"): encabezado, Ingresos y Deducciones lado a lado, Neto oscuro.
 
@@ -10,6 +10,7 @@ import '../descargas/guardar_archivo.dart';
 import '../planilla/planilla_api.dart';
 import '../tema/etiqueta_suave.dart';
 import '../tema/tema.dart';
+import 'fila_con_registros.dart';
 import 'modelo_recibo.dart';
 import 'pdf_recibo.dart';
 
@@ -71,11 +72,7 @@ class _EstadoVistaRecibo extends ConsumerState<VistaRecibo> {
         if (modelo.quincenasDecimo != null) ...[
           _TablaDecimo(modelo: modelo),
           const SizedBox(height: 16),
-          _Bloque(
-            titulo: 'Deducciones de ley',
-            filas: modelo.deducciones,
-            total: modelo.totalDeducciones == null ? null : ('Total deducciones', modelo.totalDeducciones!),
-          ),
+          _Bloque(titulo: 'Deducciones de ley', filas: modelo.deducciones),
         ] else
           _IngresosYDeducciones(modelo: modelo),
         const SizedBox(height: 16),
@@ -92,13 +89,16 @@ class _EstadoVistaRecibo extends ConsumerState<VistaRecibo> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(_error!, style: const TextStyle(color: colorError)),
           ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-          onPressed: _descargando ? null : _descargar,
-          icon: const Icon(Icons.download),
-          label: const Text('Descargar PDF'),
-        ),
+        // El PDF es el comprobante definitivo: solo existe cuando la planilla está cerrada.
+        if (widget.recibo.planilla.cerrada) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+            onPressed: _descargando ? null : _descargar,
+            icon: const Icon(Icons.download),
+            label: const Text('Descargar PDF'),
+          ),
+        ],
       ],
     );
   }
@@ -170,11 +170,7 @@ class _IngresosYDeducciones extends StatelessWidget {
           _Bloque(titulo: 'Descuentos', filas: modelo.descuentos, total: ('Total descuentos', modelo.totalDescuentos)),
           const SizedBox(height: 16),
         ],
-        _Bloque(
-          titulo: 'Deducciones de ley',
-          filas: modelo.deducciones,
-          total: modelo.totalDeducciones == null ? null : ('Total deducciones', modelo.totalDeducciones!),
-        ),
+        _Bloque(titulo: 'Deducciones de ley', filas: modelo.deducciones),
       ],
     );
     return LayoutBuilder(
@@ -195,34 +191,16 @@ class _IngresosYDeducciones extends StatelessWidget {
   }
 }
 
-/// Una sección con título, filas de concepto y monto, y un total opcional.
+/// Una sección con título, filas de concepto y monto, y un total opcional (el que da la API; no se calcula).
 class _Bloque extends StatelessWidget {
   final String titulo;
   final List<FilaMonto> filas;
   final (String, String)? total;
 
-  const _Bloque({required this.titulo, required this.filas, required this.total});
+  const _Bloque({required this.titulo, required this.filas, this.total});
 
-  List<Widget> _filas(BuildContext context, List<FilaMonto> filas, double sangria) => [
-    for (final f in filas) ...[
-      Padding(
-        padding: EdgeInsets.only(left: sangria, top: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: Text(f.concepto)),
-            const SizedBox(width: 8),
-            Text(dinero(f.monto)),
-          ],
-        ),
-      ),
-      if (f.nota != null)
-        Padding(
-          padding: EdgeInsets.only(left: sangria),
-          child: Text(f.nota!, style: Theme.of(context).textTheme.bodySmall),
-        ),
-      ..._filas(context, f.subfilas, sangria + 16),
-    ],
+  List<Widget> _filas(List<FilaMonto> filas, double sangria) => [
+    for (final f in filas) ...[FilaConRegistros(fila: f, sangria: sangria), ..._filas(f.subfilas, sangria + 16)],
   ];
 
   @override
@@ -238,7 +216,7 @@ class _Bloque extends StatelessWidget {
           child: Text(titulo, style: tema.titleSmall),
         ),
         if (filas.isEmpty) const Padding(padding: EdgeInsets.only(top: 4), child: Text('—')),
-        ..._filas(context, filas, 8),
+        ..._filas(filas, 8),
         if (total != null) ...[
           const Divider(height: 16),
           Padding(

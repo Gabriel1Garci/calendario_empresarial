@@ -115,6 +115,11 @@ List<pw.Widget> _filas(List<FilaMonto> filas, {double sangria = 0}) => [
         padding: pw.EdgeInsets.only(left: 8 + sangria),
         child: pw.Text(f.nota!, style: const pw.TextStyle(fontSize: 8, color: _gris)),
       ),
+    if (f.cantidadRegistros > 0)
+      pw.Padding(
+        padding: pw.EdgeInsets.only(left: 8 + sangria),
+        child: pw.Text(textoDeRegistros(f.cantidadRegistros), style: const pw.TextStyle(fontSize: 8, color: _gris)),
+      ),
     ..._filas(f.subfilas, sangria: sangria + 10),
   ],
 ];
@@ -152,7 +157,6 @@ pw.Widget _deduccionesYDescuentos(ModeloRecibo m) => pw.Column(
     ],
     _titulo('Deducciones de ley'),
     ..._filas(m.deducciones),
-    if (m.totalDeducciones != null) _total('Total deducciones', m.totalDeducciones!),
   ],
 );
 

@@ -231,7 +231,7 @@ class LineaRecibo {
   final int cantidadRegistros;
   final List<OrigenRegistro> registros;
 
-  /// Bonos: `[{concepto, monto}]`; XIII mes: `[{quincena, monto, estimado}]`; en las demás, `null`.
+  /// Bonos: `[{concepto, monto}]`; XIII mes: `[{quincena, monto, estimado}]`; en las demás, lista vacía.
   final List<Map<String, dynamic>>? detalle;
 
   const LineaRecibo({
@@ -329,11 +329,11 @@ class ReciboPlanilla {
 
   factory ReciboPlanilla.fromJson(Map<String, dynamic> json) {
     final persona = json['persona'] as Map<String, dynamic>;
-    final empresa = json['empresa'] as Map<String, dynamic>?;
+    final empresa = json['empresa'] as Map<String, dynamic>;
     return ReciboPlanilla(
       planilla: PlanillaResumen.fromJson(json['planilla'] as Map<String, dynamic>),
-      empresaNombre: empresa?['nombre'] as String? ?? '',
-      empresaRuc: empresa?['ruc'] as String? ?? '',
+      empresaNombre: empresa['nombre'] as String,
+      empresaRuc: empresa['ruc'] as String,
       fechaIngreso: persona['fecha_ingreso'] as String?,
       nombreCompleto: persona['nombre_completo'] as String,
       cedula: persona['cedula'] as String,

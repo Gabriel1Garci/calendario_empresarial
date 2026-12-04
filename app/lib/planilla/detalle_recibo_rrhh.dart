@@ -6,20 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
-import '../feriados/feriados_api.dart';
+import '../recibos/fila_con_registros.dart';
+import '../recibos/modelo_recibo.dart';
+import '../recibos/vista_recibo.dart';
 import '../tema/error_con_reintento.dart';
 import '../tema/tema.dart';
-import '../recibos/vista_recibo.dart';
 import 'dialogo_bono.dart';
 import 'planilla_actual.dart';
 import 'planilla_api.dart';
 
 const _titulosDeTipo = {'ingreso': 'Ingresos', 'descuento': 'Descuentos', 'deduccion': 'Deducciones de ley'};
-
-const _nombresDeRegistro = {'solicitud': 'Solicitud', 'incidencia': 'Incidencia', 'tramo_horas_extra': 'Horas extra'};
-
-/// "1 registro" / "2 registros".
-String textoDeRegistros(int cantidad) => cantidad == 1 ? '1 registro' : '$cantidad registros';
 
 /// Abre el detalle de `persona` en la planilla `idPlanilla`.
 Future<void> abrirDetalleRecibo(BuildContext context, int idPlanilla, PersonaResumen persona) => showDialog<void>(
@@ -189,7 +185,7 @@ class _EstadoDetalleReciboRrhh extends ConsumerState<DetalleReciboRrhh> {
     return [
       const SizedBox(height: 16),
       Text(_titulosDeTipo[tipo]!, style: tema.textTheme.titleSmall),
-      for (final linea in lineas) _FilaDeLinea(linea: linea),
+      for (final linea in lineas) FilaConRegistros(fila: FilaMonto.deLinea(linea)),
     ];
   }
 
@@ -230,53 +226,6 @@ class _EstadoDetalleReciboRrhh extends ConsumerState<DetalleReciboRrhh> {
         children: [
           Expanded(child: Text(etiqueta, style: estilo)),
           Text(dinero(monto), style: estilo),
-        ],
-      ),
-    );
-  }
-}
-
-/// Una línea del recibo: concepto, cantidad, monto y, si la originaron registros, el desplegable "N registros".
-class _FilaDeLinea extends StatelessWidget {
-  final LineaRecibo linea;
-
-  const _FilaDeLinea({required this.linea});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(linea.concepto)),
-              if (linea.cantidad != null) Text('×${linea.cantidad}  '),
-              Text(dinero(linea.monto)),
-            ],
-          ),
-          if (linea.quincenaOrigen != null)
-            Text('Ajuste de la quincena ${linea.quincenaOrigen}', style: Theme.of(context).textTheme.bodySmall),
-          if (linea.cantidadRegistros > 0)
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                dense: true,
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(left: 12),
-                expandedAlignment: Alignment.centerLeft,
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                title: Text(textoDeRegistros(linea.cantidadRegistros)),
-                children: [
-                  for (final r in linea.registros)
-                    Text(
-                      '${_nombresDeRegistro[r.tipoRegistro] ?? r.tipoRegistro} · ${fechaParaPersonas(r.fecha)}'
-                      '${r.conEfecto ? '' : ' (sin efecto)'}',
-                    ),
-                ],
-              ),
-            ),
         ],
       ),
     );

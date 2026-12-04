@@ -116,6 +116,34 @@ void main() {
     expect(find.text('Quitar'), findsOneWidget);
   });
 
+  testWidgets('detalle_de_quincena_cerrada_muestra_los_registros_de_origen', (tester) async {
+    await abrirPlanilla(
+      tester,
+      RedPlanilla(
+        detalle: detalleJson(estado: 'cerrada'),
+        lista: [resumenJson(estado: 'cerrada')],
+      ),
+    );
+    await _abrirDetalleDeAna(tester);
+
+    expect(find.text('Neto a recibir'), findsOneWidget);
+    expect(find.text('Agregar bono'), findsNothing);
+    expect(find.text('2 registros'), findsOneWidget);
+    expect(find.textContaining('05/10/2026'), findsNothing);
+
+    await tester.tap(find.text('2 registros'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('05/10/2026'), findsOneWidget);
+    expect(find.textContaining('06/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('el_detalle_en_borrador_no_ofrece_descargar_pdf', (tester) async {
+    await abrirPlanilla(tester, RedPlanilla());
+    await _abrirDetalleDeAna(tester);
+
+    expect(find.text('Descargar PDF'), findsNothing);
+  });
+
   testWidgets('la_tabla_no_tiene_casillas_y_un_clic_abre_un_solo_detalle', (tester) async {
     await abrirPlanilla(tester, RedPlanilla());
 
