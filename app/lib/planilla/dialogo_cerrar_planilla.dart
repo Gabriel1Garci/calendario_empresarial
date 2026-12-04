@@ -32,13 +32,14 @@ class _EstadoDialogoCerrarPlanilla extends State<DialogoCerrarPlanilla> {
   /// Tras un error de la API la planilla pudo cambiar: al cerrar el diálogo se pide recargarla.
   bool _recargarAlCerrar = false;
 
-  /// "Falta salario: Ana" / "Falta departamento: Beto" a partir del `detalle` de `faltan_datos`.
+  /// "Falta salario: Ana" / "Falta departamento: Beto" / "Bono sin recibo: Carla" a partir del `detalle` de `faltan_datos`.
   List<String> _faltantesDe(ErrorApi error) {
     final detalle = error.detalle;
     if (error.codigo != 'faltan_datos' || detalle is! Map<String, dynamic>) return const [];
     return [
       for (final p in PersonaResumen.lista(detalle['sin_salario'])) 'Falta salario: ${p.nombreCompleto}',
       for (final p in PersonaResumen.lista(detalle['sin_departamento'])) 'Falta departamento: ${p.nombreCompleto}',
+      for (final p in PersonaResumen.lista(detalle['con_bonos_sin_recibo'])) 'Bono sin recibo: ${p.nombreCompleto}',
     ];
   }
 

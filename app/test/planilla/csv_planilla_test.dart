@@ -43,7 +43,7 @@ void main() {
     );
     expect(
       lineas[1],
-      '8-123-456,Ana Pérez,Operaciones,880.00,11,320.00,120.00,42.90,5.50,2.54,440.00,0.00,50.94,389.06,Borrador,',
+      '8-123-456,Ana Pérez,Operaciones,880.00,11.00,320.00,120.00,42.90,5.50,2.54,440.00,0.00,50.94,389.06,Borrador,',
     );
   });
 
@@ -57,8 +57,8 @@ void main() {
     final lineas = csv.substring(1).trim().split('\r\n');
 
     expect(lineas.first, contains('Salario ordinario,Bonos,Ingresos'));
-    expect(lineas[1], contains(',11,320.00,,440.00,'));
-    expect(lineas[2], contains('Operaciones,,11,,50.00,440.00,'));
+    expect(lineas[1], contains(',11.00,320.00,,440.00,'));
+    expect(lineas[2], contains('Operaciones,,11.00,,50.00,440.00,'));
   });
 
   test('csv_de_xiii_usa_la_columna_xiii_mes', () {
@@ -69,5 +69,17 @@ void main() {
     );
 
     expect(csv, contains('CSS,XIII mes,Ingresos'));
+  });
+
+  test('csv_separa_ajustes_a_favor_y_en_contra_sin_compensarlos', () {
+    final csv = csvDePlanilla(
+      _planilla([
+        reciboResumenJson(conceptos: const {'bonos': '10.00', 'ajuste_ingreso': '15.00', 'ajuste_descuento': '40.00'}),
+      ]),
+    );
+    final lineas = csv.substring(1).trim().split('\r\n');
+
+    expect(lineas.first, contains('Bonos,Ajustes a favor,Ajustes en contra,Ingresos'));
+    expect(lineas[1], contains(',10.00,15.00,40.00,'));
   });
 }

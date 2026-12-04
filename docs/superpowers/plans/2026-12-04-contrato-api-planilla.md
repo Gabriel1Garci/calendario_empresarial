@@ -22,7 +22,7 @@
   "persona": { "id": 12, "nombre_completo": "Ana Pérez", "cedula": "8-123-456" },
   "departamento": "Operaciones",            // null si no tiene
   "salario_mensual": "880.00",              // null si no tiene
-  "dias_pagables": "11",
+  "dias_pagables": "11.00",
   "conceptos": { "salario_ordinario": "320.00", "vacaciones": "120.00", "css": "42.90", "seguro_educativo": "5.50", "isr": "2.54" }, // clase → monto, solo las que tiene
   "total_ingresos": "440.00", "total_descuentos": "0.00",
   "deducciones": "50.94",                   // css + seguro_educativo + isr
@@ -43,16 +43,16 @@
   "planilla": PlanillaResumen,
   "empresa": { "nombre": "Gestio Libre S.A.", "ruc": "" },
   "persona": { "nombre_completo": "Ana Pérez", "cedula": "8-123-456", "departamento": "Operaciones", "fecha_ingreso": "2024-03-01" },
-  "salario_mensual": "880.00", "tipo_jornada": "diurna", "dias_pagables": "11",
+  "salario_mensual": "880.00", "tipo_jornada": "diurna", "dias_pagables": "11.00",
   "lineas": [{
-    "clase": "horas_extra", "tipo": "ingreso", "concepto": "Horas extra", "cantidad": "3", "monto": "21.25",
+    "clase": "horas_extra", "tipo": "ingreso", "concepto": "Horas extra", "cantidad": "3.00", "monto": "21.25",
     "quincena_origen": null,                // en un ajuste: etiqueta de la quincena original
     "detalle": null,                        // bonos: [{"concepto","monto"}]; decimo: [{"quincena","monto","estimado"}]
     "origenes": { "cantidad_registros": 1, "registros": [{ "tipo_registro": "tramo_horas_extra", "registro_id": 5, "fecha": "2026-10-05", "con_efecto": true }] }
   }],                                       // tipo_registro: solicitud|incidencia|tramo_horas_extra
   "bonos": [{ "id": 3, "concepto": "Productividad", "monto": "50.00" }],
   "total_ingresos": "…", "total_descuentos": "…", "base_gravable": "…", "css": "…", "seguro_educativo": "…", "isr": "…", "neto": "…",
-  "saldo_vacaciones": "12.5",               // null mientras está en borrador; se copia al cerrar
+  "saldo_vacaciones": "12.50",              // null mientras está en borrador; se copia al cerrar
   "advertencias": []
 }
 
@@ -78,7 +78,7 @@
 | `POST /api/planillas/{id}/bonos` | RRHH | `{persona_id, concepto, monto}` | 201 `Recibo` de esa persona (ya recalculado) | 400 `monto_invalido`, `concepto_invalido`; 404; 409 `planilla_cerrada`, `no_admite_bonos` (XIII) | [pendiente T3] |
 | `PUT /api/planillas/{id}/bonos/{bono_id}` | RRHH | `{concepto, monto}` | 200 `Recibo` | igual | [pendiente T3] |
 | `DELETE /api/planillas/{id}/bonos/{bono_id}` | RRHH | — | 200 `Recibo` | 404; 409 `planilla_cerrada` | [pendiente T3] |
-| `POST /api/planillas/{id}/cerrar` | RRHH | — | 200 `PlanillaDetalle` (estado `cerrada`) | 409 `aun_no_se_puede_cerrar`, `planilla_cerrada`, `quincenas_sin_cerrar` (XIII), `faltan_datos` con `"detalle": {"sin_salario":[PersonaResumen], "sin_departamento":[PersonaResumen]}` | [pendiente T3/T4] |
+| `POST /api/planillas/{id}/cerrar` | RRHH | — | 200 `PlanillaDetalle` (estado `cerrada`) | 409 `aun_no_se_puede_cerrar`, `planilla_cerrada`, `quincenas_sin_cerrar` (XIII), `faltan_datos` con `"detalle": {"sin_salario":[PersonaResumen], "sin_departamento":[PersonaResumen], "con_bonos_sin_recibo":[PersonaResumen]}` | [hecha] |
 | `GET /api/catalogos/planilla` | RRHH | — | `ConfiguracionPlanilla` | 403 | [pendiente T3] |
 | `PUT /api/catalogos/planilla` | RRHH | `ConfiguracionPlanilla` | 200 `ConfiguracionPlanilla` | 400 `configuracion_invalida` | [pendiente T3] |
 | `POST /api/planillas/decimo` | RRHH | `{anio, partida: 1\|2\|3}` | 201 `PlanillaDetalle` (tipo `decimo`) | 400 `partida_futura`, `partida_invalida`; 409 `ya_existe` | [pendiente T4] |
@@ -95,7 +95,7 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - Diálogo de cierre: **"¿Cerrar la quincena 1–15 oct 2026?"** con botones **"Cancelar"** y **"Cerrar"**; si falta algo, lista **"Falta salario"** / **"Falta departamento"**.
 - Mis recibos: título **"Mis recibos"**; cada fila con la etiqueta y el neto; botón **"Ver"**; en el recibo, botón **"Descargar PDF"**.
 - Catálogos: sección **"Parámetros de planilla"** con botón **"Guardar parámetros"**.
-- Archivos: `planilla-<inicio>.csv` (ej. `planilla-2026-10-01.csv`) y `recibo-<inicio>-<cedula>.pdf`.
+- Archivos: `planilla-<inicio>.csv` (ej. `planilla-2026-10-01.csv`), en el XIII `planilla-xiii-<inicio>.csv`, y `recibo-<inicio>-<cedula>.pdf`.
 
 ### Precisiones (2026-12-04, pedidas por QA)
 - Selectores de periodo: desplegables con etiqueta **"Año"**, **"Mes"**, **"Quincena"** (opciones *Primera quincena* / *Segunda quincena*) y, en la pestaña XIII, **"Partida"**. Los meses se muestran con su nombre (*Octubre*).
@@ -107,3 +107,8 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - Un registro **con goce** (vacaciones o permiso con goce) aprobado tarde produce una línea `ajuste` con monto `"0.00"` y concepto terminado en "(sin efecto en el pago)"; por eso `conceptos.ajuste` puede valer `"0.00"` (también en el CSV).
 - La línea `salario_ordinario` puede traer orígenes (permisos con goce de la quincena, todos con `con_efecto: false`), así que también muestra "N registros".
 - Un borrador o cierre de `decimo` antes de la tarea 4 responde 409 `tipo_no_soportado` (desaparece con la tarea 4).
+
+### Precisiones (2026-12-04, revisión final; reglas de Gabriel)
+- **Horas extra y descuentos nunca se compensan**: las horas extra se pagan completas como ingreso y la tardanza/ausencia se descuenta aparte. Por eso los ajustes de quincena anterior tampoco se netean: `conceptos` trae dos claves, `ajuste_ingreso` y `ajuste_descuento`, ambas positivas (la clase de la línea en el `Recibo` sigue siendo `ajuste` y el signo va en `tipo`). En la tabla y el CSV son dos columnas: **"Ajustes a favor"** (en ingresos) y **"Ajustes en contra"** (en descuentos). Un ajuste con goce de `"0.00"` cuenta en `ajuste_ingreso`.
+- **Todo número sale con 2 decimales**: montos, `cantidad` de las líneas (días `"11.00"`, horas `"3.00"`, minutos), `dias_pagables` (`"11.00"`), `saldo_vacaciones` (`"12.50"`), la `cantidad` de la línea `decimo` (total devengado, `"3520.00"`) y los `monto` de su `detalle`. Los porcentajes de `ConfiguracionPlanilla` siguen como fracción sin cambio.
+- El diálogo de cierre, si falta algo, lista también **"Bono sin recibo"** (`con_bonos_sin_recibo`).

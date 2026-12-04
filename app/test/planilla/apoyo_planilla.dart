@@ -34,7 +34,7 @@ Map<String, Object?> reciboResumenJson({
   String cedula = '8-123-456',
   String? departamento = 'Operaciones',
   String? salario = '880.00',
-  String dias = '11',
+  String dias = '11.00',
   Map<String, String> conceptos = const {
     'salario_ordinario': '320.00',
     'vacaciones': '120.00',
@@ -141,13 +141,13 @@ Map<String, Object?> reciboJson({
   },
   'salario_mensual': '880.00',
   'tipo_jornada': 'diurna',
-  'dias_pagables': '11',
+  'dias_pagables': '11.00',
   'lineas': [
     {
       'clase': 'salario_ordinario',
       'tipo': 'ingreso',
       'concepto': 'Salario ordinario',
-      'cantidad': '11',
+      'cantidad': '11.00',
       'monto': '320.00',
       'quincena_origen': null,
       'detalle': null,

@@ -3,7 +3,7 @@
 
 import 'planilla_api.dart';
 
-const _marcaUtf8 = '﻿';
+const _marcaUtf8 = '\uFEFF';
 const _saltoDeLinea = '\r\n';
 
 /// Un texto que empieza con estos caracteres se tomaría como fórmula en Excel; se le antepone `'`.

@@ -31,6 +31,7 @@ Map<String, Object?> _linea(
   String? cantidad,
   String? quincenaOrigen,
   Object? detalle,
+  List<Map<String, Object?>> registros = const [],
 }) => {
   'clase': clase,
   'tipo': tipo,
@@ -39,7 +40,7 @@ Map<String, Object?> _linea(
   'monto': monto,
   'quincena_origen': quincenaOrigen,
   'detalle': detalle,
-  'origenes': {'cantidad_registros': 0, 'registros': <Object>[]},
+  'origenes': {'cantidad_registros': registros.length, 'registros': registros},
 };
 
 /// Recibo de una quincena cerrada, con bonos, un ajuste de la quincena anterior y saldo de vacaciones.
@@ -61,9 +62,19 @@ Map<String, Object?> reciboCerradoJson() => {
   },
   'salario_mensual': '880.00',
   'tipo_jornada': 'diurna',
-  'dias_pagables': '11',
+  'dias_pagables': '11.00',
   'lineas': [
-    _linea('salario_ordinario', 'ingreso', 'Salario ordinario', '320.00', cantidad: '11'),
+    _linea('salario_ordinario', 'ingreso', 'Salario ordinario', '320.00', cantidad: '11.00'),
+    _linea(
+      'horas_extra',
+      'ingreso',
+      'Horas extra',
+      '21.25',
+      cantidad: '3',
+      registros: [
+        {'tipo_registro': 'tramo_horas_extra', 'registro_id': 5, 'fecha': '2026-10-05', 'con_efecto': true},
+      ],
+    ),
     _linea(
       'bonos',
       'ingreso',
@@ -128,9 +139,9 @@ Map<String, Object?> reciboDecimoJson({String estado = 'cerrada'}) {
     },
     'salario_mensual': '800.00',
     'tipo_jornada': 'diurna',
-    'dias_pagables': '120',
+    'dias_pagables': '120.00',
     'lineas': [
-      _linea('decimo', 'ingreso', 'XIII mes', '266.67', detalle: quincenas),
+      _linea('decimo', 'ingreso', 'XIII mes', '266.67', cantidad: '3200.00', detalle: quincenas),
       _linea('css', 'deduccion', 'Seguro social', '19.33'),
       _linea('isr', 'deduccion', 'Impuesto sobre la renta', '0.00'),
     ],
@@ -190,6 +201,9 @@ class RedRecibos {
   Map<String, Object?> reciboDecimo;
   Future<http.Response> Function(http.Request)? alGenerarDecimo;
 
+  /// Si es `true`, la lista de quincenas trae la 7 cerrada y su detalle (para abrir el recibo cerrado de Ana).
+  final bool quincenaCerrada;
+
   final registro = <String>[];
   final cuerpos = <String, Map<String, dynamic>>{};
 
@@ -200,6 +214,7 @@ class RedRecibos {
     List<Map<String, Object?>>? mios,
     Map<String, Object?>? reciboDecimo,
     this.alGenerarDecimo,
+    this.quincenaCerrada = false,
   }) : decimoDetalle = decimoDetalle ?? decimoDetalleJson(),
        decimos = decimos ?? [resumenDecimoJson()],
        mios = mios ?? [miReciboJson()],
@@ -215,7 +230,10 @@ class RedRecibos {
       case 'GET /api/auth/yo':
         return http.Response(sesionJson(rol), 200, headers: cabecerasJson);
       case 'GET /api/planillas':
-        return respuestaJson(peticion.url.queryParameters['tipo'] == 'decimo' ? decimos : <Object>[]);
+        if (peticion.url.queryParameters['tipo'] == 'decimo') return respuestaJson(decimos);
+        return respuestaJson(quincenaCerrada ? [resumenJson(estado: 'cerrada')] : <Object>[]);
+      case 'GET /api/planillas/7':
+        return respuestaJson(detalleJson(estado: 'cerrada'));
       case 'GET /api/planillas/9':
         return respuestaJson(decimoDetalle);
       case 'POST /api/planillas/decimo':

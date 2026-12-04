@@ -160,7 +160,8 @@ impl PlanillaFila {
         match (self.tipo.as_str(), self.mes, self.mitad.as_deref()) {
             ("quincena", Some(mes), Some(mitad)) => {
                 let mitad = if mitad == "primera" { MitadMes::Primera } else { MitadMes::Segunda };
-                Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad).map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
+                Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad)
+                    .map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
             }
             _ => format!("XIII mes – {}.ª partida {}", self.partida.unwrap_or(0), self.anio),
         }
@@ -190,13 +191,15 @@ pub struct ReciboFila {
     pub advertencias: String,
 }
 
-/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos (la planilla se une después).
+/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos, ya unido a su planilla (sin
+/// configuración: la lista no la usa).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ReciboPropioFila {
-    pub id: u64,
-    pub planilla_id: u64,
+    pub recibo_id: u64,
     pub neto: Decimal,
     pub cerrada_en: NaiveDateTime,
+    #[sqlx(flatten)]
+    pub planilla: PlanillaFila,
 }
 
 /// Una fila de `GET /api/recibos/mios`.

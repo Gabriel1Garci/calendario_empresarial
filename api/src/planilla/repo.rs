@@ -11,10 +11,10 @@ use sqlx::QueryBuilder;
 
 use super::calculo::BonoCalculo;
 use super::configuracion::ConfiguracionPlanilla;
+use super::decimo::Partida;
 use super::modelo::{
     BonoFila, LineaFila, NuevoRecibo, OrigenFila, PersonaPlanilla, PlanillaFila, ReciboFila, ReciboPropioFila,
 };
-use super::decimo::Partida;
 use super::quincena::{MitadMes, Quincena};
 use crate::error::ErrorApi;
 use crate::incidencias::modelo::PersonaResumen;
@@ -27,7 +27,9 @@ const SELECCION_PLANILLA: &str = "SELECT id, tipo, anio, mes, mitad, partida, in
     CAST(configuracion AS CHAR) AS configuracion FROM planillas";
 
 /// Parámetros de la planilla: los guardados o, si RRHH nunca los cambió, los de fábrica.
-pub async fn leer_configuracion<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E) -> Result<ConfiguracionPlanilla, ErrorApi> {
+pub async fn leer_configuracion<'e, E: sqlx::MySqlExecutor<'e>>(
+    ejecutor: E,
+) -> Result<ConfiguracionPlanilla, ErrorApi> {
     let fila: Option<(String,)> = sqlx::query_as("SELECT CAST(valor AS CHAR) FROM configuracion WHERE clave = ?")
         .bind(CLAVE_CONFIGURACION)
         .fetch_optional(ejecutor)
@@ -130,9 +132,10 @@ pub async fn listar_planillas(
 
 /// Si ya hay una planilla de quincena en borrador.
 pub async fn hay_quincena_en_borrador(conexion: &mut sqlx::MySqlConnection) -> Result<bool, ErrorApi> {
-    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM planillas WHERE tipo = 'quincena' AND estado = 'borrador'")
-        .fetch_one(conexion)
-        .await?;
+    let (cantidad,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM planillas WHERE tipo = 'quincena' AND estado = 'borrador'")
+            .fetch_one(conexion)
+            .await?;
     Ok(cantidad > 0)
 }
 
@@ -288,14 +291,15 @@ pub async fn devengado_de_quincenas_cerradas(
     Ok(filas.into_iter().map(|(inicio, persona, monto)| ((inicio, persona), monto)).collect())
 }
 
-/// Recibos de planillas cerradas de la persona, los más recientes primero.
+/// Recibos de planillas cerradas de la persona con su planilla, primero los de planilla que termina más tarde.
 pub async fn recibos_cerrados_de_persona(
     conexion: &mut sqlx::MySqlConnection,
     persona_id: u64,
 ) -> Result<Vec<ReciboPropioFila>, ErrorApi> {
     let filas = sqlx::query_as::<_, ReciboPropioFila>(
-        "SELECT r.id, r.planilla_id, r.neto, p.cerrada_en FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
-         WHERE r.persona_id = ? AND p.estado = 'cerrada' AND p.cerrada_en IS NOT NULL ORDER BY p.inicio DESC, p.id DESC",
+        "SELECT r.id AS recibo_id, r.neto, p.cerrada_en, p.id, p.tipo, p.anio, p.mes, p.mitad, p.partida, p.inicio, \
+         p.fin, p.estado, NULL AS configuracion FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
+         WHERE r.persona_id = ? AND p.estado = 'cerrada' AND p.cerrada_en IS NOT NULL ORDER BY p.fin DESC, p.id DESC",
     )
     .bind(persona_id)
     .fetch_all(conexion)
@@ -346,7 +350,11 @@ pub async fn guardar_saldo_vacaciones(
     recibo_id: u64,
     saldo: Decimal,
 ) -> Result<(), ErrorApi> {
-    sqlx::query("UPDATE recibos SET saldo_vacaciones = ? WHERE id = ?").bind(saldo).bind(recibo_id).execute(conexion).await?;
+    sqlx::query("UPDATE recibos SET saldo_vacaciones = ? WHERE id = ?")
+        .bind(saldo)
+        .bind(recibo_id)
+        .execute(conexion)
+        .await?;
     Ok(())
 }
 
@@ -376,11 +384,13 @@ pub async fn buscar_bono(
     planilla_id: u64,
     bono_id: u64,
 ) -> Result<Option<BonoFila>, ErrorApi> {
-    let fila = sqlx::query_as::<_, BonoFila>("SELECT id, persona_id, concepto, monto FROM bonos WHERE id = ? AND planilla_id = ?")
-        .bind(bono_id)
-        .bind(planilla_id)
-        .fetch_optional(conexion)
-        .await?;
+    let fila = sqlx::query_as::<_, BonoFila>(
+        "SELECT id, persona_id, concepto, monto FROM bonos WHERE id = ? AND planilla_id = ?",
+    )
+    .bind(bono_id)
+    .bind(planilla_id)
+    .fetch_optional(conexion)
+    .await?;
     Ok(fila)
 }
 
@@ -581,7 +591,10 @@ async fn borrar_por_id(conexion: &mut sqlx::MySqlConnection, tabla: &str, ids: &
 }
 
 /// Borra los recibos de un borrador con sus líneas y orígenes (los bonos se conservan). Todo por los id leídos antes.
-pub async fn borrar_recibos_de_planilla(conexion: &mut sqlx::MySqlConnection, planilla_id: u64) -> Result<(), ErrorApi> {
+pub async fn borrar_recibos_de_planilla(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+) -> Result<(), ErrorApi> {
     let recibos: Vec<(u64,)> = sqlx::query_as("SELECT id FROM recibos WHERE planilla_id = ?")
         .bind(planilla_id)
         .fetch_all(&mut *conexion)
@@ -603,17 +616,25 @@ pub async fn bonos_por_persona(
     let filas = bonos_de_planilla(conexion, planilla_id).await?;
     let mut por_persona: HashMap<u64, Vec<BonoCalculo>> = HashMap::new();
     for bono in filas {
-        por_persona.entry(bono.persona_id).or_default().push(BonoCalculo { concepto: bono.concepto, monto: bono.monto });
+        por_persona
+            .entry(bono.persona_id)
+            .or_default()
+            .push(BonoCalculo { concepto: bono.concepto, monto: bono.monto });
     }
     Ok(por_persona)
 }
 
 /// Bonos de la planilla, en el orden en que se cargaron.
-pub async fn bonos_de_planilla(conexion: &mut sqlx::MySqlConnection, planilla_id: u64) -> Result<Vec<BonoFila>, ErrorApi> {
-    let filas = sqlx::query_as::<_, BonoFila>("SELECT id, persona_id, concepto, monto FROM bonos WHERE planilla_id = ? ORDER BY id")
-        .bind(planilla_id)
-        .fetch_all(conexion)
-        .await?;
+pub async fn bonos_de_planilla(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+) -> Result<Vec<BonoFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, BonoFila>(
+        "SELECT id, persona_id, concepto, monto FROM bonos WHERE planilla_id = ? ORDER BY id",
+    )
+    .bind(planilla_id)
+    .fetch_all(conexion)
+    .await?;
     Ok(filas)
 }
 
@@ -623,11 +644,16 @@ const SELECCION_RECIBO: &str = "SELECT id, persona_id, nombre_completo, cedula, 
     seguro_educativo, isr, neto, saldo_vacaciones, CAST(advertencias AS CHAR) AS advertencias FROM recibos";
 
 /// Recibos de la planilla ordenados por nombre.
-pub async fn recibos_de_planilla(conexion: &mut sqlx::MySqlConnection, planilla_id: u64) -> Result<Vec<ReciboFila>, ErrorApi> {
-    let filas = sqlx::query_as::<_, ReciboFila>(&format!("{SELECCION_RECIBO} WHERE planilla_id = ? ORDER BY nombre_completo, id"))
-        .bind(planilla_id)
-        .fetch_all(conexion)
-        .await?;
+pub async fn recibos_de_planilla(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+) -> Result<Vec<ReciboFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, ReciboFila>(&format!(
+        "{SELECCION_RECIBO} WHERE planilla_id = ? ORDER BY nombre_completo, id"
+    ))
+    .bind(planilla_id)
+    .fetch_all(conexion)
+    .await?;
     Ok(filas)
 }
 
@@ -646,7 +672,10 @@ pub async fn recibo_de_persona(
 }
 
 /// Líneas de un conjunto de recibos, en su orden.
-pub async fn lineas_de_recibos(conexion: &mut sqlx::MySqlConnection, recibos: &[u64]) -> Result<Vec<LineaFila>, ErrorApi> {
+pub async fn lineas_de_recibos(
+    conexion: &mut sqlx::MySqlConnection,
+    recibos: &[u64],
+) -> Result<Vec<LineaFila>, ErrorApi> {
     if recibos.is_empty() {
         return Ok(Vec::new());
     }
@@ -664,7 +693,10 @@ pub async fn lineas_de_recibos(conexion: &mut sqlx::MySqlConnection, recibos: &[
 }
 
 /// Orígenes de un conjunto de líneas, por fecha.
-pub async fn origenes_de_lineas(conexion: &mut sqlx::MySqlConnection, lineas: &[u64]) -> Result<Vec<OrigenFila>, ErrorApi> {
+pub async fn origenes_de_lineas(
+    conexion: &mut sqlx::MySqlConnection,
+    lineas: &[u64],
+) -> Result<Vec<OrigenFila>, ErrorApi> {
     if lineas.is_empty() {
         return Ok(Vec::new());
     }

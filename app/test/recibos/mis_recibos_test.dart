@@ -107,12 +107,38 @@ void main() {
   });
 
   testWidgets('rrhh_ve_ambas_entradas_y_el_detalle_cerrado_usa_la_vista', (tester) async {
-    final red = RedRecibos();
+    final red = RedRecibos(quincenaCerrada: true);
     await abrirAplicacion(tester, red);
     await tester.tap(find.text('Planilla'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(PopupMenuItem<String>, 'Mis recibos'), findsOneWidget);
     expect(find.widgetWithText(PopupMenuItem<String>, 'Planilla quincenal'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Planilla quincenal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ana Pérez'));
+    await tester.pumpAndSettle();
+
+    expect(red.veces('GET /api/planillas/7/recibos/12'), 1);
+    expect(find.text('Neto a recibir'), findsOneWidget);
+    expect(find.text('Descargar PDF'), findsOneWidget);
+    expect(find.text('Agregar bono'), findsNothing);
+    expect(find.text('1 registro'), findsOneWidget);
+    await tester.tap(find.text('1 registro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Horas extra · 05/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('mis_recibos_muestra_los_registros_de_origen_al_desplegar', (tester) async {
+    await abrirAplicacion(tester, RedRecibos(rol: 'colaborador'));
+    await _irAMisRecibos(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Ver'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Horas extra · 05/10/2026'), findsNothing);
+    await tester.tap(find.text('1 registro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Horas extra · 05/10/2026'), findsOneWidget);
   });
 
   testWidgets('sin_desbordes_a_360_y_1280_px', (tester) async {

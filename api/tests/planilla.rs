@@ -94,6 +94,7 @@ async fn ordinario_vacaciones_y_descuentos_desde_los_registros(pool: MySqlPool) 
     assert_eq!(decimal(&recibo["deducciones"]), d("42.41")); // 35.34 + 4.53 + 2.54
     assert_eq!(decimal(&recibo["neto"]), d("320.09")); // 362.50 − 42.41
     assert_eq!(decimal(&recibo["dias_pagables"]), d("11"));
+    assert_eq!(recibo["dias_pagables"], "11.00", "los días salen con 2 decimales");
 }
 
 #[sqlx::test]
@@ -284,6 +285,7 @@ async fn trazabilidad_por_linea(pool: MySqlPool) {
     let lineas = recibo["lineas"].as_array().unwrap();
     let horas = lineas.iter().find(|linea| linea["clase"] == "horas_extra").expect("línea de horas extra");
     assert_eq!(decimal(&horas["cantidad"]), d("3"));
+    assert_eq!(horas["cantidad"], "3.00", "la cantidad sale con 2 decimales");
     assert_eq!(decimal(&horas["monto"]), d("22.5")); // (2 + 1) × 1.5 × 5
     assert_eq!(horas["origenes"]["cantidad_registros"], 2);
     let registros = horas["origenes"]["registros"].as_array().unwrap();

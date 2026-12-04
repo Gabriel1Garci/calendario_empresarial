@@ -1,6 +1,6 @@
 // Patrón Modelo de presentación: convierte un `ReciboPlanilla` de la API en lo que se muestra (secciones, filas y
 // textos ya armados). Lo comparten la pantalla (`VistaRecibo`) y el PDF, así los dos dicen lo mismo y se prueba aquí.
-// Los montos son texto: la única suma (`sumarMontos`) trabaja en centavos enteros, nunca con `double`.
+// Los montos son texto tal como llegan de la API: aquí no se suma ni se recalcula nada.
 
 import '../feriados/feriados_api.dart';
 import '../planilla/planilla_api.dart';
@@ -10,28 +10,45 @@ const notaDeEstimado =
     'Las quincenas marcadas como estimado son anteriores al uso de Gestio y se calculan como salario/2 desde la '
     'fecha de ingreso.';
 
-/// Suma montos de texto ("0.10", "1234.5") en centavos enteros; `null` si alguno no es un monto válido.
-String? sumarMontos(Iterable<String> montos) {
-  var centavos = 0;
-  for (final monto in montos) {
-    final partes = RegExp(r'^(-?)(\d+)(?:\.(\d{1,2}))?$').firstMatch(monto);
-    if (partes == null) return null;
-    final valor = int.parse(partes.group(2)!) * 100 + int.parse((partes.group(3) ?? '').padRight(2, '0'));
-    centavos += partes.group(1) == '-' ? -valor : valor;
-  }
-  final signo = centavos < 0 ? '-' : '';
-  final absoluto = centavos.abs();
-  return '$signo${absoluto ~/ 100}.${(absoluto % 100).toString().padLeft(2, '0')}';
-}
+/// "1 registro" / "2 registros".
+String textoDeRegistros(int cantidad) => cantidad == 1 ? '1 registro' : '$cantidad registros';
 
 /// Una fila de concepto y monto; `notas` y `subfilas` cuelgan debajo (origen del ajuste, bonos uno a uno).
+/// Si la originaron registros, trae su `cantidad` de origen y los `registros` para el desplegable "N registros".
 class FilaMonto {
   final String concepto;
+  final String? cantidad;
   final String monto;
   final String? nota;
   final List<FilaMonto> subfilas;
+  final int cantidadRegistros;
+  final List<OrigenRegistro> registros;
 
-  const FilaMonto(this.concepto, this.monto, {this.nota, this.subfilas = const []});
+  const FilaMonto(
+    this.concepto,
+    this.monto, {
+    this.cantidad,
+    this.nota,
+    this.subfilas = const [],
+    this.cantidadRegistros = 0,
+    this.registros = const [],
+  });
+
+  /// La fila de una línea del recibo tal como la entrega la API (los bonos llevan sus subfilas).
+  factory FilaMonto.deLinea(LineaRecibo l) => FilaMonto(
+    l.concepto,
+    l.monto,
+    cantidad: l.cantidad,
+    nota: l.quincenaOrigen == null ? null : 'Ajuste de la quincena ${l.quincenaOrigen}',
+    subfilas: l.clase == 'bonos'
+        ? [
+            for (final b in l.detalle ?? const <Map<String, dynamic>>[])
+              FilaMonto(b['concepto'].toString(), b['monto'].toString()),
+          ]
+        : const [],
+    cantidadRegistros: l.cantidadRegistros,
+    registros: l.registros,
+  );
 }
 
 /// Una quincena del XIII mes con su devengado; `estimado` si es anterior al uso de Gestio.
@@ -56,7 +73,6 @@ class ModeloRecibo {
   final List<FilaMonto> descuentos;
   final String totalDescuentos;
   final List<FilaMonto> deducciones;
-  final String? totalDeducciones;
 
   /// Solo en el XIII mes: las quincenas, la fórmula y la nota de estimadas (si hay).
   final List<QuincenaDecimo>? quincenasDecimo;
@@ -78,7 +94,6 @@ class ModeloRecibo {
     required this.descuentos,
     required this.totalDescuentos,
     required this.deducciones,
-    required this.totalDeducciones,
     required this.quincenasDecimo,
     required this.formulaDecimo,
     required this.notaEstimado,
@@ -101,11 +116,6 @@ class ModeloRecibo {
               ),
           ]
         : null;
-    final totalDevengado = quincenas == null ? null : sumarMontos([for (final q in quincenas) q.monto]);
-    final deducciones = [
-      for (final l in r.lineas)
-        if (l.tipo == 'deduccion') _fila(l),
-    ];
     final fechaIngreso = r.fechaIngreso == null ? null : DateTime.tryParse(r.fechaIngreso!);
     return ModeloRecibo(
       empresa: r.empresaNombre,
@@ -123,20 +133,23 @@ class ModeloRecibo {
       ],
       ingresos: [
         for (final l in r.lineas)
-          if (l.tipo == 'ingreso' && l.clase != 'decimo') _fila(l),
+          if (l.tipo == 'ingreso' && l.clase != 'decimo') FilaMonto.deLinea(l),
       ],
       totalIngresos: r.totalIngresos,
       descuentos: [
         for (final l in r.lineas)
-          if (l.tipo == 'descuento') _fila(l),
+          if (l.tipo == 'descuento') FilaMonto.deLinea(l),
       ],
       totalDescuentos: r.totalDescuentos,
-      deducciones: deducciones,
-      totalDeducciones: sumarMontos([for (final d in deducciones) d.monto]),
+      deducciones: [
+        for (final l in r.lineas)
+          if (l.tipo == 'deduccion') FilaMonto.deLinea(l),
+      ],
       quincenasDecimo: quincenas,
-      formulaDecimo: totalDevengado == null || lineaDecimo == null
+      // La API entrega en `cantidad` el total devengado: no se suma aquí; sin él no hay fórmula.
+      formulaDecimo: lineaDecimo?.cantidad == null
           ? null
-          : 'XIII mes = ${dinero(totalDevengado)} ÷ 12 = ${dinero(lineaDecimo.monto)}',
+          : 'XIII mes = ${dinero(lineaDecimo!.cantidad!)} ÷ 12 = ${dinero(lineaDecimo.monto)}',
       notaEstimado: quincenas != null && quincenas.any((q) => q.estimado) ? notaDeEstimado : null,
       neto: r.neto,
       saldoVacaciones: r.saldoVacaciones == null ? null : 'Saldo de vacaciones: ${r.saldoVacaciones} días',
@@ -144,22 +157,16 @@ class ModeloRecibo {
     );
   }
 
-  static FilaMonto _fila(LineaRecibo l) => FilaMonto(
-    l.concepto,
-    l.monto,
-    nota: l.quincenaOrigen == null ? null : 'Ajuste de la quincena ${l.quincenaOrigen}',
-    subfilas: l.clase == 'bonos'
-        ? [
-            for (final b in l.detalle ?? const <Map<String, dynamic>>[])
-              FilaMonto(b['concepto'].toString(), b['monto'].toString()),
-          ]
-        : const [],
-  );
-
   /// Todos los textos del recibo en el orden en que se dibujan; las pruebas buscan aquí.
   List<String> get textos {
     List<String> deFilas(List<FilaMonto> filas) => [
-      for (final f in filas) ...[f.concepto, dinero(f.monto), if (f.nota != null) f.nota!, ...deFilas(f.subfilas)],
+      for (final f in filas) ...[
+        f.concepto,
+        dinero(f.monto),
+        if (f.nota != null) f.nota!,
+        if (f.cantidadRegistros > 0) textoDeRegistros(f.cantidadRegistros),
+        ...deFilas(f.subfilas),
+      ],
     ];
     return [
       empresa,
@@ -181,7 +188,6 @@ class ModeloRecibo {
       if (descuentos.isNotEmpty) ...['Descuentos', ...deFilas(descuentos), 'Total descuentos', dinero(totalDescuentos)],
       'Deducciones de ley',
       ...deFilas(deducciones),
-      if (totalDeducciones != null) ...['Total deducciones', dinero(totalDeducciones!)],
       'Neto a recibir',
       dinero(neto),
       ?saldoVacaciones,

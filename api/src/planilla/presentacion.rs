@@ -7,11 +7,11 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 
 use super::configuracion::ConfiguracionPlanilla;
-use super::decimo::Partida;
+use super::decimo_servicio::partida_de;
 use super::modelo::{
-    AvisosPlanilla, BonoPublico, EmpresaRecibo, LineaFila, LineaPublica, Origen, OrigenFila, OrigenesPublicos, PersonaCopiada,
-    PersonaDeRecibo, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo, ReciboFila, ReciboResumen, TipoRegistro,
-    TotalesPlanilla,
+    AvisosPlanilla, BonoPublico, EmpresaRecibo, LineaFila, LineaPublica, Origen, OrigenFila, OrigenesPublicos,
+    PersonaCopiada, PersonaDeRecibo, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo, ReciboFila, ReciboResumen,
+    TipoRegistro, TotalesPlanilla,
 };
 use super::repo;
 use crate::error::ErrorApi;
@@ -31,14 +31,16 @@ pub fn resumen_de(planilla: &PlanillaFila) -> PlanillaResumen {
 
 /// Advertencias guardadas como texto JSON.
 fn advertencias_de(texto: &str) -> Result<Vec<String>, ErrorApi> {
-    serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("advertencias guardadas inválidas: {error}")))
+    serde_json::from_str(texto)
+        .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("advertencias guardadas inválidas: {error}")))
 }
 
 /// Detalle de una línea guardado como texto JSON; `None` si la columna es NULL, error interno si no se puede leer.
 fn detalle_de(texto: Option<&str>) -> Result<Option<Value>, ErrorApi> {
     texto
         .map(|texto| {
-            serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("detalle de línea inválido: {error}")))
+            serde_json::from_str(texto)
+                .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("detalle de línea inválido: {error}")))
         })
         .transpose()
 }
@@ -58,6 +60,13 @@ fn sin_departamento_o_sin_horario(recibo: &ReciboFila) -> bool {
     recibo.departamento.is_none() || (recibo.salario_mensual.is_some() && recibo.tipo_jornada.is_none())
 }
 
+/// Todo número sale de la API con exactamente 2 decimales (`11.00`, `3520.00`); las columnas guardan más.
+fn con_dos_decimales(monto: Decimal) -> Decimal {
+    let mut monto = monto.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
+    monto.rescale(2);
+    monto
+}
+
 /// Detalle de la planilla: totales, avisos y una fila por persona con el monto de cada concepto.
 pub async fn armar_detalle(
     conexion: &mut sqlx::MySqlConnection,
@@ -67,7 +76,13 @@ pub async fn armar_detalle(
     let ids: Vec<u64> = filas.iter().map(|recibo| recibo.id).collect();
     let mut conceptos: HashMap<u64, BTreeMap<String, Decimal>> = HashMap::new();
     for linea in repo::lineas_de_recibos(conexion, &ids).await? {
-        *conceptos.entry(linea.recibo_id).or_default().entry(linea.clase).or_default() += linea.monto;
+        // Los ajustes nunca se compensan: los de ingreso y los de descuento van en dos conceptos, ambos positivos.
+        let clase = match (linea.clase.as_str(), linea.tipo.as_str()) {
+            ("ajuste", "descuento") => "ajuste_descuento".to_string(),
+            ("ajuste", _) => "ajuste_ingreso".to_string(),
+            _ => linea.clase,
+        };
+        *conceptos.entry(linea.recibo_id).or_default().entry(clase).or_default() += linea.monto;
     }
     let totales = TotalesPlanilla {
         ingresos: filas.iter().map(|recibo| recibo.total_ingresos).sum(),
@@ -79,14 +94,18 @@ pub async fn armar_detalle(
         repo::quincenas_en_borrador_antes_de(conexion, planilla.inicio).await?.iter().map(|q| q.etiqueta()).collect()
     } else if planilla.estado == "borrador" {
         // XIII mes: las quincenas de la partida que ya son de la app y todavía no se cierran.
-        let partida = Partida::nueva(i32::from(planilla.anio), planilla.partida.unwrap_or(0))?;
+        let partida = partida_de(planilla)?;
         repo::quincenas_sin_cerrar_de(conexion, &partida.quincenas()).await?.iter().map(|q| q.etiqueta()).collect()
     } else {
         Vec::new()
     };
     let avisos = AvisosPlanilla {
         sin_salario: filas.iter().filter(|recibo| recibo.salario_mensual.is_none()).map(persona_resumida).collect(),
-        sin_departamento: filas.iter().filter(|recibo| sin_departamento_o_sin_horario(recibo)).map(persona_resumida).collect(),
+        sin_departamento: filas
+            .iter()
+            .filter(|recibo| sin_departamento_o_sin_horario(recibo))
+            .map(persona_resumida)
+            .collect(),
         neto_negativo: filas.iter().filter(|recibo| recibo.neto < Decimal::ZERO).map(persona_resumida).collect(),
         quincenas_sin_cerrar,
     };
@@ -94,20 +113,20 @@ pub async fn armar_detalle(
         .into_iter()
         .map(|recibo| {
             Ok(ReciboResumen {
-            persona: PersonaDeRecibo {
-                id: recibo.persona_id,
-                nombre_completo: recibo.nombre_completo.clone(),
-                cedula: recibo.cedula.clone(),
-            },
-            deducciones: deducciones_de(&recibo),
-            conceptos: conceptos.remove(&recibo.id).unwrap_or_default(),
-            advertencias: advertencias_de(&recibo.advertencias)?,
-            departamento: recibo.departamento,
-            salario_mensual: recibo.salario_mensual,
-            dias_pagables: recibo.dias_pagables,
-            total_ingresos: recibo.total_ingresos,
-            total_descuentos: recibo.total_descuentos,
-            neto: recibo.neto,
+                persona: PersonaDeRecibo {
+                    id: recibo.persona_id,
+                    nombre_completo: recibo.nombre_completo.clone(),
+                    cedula: recibo.cedula.clone(),
+                },
+                deducciones: deducciones_de(&recibo),
+                conceptos: conceptos.remove(&recibo.id).unwrap_or_default(),
+                advertencias: advertencias_de(&recibo.advertencias)?,
+                departamento: recibo.departamento,
+                salario_mensual: recibo.salario_mensual,
+                dias_pagables: con_dos_decimales(recibo.dias_pagables),
+                total_ingresos: recibo.total_ingresos,
+                total_descuentos: recibo.total_descuentos,
+                neto: recibo.neto,
             })
         })
         .collect::<Result<Vec<ReciboResumen>, ErrorApi>>()?;
@@ -160,7 +179,7 @@ pub async fn armar_recibo(
                 clase: linea.clase,
                 tipo: linea.tipo,
                 concepto: linea.concepto,
-                cantidad: linea.cantidad,
+                cantidad: linea.cantidad.map(con_dos_decimales),
                 monto: linea.monto,
                 quincena_origen: linea.quincena_origen,
             })
@@ -189,7 +208,7 @@ pub async fn armar_recibo(
         },
         salario_mensual: recibo.salario_mensual,
         tipo_jornada: recibo.tipo_jornada,
-        dias_pagables: recibo.dias_pagables,
+        dias_pagables: con_dos_decimales(recibo.dias_pagables),
         lineas,
         bonos,
         total_ingresos: recibo.total_ingresos,
@@ -199,7 +218,7 @@ pub async fn armar_recibo(
         seguro_educativo: recibo.seguro_educativo,
         isr: recibo.isr,
         neto: recibo.neto,
-        saldo_vacaciones: recibo.saldo_vacaciones,
+        saldo_vacaciones: recibo.saldo_vacaciones.map(con_dos_decimales),
         advertencias: advertencias_de(&recibo.advertencias)?,
     })
 }

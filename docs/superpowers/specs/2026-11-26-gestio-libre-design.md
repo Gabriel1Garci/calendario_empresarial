@@ -180,6 +180,8 @@ Reglas:
 
 ### 6.6 Planilla quincenal [Decidido; ISR A confirmar]
 
+> **Fuente vigente:** el anexo [2026-12-04-planilla-design.md](2026-12-04-planilla-design.md) completa y corrige esta sección; lo que lo contradiga queda reemplazado por el anexo.
+
 Quincenas: **1–15** y **16–fin de mes**.
 
 **Flujo:** RRHH genera la pre-planilla de una quincena (borrador que se puede recalcular cuantas veces quiera) → la revisa → la **cierra**. Una quincena cerrada **no cambia más**: guarda una copia de todos los valores usados. Al cerrarse, cada colaborador puede ver y **descargar su recibo en PDF**. Solo entran los registros **aprobados, confirmados o validados** antes del cierre.

@@ -65,9 +65,27 @@ void main() {
     expect(ascii.decode(bytes.sublist(0, 4)), '%PDF');
   });
 
-  test('sumar_montos_no_pierde_centavos', () {
-    expect(sumarMontos(['0.10', '0.20']), '0.30');
-    expect(sumarMontos(['1234.5', '0.55']), '1235.05');
-    expect(sumarMontos(['abc']), isNull);
+  test('formula_del_decimo_usa_el_total_que_trae_la_api_y_sin_el_no_se_inventa', () {
+    final json = reciboDecimoJson();
+    expect(ModeloRecibo.desde(reciboDe(json)).formulaDecimo, 'XIII mes = B/. 3200.00 ÷ 12 = B/. 266.67');
+
+    final lineas = (json['lineas'] as List).cast<Map<String, Object?>>();
+    final sinCantidad = {
+      ...json,
+      'lineas': [
+        for (final l in lineas) l['clase'] == 'decimo' ? {...l, 'cantidad': null} : l,
+      ],
+    };
+    final modelo = ModeloRecibo.desde(reciboDe(sinCantidad));
+    expect(modelo.formulaDecimo, isNull);
+    expect(modelo.textos.any((t) => t.startsWith('XIII mes =')), isFalse);
+  });
+
+  test('el_recibo_no_suma_deducciones_ni_muestra_registros_sin_origen', () {
+    final modelo = ModeloRecibo.desde(reciboDe(reciboCerradoJson()));
+    expect(modelo.textos, isNot(contains('Total deducciones')));
+    expect(modelo.textos, containsAll(['Seguro social', 'Seguro educativo', 'Impuesto sobre la renta']));
+    expect(modelo.textos, contains('1 registro'));
+    expect(modelo.textos.where((t) => t.contains('registro')), hasLength(1));
   });
 }

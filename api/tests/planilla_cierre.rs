@@ -6,14 +6,15 @@ mod comun;
 
 use axum::http::StatusCode;
 use gestio_api::roles::Rol;
-use serde_json::{json, Value};
+use rust_decimal::Decimal;
+use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use comun::pedir;
 use comun::planilla::{
-    concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
-    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre, pagar,
-    recalcular, recibo_de, Escenario,
+    Escenario, concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
+    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre,
+    pagar, recalcular, recibo_de,
 };
 use comun::solicitudes::{persona_con_sesion, ultimo_evento};
 
@@ -249,11 +250,8 @@ async fn cerrar_sin_salario_409_con_lista(pool: MySqlPool) {
     assert_eq!(cuerpo["detalle"]["sin_salario"][0]["id"], sin_salario.0);
     assert_eq!(cuerpo["detalle"]["sin_departamento"][0]["id"], sin_dep.0);
     assert_eq!(cuerpo["detalle"]["con_bonos_sin_recibo"], json!([]));
-    let (estado_guardado,): (String,) = sqlx::query_as("SELECT estado FROM planillas WHERE id = ?")
-        .bind(id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let (estado_guardado,): (String,) =
+        sqlx::query_as("SELECT estado FROM planillas WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap();
     assert_eq!(estado_guardado, "borrador");
 }
 
@@ -341,6 +339,12 @@ async fn tras_cerrar_se_genera_la_siguiente(pool: MySqlPool) {
     assert_eq!(segunda["estado"], "borrador");
 }
 
+/// Verifica que el resumen no tenga ajustes de ningún signo.
+fn sin_ajustes(resumen: &Value) {
+    assert_eq!(concepto(resumen, "ajuste_ingreso"), None, "{resumen}");
+    assert_eq!(concepto(resumen, "ajuste_descuento"), None, "{resumen}");
+}
+
 #[sqlx::test]
 async fn tardio_ausencia_se_descuenta_en_la_siguiente(pool: MySqlPool) {
     let e = escenario(&pool).await;
@@ -350,10 +354,10 @@ async fn tardio_ausencia_se_descuenta_en_la_siguiente(pool: MySqlPool) {
     let segunda = generar(&e, 10, "segunda").await;
     let id = segunda["id"].as_u64().unwrap();
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("40")));
+    assert_eq!(concepto(resumen, "ajuste_descuento"), Some(d("40")));
     assert_eq!(decimal(&resumen["total_descuentos"]), d("40"));
     assert_eq!(decimal(&resumen["total_ingresos"]), d("440"));
-    assert_eq!(concepto(recibo_de(&segunda, e.supervisor.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&segunda, e.supervisor.0));
 
     let recibo = recibo_completo(&e, id, e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
@@ -362,7 +366,10 @@ async fn tardio_ausencia_se_descuenta_en_la_siguiente(pool: MySqlPool) {
     assert_eq!(ajuste["quincena_origen"], "1–15 oct 2026");
     assert_eq!(ajuste["origenes"]["cantidad_registros"], 1);
     let origen = &ajuste["origenes"]["registros"][0];
-    assert_eq!((origen["tipo_registro"].as_str(), origen["registro_id"].as_u64()), (Some("incidencia"), Some(ausencia)));
+    assert_eq!(
+        (origen["tipo_registro"].as_str(), origen["registro_id"].as_u64()),
+        (Some("incidencia"), Some(ausencia))
+    );
     assert_eq!((origen["fecha"].as_str(), origen["con_efecto"].as_bool()), (Some("2026-10-09"), Some(true)));
 }
 
@@ -374,7 +381,7 @@ async fn tardio_horas_extra_se_paga_en_la_siguiente(pool: MySqlPool) {
 
     let segunda = generar(&e, 10, "segunda").await;
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("15"))); // 2 × 1.5 × 5
+    assert_eq!(concepto(resumen, "ajuste_ingreso"), Some(d("15"))); // 2 × 1.5 × 5
     assert_eq!(decimal(&resumen["total_ingresos"]), d("455"));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
@@ -393,7 +400,7 @@ async fn tardio_vacaciones_sin_efecto_en_dinero(pool: MySqlPool) {
     let resumen = recibo_de(&segunda, e.colaborador.0);
     assert_eq!(decimal(&resumen["total_ingresos"]), d("440"));
     assert_eq!(decimal(&resumen["total_descuentos"]), d("0"));
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("0.00")));
+    assert_eq!(concepto(resumen, "ajuste_ingreso"), Some(d("0.00")));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
     assert_eq!(decimal(&ajuste["monto"]), d("0"));
@@ -404,7 +411,28 @@ async fn tardio_vacaciones_sin_efecto_en_dinero(pool: MySqlPool) {
     let (estado, _) = cerrar(&e, segunda["id"].as_u64().unwrap()).await;
     assert_eq!(estado, StatusCode::OK);
     let tercera = generar(&e, 11, "primera").await;
-    assert_eq!(concepto(recibo_de(&tercera, e.colaborador.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&tercera, e.colaborador.0));
+}
+
+#[sqlx::test]
+async fn tardio_horas_extra_y_ausencia_se_compensan_con_signo(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    generar_y_cerrar(&e, "primera").await;
+    insertar_horas_extra(&pool, e.colaborador.0, e.dep, "confirmada", &[(octubre(12), "2", "1.5")]).await; // +15
+    insertar_ausencia_con_estado(&pool, e.colaborador.0, e.dep, octubre(9), "injustificada").await; // −40
+
+    let segunda = generar(&e, 10, "segunda").await;
+    let resumen = recibo_de(&segunda, e.colaborador.0);
+    // Nunca se compensan: las horas extra van completas como ingreso y la ausencia completa como descuento.
+    assert_eq!(concepto(resumen, "ajuste_ingreso"), Some(d("15")));
+    assert_eq!(concepto(resumen, "ajuste_descuento"), Some(d("40")));
+    assert_eq!(resumen["conceptos"].get("ajuste"), None);
+    assert_eq!(decimal(&resumen["total_ingresos"]), d("455"));
+    assert_eq!(decimal(&resumen["total_descuentos"]), d("40"));
+    // Neto = 440 + 15 − 40 (base gravable 415) menos las deducciones de ley sobre esa base.
+    let deducciones: Decimal = ["css", "seguro_educativo", "isr"].iter().filter_map(|c| concepto(resumen, c)).sum();
+    assert!(deducciones > Decimal::ZERO);
+    assert_eq!(decimal(&resumen["neto"]), d("415") - deducciones);
 }
 
 #[sqlx::test]
@@ -414,16 +442,16 @@ async fn tardio_no_se_cobra_dos_veces(pool: MySqlPool) {
     insertar_ausencia_con_estado(&pool, e.colaborador.0, e.dep, octubre(9), "injustificada").await;
     let segunda = generar(&e, 10, "segunda").await;
     let id = segunda["id"].as_u64().unwrap();
-    assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste"), Some(d("40")));
+    assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste_descuento"), Some(d("40")));
 
     // Recalcular el borrador no lo duplica.
     let (_, recalculada) = recalcular(&e.app, &e.rrhh.1, id).await;
-    assert_eq!(concepto(recibo_de(&recalculada, e.colaborador.0), "ajuste"), Some(d("40")));
+    assert_eq!(concepto(recibo_de(&recalculada, e.colaborador.0), "ajuste_descuento"), Some(d("40")));
 
     let (estado, _) = cerrar(&e, id).await;
     assert_eq!(estado, StatusCode::OK);
     let tercera = generar(&e, 11, "primera").await;
-    assert_eq!(concepto(recibo_de(&tercera, e.colaborador.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&tercera, e.colaborador.0));
     assert_eq!(decimal(&recibo_de(&tercera, e.colaborador.0)["total_descuentos"]), d("0"));
 }
 
@@ -432,11 +460,11 @@ async fn antes_de_la_primera_quincena_no_cuenta(pool: MySqlPool) {
     let e = escenario(&pool).await;
     insertar_ausencia_con_estado(&pool, e.colaborador.0, e.dep, octubre(9), "injustificada").await;
     let primera = generar(&e, 10, "segunda").await; // la primera quincena de la app
-    assert_eq!(concepto(recibo_de(&primera, e.colaborador.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&primera, e.colaborador.0));
     let (estado, _) = cerrar(&e, primera["id"].as_u64().unwrap()).await;
     assert_eq!(estado, StatusCode::OK);
     let siguiente = generar(&e, 11, "primera").await;
-    assert_eq!(concepto(recibo_de(&siguiente, e.colaborador.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&siguiente, e.colaborador.0));
 }
 
 #[sqlx::test]
@@ -503,7 +531,8 @@ async fn parametros_solo_rrhh(pool: MySqlPool) {
     for cookie in [&e.colaborador.1, &e.supervisor.1, &gerencia.1, &admin.1] {
         let (estado, _) = leer(&e.app, cookie, "/api/catalogos/planilla").await;
         assert_eq!(estado, StatusCode::FORBIDDEN);
-        let (estado, _, _) = pedir(&e.app, "PUT", "/api/catalogos/planilla", Some(cookie), Some(parametros.clone())).await;
+        let (estado, _, _) =
+            pedir(&e.app, "PUT", "/api/catalogos/planilla", Some(cookie), Some(parametros.clone())).await;
         assert_eq!(estado, StatusCode::FORBIDDEN);
     }
     let (estado, _, _) = pedir(&e.app, "GET", "/api/catalogos/planilla", None, None).await;
@@ -574,7 +603,7 @@ async fn permiso_con_goce_atendido_a_tiempo_no_sale_como_tardio(pool: MySqlPool)
     insertar_vacaciones(&pool, e.colaborador.0, e.dep, "aprobada", octubre(5), octubre(5)).await;
     generar_y_cerrar(&e, "primera").await;
     let segunda = generar(&e, 10, "segunda").await;
-    assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste"), None);
+    sin_ajustes(recibo_de(&segunda, e.colaborador.0));
 }
 
 #[sqlx::test]
@@ -585,7 +614,7 @@ async fn tardio_permiso_sin_goce_dias_se_descuenta(pool: MySqlPool) {
 
     let segunda = generar(&e, 10, "segunda").await;
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("80"))); // 2 días × 40
+    assert_eq!(concepto(resumen, "ajuste_descuento"), Some(d("80"))); // 2 días × 40
     assert_eq!(decimal(&resumen["total_descuentos"]), d("80"));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
@@ -603,7 +632,7 @@ async fn tardio_permiso_sin_goce_horas_se_descuenta(pool: MySqlPool) {
 
     let segunda = generar(&e, 10, "segunda").await;
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("10"))); // 2 horas × 5
+    assert_eq!(concepto(resumen, "ajuste_descuento"), Some(d("10"))); // 2 horas × 5
     assert_eq!(decimal(&resumen["total_descuentos"]), d("10"));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
@@ -620,7 +649,7 @@ async fn tardio_tardanza_se_descuenta(pool: MySqlPool) {
 
     let segunda = generar(&e, 10, "segunda").await;
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("2.50"))); // media hora × 5
+    assert_eq!(concepto(resumen, "ajuste_descuento"), Some(d("2.50"))); // media hora × 5
     assert_eq!(decimal(&resumen["total_descuentos"]), d("2.50"));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
@@ -637,7 +666,7 @@ async fn tardio_permiso_con_goce_sin_efecto(pool: MySqlPool) {
 
     let segunda = generar(&e, 10, "segunda").await;
     let resumen = recibo_de(&segunda, e.colaborador.0);
-    assert_eq!(concepto(resumen, "ajuste"), Some(d("0.00")));
+    assert_eq!(concepto(resumen, "ajuste_ingreso"), Some(d("0.00")));
     assert_eq!(decimal(&resumen["total_ingresos"]), d("440"));
     assert_eq!(decimal(&resumen["total_descuentos"]), d("0"));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;

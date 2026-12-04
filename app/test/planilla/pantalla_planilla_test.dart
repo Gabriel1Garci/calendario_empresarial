@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:app/planilla/periodo_por_defecto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,9 +31,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final cuerpo = red.cuerpos['POST /api/planillas/quincenas']!;
-    expect(cuerpo['anio'], DateTime.now().year);
-    expect(cuerpo['mes'], DateTime.now().month);
-    expect(cuerpo['mitad'], 'primera');
+    final esperado = ultimaQuincenaTerminada(DateTime.now()); // por defecto, la última quincena ya terminada
+    expect(cuerpo['anio'], esperado.anio);
+    expect(cuerpo['mes'], esperado.mes);
+    expect(cuerpo['mitad'], esperado.mitad);
 
     expect(find.text('Borrador'), findsOneWidget);
     expect(find.text('Ingresos'), findsOneWidget);
@@ -114,6 +116,34 @@ void main() {
     expect(find.text('Agregar bono'), findsOneWidget);
     expect(find.text('Editar'), findsOneWidget);
     expect(find.text('Quitar'), findsOneWidget);
+  });
+
+  testWidgets('detalle_de_quincena_cerrada_muestra_los_registros_de_origen', (tester) async {
+    await abrirPlanilla(
+      tester,
+      RedPlanilla(
+        detalle: detalleJson(estado: 'cerrada'),
+        lista: [resumenJson(estado: 'cerrada')],
+      ),
+    );
+    await _abrirDetalleDeAna(tester);
+
+    expect(find.text('Neto a recibir'), findsOneWidget);
+    expect(find.text('Agregar bono'), findsNothing);
+    expect(find.text('2 registros'), findsOneWidget);
+    expect(find.textContaining('05/10/2026'), findsNothing);
+
+    await tester.tap(find.text('2 registros'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('05/10/2026'), findsOneWidget);
+    expect(find.textContaining('06/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('el_detalle_en_borrador_no_ofrece_descargar_pdf', (tester) async {
+    await abrirPlanilla(tester, RedPlanilla());
+    await _abrirDetalleDeAna(tester);
+
+    expect(find.text('Descargar PDF'), findsNothing);
   });
 
   testWidgets('la_tabla_no_tiene_casillas_y_un_clic_abre_un_solo_detalle', (tester) async {
@@ -232,6 +262,7 @@ void main() {
         'detalle': {
           'sin_salario': [personaJson(13, 'Beto Soto')],
           'sin_departamento': [personaJson(13, 'Beto Soto'), personaJson(14, 'Carla Ruiz')],
+          'con_bonos_sin_recibo': [personaJson(15, 'Dani Paz')],
         },
       }, 409),
     );
@@ -246,6 +277,7 @@ void main() {
     expect(find.text('Falta salario: Beto Soto'), findsOneWidget);
     expect(find.text('Falta departamento: Beto Soto'), findsOneWidget);
     expect(find.text('Falta departamento: Carla Ruiz'), findsOneWidget);
+    expect(find.text('Bono sin recibo: Dani Paz'), findsOneWidget);
   });
 
   testWidgets('recalcular_pide_la_planilla_de_nuevo', (tester) async {
@@ -270,7 +302,7 @@ void main() {
     expect(archivo.bytes.take(3), [0xEF, 0xBB, 0xBF]);
     final texto = utf8.decode(archivo.bytes.skip(3).toList());
     expect(texto, startsWith('Cedula,Nombre,Departamento,Salario,Dias,'));
-    expect(texto, contains('8-123-456,Ana Pérez,Operaciones,880.00,11,'));
+    expect(texto, contains('8-123-456,Ana Pérez,Operaciones,880.00,11.00,'));
   });
 
   testWidgets('error_al_cargar_con_reintentar', (tester) async {
