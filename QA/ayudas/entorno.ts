@@ -193,3 +193,14 @@ export const personasIncidencias = {
 
 /** Departamento que crea el recorrido 09. */
 export const departamentoIncidencias = 'Mantenimiento';
+
+/** Personas del recorrido de planilla (10): solo existen en la base de QA. */
+export const personasPlanilla = {
+  rrhh: personaDelCalendario('Pilar', 'Pardo', 'Pilar', '8-161-2001', 'pilar.pardo'),
+  /** Con salario 880 y registros decididos en octubre de 2026: vacaciones, ausencia y horas extra. */
+  marta: personaDelCalendario('Marta', 'Mejía', 'Marta', '8-161-2002', 'marta.mejia'),
+  gerencia: personaDelCalendario('Gael', 'Gil', 'Gael', '8-161-2003', 'gael.gil'),
+};
+
+/** Departamento que crea el recorrido 10. */
+export const departamentoPlanilla = 'Finanzas';
