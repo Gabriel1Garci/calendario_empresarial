@@ -76,13 +76,18 @@ export class PantallaInicio {
   /** Pantallas que el menú agrupa bajo el desplegable "Registros". */
   static readonly entradasDeRegistros = ['Ausencias y tardanzas', 'Horas extra'];
 
-  /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización", y Ausencias y tardanzas y Horas extra dentro de "Registros". */
+  /** Pantallas que el menú agrupa bajo el desplegable "Planilla". */
+  static readonly entradasDePlanilla = ['Planilla quincenal', 'Mis recibos'];
+
+  /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización", Ausencias y tardanzas y Horas extra dentro de "Registros", y Planilla quincenal y Mis recibos dentro de "Planilla". */
   async irA(nombre: string) {
     const grupo = PantallaInicio.entradasDeOrganizacion.includes(nombre)
       ? 'Organización'
       : PantallaInicio.entradasDeRegistros.includes(nombre)
         ? 'Registros'
-        : null;
+        : PantallaInicio.entradasDePlanilla.includes(nombre)
+          ? 'Planilla'
+          : null;
     if (grupo) {
       await this.menu(grupo).click();
       await this.pagina.getByRole('menuitem', { name: nombre, exact: true }).click();
@@ -940,5 +945,142 @@ export class TarjetaDisponibilidad extends CuadriculaDelCalendario {
   async verCalendarioCompleto() {
     await this.pagina.getByRole('button', { name: 'Ver calendario completo' }).click();
     await expect(texto(this.pagina, 'Quién está fuera y cuándo')).toBeVisible();
+  }
+}
+
+/** Pantalla "Planilla" (solo RRHH): quincenas y XIII mes. Solo usa los textos fijos del contrato de la API de planilla. */
+export class PantallaPlanilla {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog').or(this.pagina.getByRole('dialog')).first();
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Planilla quincenal');
+    await expect(texto(this.pagina, 'Planilla')).toBeVisible();
+    await expect(this.pagina.getByRole('tab', { name: 'Quincenas' })).toBeVisible();
+  }
+
+  async abrirPestana(nombre: 'Quincenas' | 'XIII mes') {
+    await this.pagina.getByRole('tab', { name: nombre }).click();
+  }
+
+  /** Abre el selector con esa etiqueta y elige la opción (en Flutter Web el desplegable es un botón con `etiqueta` en su nombre accesible). */
+  private async elegir(etiqueta: string, opcion: string) {
+    await this.pagina.getByRole('button', { name: new RegExp(etiqueta) }).first().click();
+    await this.pagina.getByRole('menuitem', { name: opcion, exact: true }).or(this.pagina.getByRole('option', { name: opcion, exact: true })).first().click();
+  }
+
+  /** Elige año, mes y mitad y pulsa "Generar". `mes` con inicial mayúscula ("Octubre"); `mitad` "Primera quincena" o "Segunda quincena". */
+  async generarQuincena(anio: number, mes: string, mitad: 'Primera quincena' | 'Segunda quincena') {
+    await this.elegir('Año', String(anio));
+    await this.elegir('Mes', mes);
+    await this.elegir('Quincena', mitad);
+    await this.pagina.getByRole('button', { name: 'Generar', exact: true }).click();
+  }
+
+  /** Elige año y partida y pulsa "Generar" en la pestaña "XIII mes". */
+  async generarDecimo(anio: number, partida: '1.ª partida' | '2.ª partida' | '3.ª partida') {
+    await this.elegir('Año', String(anio));
+    await this.elegir('Partida', partida);
+    await this.pagina.getByRole('button', { name: 'Generar', exact: true }).click();
+  }
+
+  async esperarEtiqueta(etiqueta: string) {
+    await expect(texto(this.pagina, etiqueta)).toBeVisible();
+  }
+
+  async esperarEstado(estado: 'Borrador' | 'Cerrada') {
+    await expect(texto(this.pagina, estado)).toBeVisible();
+  }
+
+  async esperarTarjetasDeTotales() {
+    for (const tarjeta of ['Ingresos', 'Descuentos', 'Deducciones de ley', 'Neto']) await expect(texto(this.pagina, tarjeta)).toBeVisible();
+  }
+
+  /** Fila de la tabla de recibos de esa persona. */
+  fila(persona: string) {
+    return this.pagina.getByRole('row').filter({ hasText: persona });
+  }
+
+  async esperarFila(persona: string) {
+    await expect(this.fila(persona).first()).toBeVisible();
+  }
+
+  async buscar(contenido: string) {
+    await escribirEnCampo(this.pagina, 'Buscar por nombre o departamento', contenido);
+  }
+
+  /** Abre el detalle de la persona (clic en su fila). */
+  async abrirPersona(persona: string) {
+    await this.fila(persona).first().click();
+  }
+
+  async esperarTexto(contenido: string | RegExp) {
+    await expect(texto(this.pagina, contenido)).toBeVisible();
+  }
+
+  async esperarRegistros() {
+    await expect(texto(this.pagina, /^\d+ registros?$/)).toBeVisible();
+  }
+
+  /** Cierra el diálogo de detalle de una persona ("Volver"). */
+  async cerrarDetalle() {
+    await this.dialogo.getByRole('button', { name: 'Volver', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  async agregarBono(concepto: string, monto: string) {
+    await this.pagina.getByRole('button', { name: 'Agregar bono', exact: true }).click();
+    const dialogoBono = this.pagina.getByRole('alertdialog').filter({ hasText: 'Agregar bono' });
+    await expect(dialogoBono).toBeVisible();
+    await escribirEnCampo(this.pagina, 'Concepto', concepto, dialogoBono);
+    await escribirEnCampo(this.pagina, 'Monto', monto, dialogoBono);
+    await dialogoBono.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dialogoBono).toHaveCount(0);
+  }
+
+  /** Pulsa "Descargar CSV" y devuelve la descarga. */
+  async descargarCsv() {
+    const espera = this.pagina.waitForEvent('download');
+    await this.pagina.getByRole('button', { name: 'Descargar CSV', exact: true }).click();
+    return espera;
+  }
+
+  /** Pulsa "Cerrar quincena", confirma el diálogo con su título exacto y espera que se cierre. */
+  async cerrarQuincena(tituloDelDialogo: string) {
+    await this.pagina.getByRole('button', { name: 'Cerrar quincena', exact: true }).click();
+    await expect(this.dialogo).toBeVisible();
+    await expect(texto(this.pagina, tituloDelDialogo)).toBeVisible();
+    await this.dialogo.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+/** Pantalla "Mis recibos": los recibos cerrados de la persona y su recibo en pantalla. */
+export class PantallaMisRecibos {
+  constructor(private readonly pagina: Page) {}
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Mis recibos');
+    await expect(texto(this.pagina, 'Mis recibos')).toBeVisible();
+  }
+
+  /** Tarjeta del recibo de esa quincena (por su etiqueta, "1–15 oct 2026"). */
+  fila(etiqueta: string) {
+    return texto(this.pagina, etiqueta);
+  }
+
+  async ver(etiqueta: string) {
+    await expect(this.fila(etiqueta)).toBeVisible();
+    await this.pagina.getByRole('button', { name: 'Ver', exact: true }).first().click();
+    await expect(this.pagina.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeVisible();
+  }
+
+  async descargarPdf() {
+    const espera = this.pagina.waitForEvent('download');
+    await this.pagina.getByRole('button', { name: 'Descargar PDF', exact: true }).click();
+    return espera;
   }
 }

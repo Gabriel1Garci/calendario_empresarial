@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 /** Corre una sentencia SQL en la base de QA (solo de QA: la pila es aislada) y devuelve la primera columna de sus filas. La contraseña nunca se imprime. */
-function consultarBase(consulta: string): string[] {
+export function consultarBase(consulta: string): string[] {
   const raiz = path.resolve(__dirname, '..', '..');
   const clave = process.env.QA_MARIADB_ROOT_PASSWORD;
   const archivoEntorno = process.env.QA_ARCHIVO_ENTORNO;
