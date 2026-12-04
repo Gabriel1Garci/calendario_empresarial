@@ -104,3 +104,6 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - El CSV **no** trae los conceptos de los bonos (solo su total en la columna *Bonos*). La protección contra fórmulas se prueba con texto que sí sale en el CSV: nombre o departamento.
 - Se puede generar cualquier quincena pasada como la primera (no hace falta septiembre para generar octubre).
 - Gerencia y Admin reciben 403 en `/api/planillas*`; Admin y Gerencia reciben 403 en `/api/recibos/mios`.
+- Un registro **con goce** (vacaciones o permiso con goce) aprobado tarde produce una línea `ajuste` con monto `"0.00"` y concepto terminado en "(sin efecto en el pago)"; por eso `conceptos.ajuste` puede valer `"0.00"` (también en el CSV).
+- La línea `salario_ordinario` puede traer orígenes (permisos con goce de la quincena, todos con `con_efecto: false`), así que también muestra "N registros".
+- Un borrador o cierre de `decimo` antes de la tarea 4 responde 409 `tipo_no_soportado` (desaparece con la tarea 4).
