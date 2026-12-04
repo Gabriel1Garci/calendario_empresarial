@@ -110,7 +110,7 @@ pub async fn armar_detalle(
                 advertencias: advertencias_de(&recibo.advertencias)?,
                 departamento: recibo.departamento,
                 salario_mensual: recibo.salario_mensual,
-                dias_pagables: recibo.dias_pagables,
+                dias_pagables: recibo.dias_pagables.normalize(),
                 total_ingresos: recibo.total_ingresos,
                 total_descuentos: recibo.total_descuentos,
                 neto: recibo.neto,
@@ -166,7 +166,7 @@ pub async fn armar_recibo(
                 clase: linea.clase,
                 tipo: linea.tipo,
                 concepto: linea.concepto,
-                cantidad: linea.cantidad,
+                cantidad: linea.cantidad.map(|cantidad| cantidad.normalize()),
                 monto: linea.monto,
                 quincena_origen: linea.quincena_origen,
             })
@@ -195,7 +195,7 @@ pub async fn armar_recibo(
         },
         salario_mensual: recibo.salario_mensual,
         tipo_jornada: recibo.tipo_jornada,
-        dias_pagables: recibo.dias_pagables,
+        dias_pagables: recibo.dias_pagables.normalize(),
         lineas,
         bonos,
         total_ingresos: recibo.total_ingresos,
@@ -205,7 +205,7 @@ pub async fn armar_recibo(
         seguro_educativo: recibo.seguro_educativo,
         isr: recibo.isr,
         neto: recibo.neto,
-        saldo_vacaciones: recibo.saldo_vacaciones,
+        saldo_vacaciones: recibo.saldo_vacaciones.map(|saldo| saldo.normalize()),
         advertencias: advertencias_de(&recibo.advertencias)?,
     })
 }
