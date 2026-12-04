@@ -13,6 +13,7 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{CuerpoJson, RutaJson};
 use crate::horas_extra::ConfiguracionRecargos;
+use crate::planilla::ConfiguracionPlanilla;
 use crate::roles::Rol;
 
 /// Rutas de catálogos y recargos, listas para unir al router principal.
@@ -23,6 +24,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/catalogos/motivos", get(listar_motivos).post(crear_motivo))
         .route("/api/catalogos/motivos/{id}", put(editar_motivo))
         .route("/api/catalogos/recargos", get(leer_recargos).put(guardar_recargos))
+        .route("/api/catalogos/planilla", get(leer_parametros_planilla).put(guardar_parametros_planilla))
 }
 
 /// Indica si la sesión es de RRHH (los demás roles solo ven los registros activos).
@@ -112,4 +114,24 @@ async fn guardar_recargos(
 ) -> Result<Json<ConfiguracionRecargos>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     Ok(Json(servicio::guardar_recargos(&estado, actual.usuario.id, ip_cliente(&cabeceras), nuevos).await?))
+}
+
+/// Devuelve los parámetros de la planilla (solo RRHH).
+async fn leer_parametros_planilla(
+    State(estado): State<EstadoApp>,
+    actual: UsuarioActual,
+) -> Result<Json<ConfiguracionPlanilla>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    Ok(Json(servicio::leer_parametros_planilla(&estado).await?))
+}
+
+/// Reemplaza los parámetros de la planilla (solo RRHH).
+async fn guardar_parametros_planilla(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    CuerpoJson(nuevos): CuerpoJson<ConfiguracionPlanilla>,
+) -> Result<Json<ConfiguracionPlanilla>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    Ok(Json(servicio::guardar_parametros_planilla(&estado, actual.usuario.id, ip_cliente(&cabeceras), nuevos).await?))
 }

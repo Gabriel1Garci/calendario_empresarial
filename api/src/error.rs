@@ -26,6 +26,8 @@ pub enum ErrorApi {
     MetodoNoPermitido,
     #[error("conflicto: {mensaje}")]
     Conflicto { codigo: &'static str, mensaje: String },
+    #[error("conflicto: {mensaje}")]
+    ConflictoConDetalle { codigo: &'static str, mensaje: String, detalle: serde_json::Value },
     #[error("validación: {mensaje}")]
     Validacion { codigo: &'static str, mensaje: String },
     #[error("usuario bloqueado")]
@@ -66,7 +68,9 @@ impl ErrorApi {
             ErrorApi::MetodoNoPermitido => {
                 (StatusCode::METHOD_NOT_ALLOWED, "metodo_no_permitido", "Método no permitido.".into())
             }
-            ErrorApi::Conflicto { codigo, mensaje } => (StatusCode::CONFLICT, codigo, mensaje.clone()),
+            ErrorApi::Conflicto { codigo, mensaje } | ErrorApi::ConflictoConDetalle { codigo, mensaje, .. } => {
+                (StatusCode::CONFLICT, codigo, mensaje.clone())
+            }
             ErrorApi::Validacion { codigo, mensaje } => (StatusCode::BAD_REQUEST, codigo, mensaje.clone()),
             ErrorApi::Bloqueado => (
                 StatusCode::LOCKED,
@@ -84,13 +88,18 @@ impl ErrorApi {
 }
 
 impl IntoResponse for ErrorApi {
-    /// Convierte el error en `{"error": codigo, "mensaje": texto}`; el detalle de `Interno` solo va al log.
+    /// Convierte el error en `{"error": codigo, "mensaje": texto}` (más `"detalle"` si el error lo trae); el detalle de
+    /// `Interno` solo va al log.
     fn into_response(self) -> Response {
         if let ErrorApi::Interno(detalle) = &self {
             tracing::error!("error interno: {detalle:?}");
         }
         let (estado, codigo, mensaje) = self.partes();
-        (estado, Json(serde_json::json!({"error": codigo, "mensaje": mensaje}))).into_response()
+        let mut cuerpo = serde_json::json!({"error": codigo, "mensaje": mensaje});
+        if let ErrorApi::ConflictoConDetalle { detalle, .. } = self {
+            cuerpo["detalle"] = detalle;
+        }
+        (estado, Json(cuerpo)).into_response()
     }
 }
 

@@ -43,6 +43,11 @@ fn deducciones_de(recibo: &ReciboFila) -> Decimal {
     recibo.css + recibo.seguro_educativo + recibo.isr
 }
 
+/// Quien no tiene departamento, o lo tiene pero sin horario (con salario y sin jornada: no se pudo calcular).
+fn sin_departamento_o_sin_horario(recibo: &ReciboFila) -> bool {
+    recibo.departamento.is_none() || (recibo.salario_mensual.is_some() && recibo.tipo_jornada.is_none())
+}
+
 /// Detalle de la planilla: totales, avisos y una fila por persona con el monto de cada concepto.
 pub async fn armar_detalle(
     conexion: &mut sqlx::MySqlConnection,
@@ -67,7 +72,7 @@ pub async fn armar_detalle(
     };
     let avisos = AvisosPlanilla {
         sin_salario: filas.iter().filter(|recibo| recibo.salario_mensual.is_none()).map(persona_resumida).collect(),
-        sin_departamento: filas.iter().filter(|recibo| recibo.departamento.is_none()).map(persona_resumida).collect(),
+        sin_departamento: filas.iter().filter(|recibo| sin_departamento_o_sin_horario(recibo)).map(persona_resumida).collect(),
         neto_negativo: filas.iter().filter(|recibo| recibo.neto < Decimal::ZERO).map(persona_resumida).collect(),
         quincenas_sin_cerrar,
     };
@@ -104,22 +109,20 @@ pub async fn armar_detalle(
     })
 }
 
-/// Orígenes de una línea tal como se muestran.
-fn origenes_publicos(filas: Vec<&OrigenFila>) -> OrigenesPublicos {
-    let registros: Vec<Origen> = filas
+/// Orígenes de una línea tal como se muestran; un tipo de registro desconocido es un error interno.
+fn origenes_publicos(filas: Vec<&OrigenFila>) -> Result<OrigenesPublicos, ErrorApi> {
+    let registros = filas
         .into_iter()
-        .map(|fila| Origen {
-            tipo_registro: match fila.tipo_registro.as_str() {
-                "solicitud" => TipoRegistro::Solicitud,
-                "incidencia" => TipoRegistro::Incidencia,
-                _ => TipoRegistro::TramoHorasExtra,
-            },
-            registro_id: fila.registro_id,
-            fecha: fila.fecha,
-            con_efecto: fila.con_efecto,
+        .map(|fila| {
+            Ok(Origen {
+                tipo_registro: TipoRegistro::desde_codigo(&fila.tipo_registro)?,
+                registro_id: fila.registro_id,
+                fecha: fila.fecha,
+                con_efecto: fila.con_efecto,
+            })
         })
-        .collect();
-    OrigenesPublicos { cantidad_registros: registros.len(), registros }
+        .collect::<Result<Vec<Origen>, ErrorApi>>()?;
+    Ok(OrigenesPublicos { cantidad_registros: registros.len(), registros })
 }
 
 /// Recibo de una persona en la planilla; `NoEncontrado` si la persona no tiene recibo en ella.
@@ -134,17 +137,19 @@ pub async fn armar_recibo(
     let origenes = repo::origenes_de_lineas(conexion, &ids).await?;
     let lineas = lineas
         .into_iter()
-        .map(|linea| LineaPublica {
-            origenes: origenes_publicos(origenes.iter().filter(|origen| origen.linea_id == linea.id).collect()),
-            detalle: linea.detalle.as_deref().and_then(|texto| serde_json::from_str::<Value>(texto).ok()),
-            clase: linea.clase,
-            tipo: linea.tipo,
-            concepto: linea.concepto,
-            cantidad: linea.cantidad,
-            monto: linea.monto,
-            quincena_origen: linea.quincena_origen,
+        .map(|linea| {
+            Ok(LineaPublica {
+                origenes: origenes_publicos(origenes.iter().filter(|origen| origen.linea_id == linea.id).collect())?,
+                detalle: linea.detalle.as_deref().and_then(|texto| serde_json::from_str::<Value>(texto).ok()),
+                clase: linea.clase,
+                tipo: linea.tipo,
+                concepto: linea.concepto,
+                cantidad: linea.cantidad,
+                monto: linea.monto,
+                quincena_origen: linea.quincena_origen,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<LineaPublica>, ErrorApi>>()?;
     let bonos = repo::bonos_de_planilla(conexion, planilla.id)
         .await?
         .into_iter()

@@ -11,6 +11,8 @@ use crate::catalogos::repo;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::horas_extra::ConfiguracionRecargos;
+use crate::planilla::repo as planilla_repo;
+use crate::planilla::ConfiguracionPlanilla;
 use crate::validacion::validar_texto;
 
 /// Nombre de un catálogo: 1 a 80 caracteres tras `trim`.
@@ -123,7 +125,11 @@ pub async fn editar_motivo(
 /// Se comparan como números normalizados ("1.5" y "1.50" son iguales) pero se muestran tal como se guardaron.
 /// Si no cambió nada, ambos objetos quedan vacíos y `registrar_cambios` no registra evento.
 fn cambios_de_recargos(anteriores: &ConfiguracionRecargos, nuevos: &ConfiguracionRecargos) -> (Value, Value) {
-    let (viejo, nuevo) = (a_json(anteriores), a_json(nuevos));
+    cambios_entre_json(&a_json(anteriores), &a_json(nuevos))
+}
+
+/// Igual que `cambios_de_recargos`, sobre dos objetos JSON cualquiera (también sirve para los parámetros de planilla).
+fn cambios_entre_json(viejo: &Value, nuevo: &Value) -> (Value, Value) {
     let (mut antes, mut despues) = (Map::new(), Map::new());
     if let (Some(viejos), Some(actuales)) = (viejo.as_object(), nuevo.as_object()) {
         for (campo, valor_nuevo) in actuales {
@@ -170,6 +176,41 @@ pub async fn guardar_recargos(
         "recargos_cambiados",
         "configuracion",
         entidad_id,
+        &antes,
+        &despues,
+    )
+    .await?;
+    transaccion.commit().await?;
+    Ok(nuevos)
+}
+
+// ---------- Parámetros de la planilla ----------
+
+/// Devuelve los parámetros de la planilla vigentes (los de fábrica si RRHH nunca los cambió).
+pub async fn leer_parametros_planilla(estado: &EstadoApp) -> Result<ConfiguracionPlanilla, ErrorApi> {
+    planilla_repo::leer_configuracion(&estado.pool).await
+}
+
+/// Valida y guarda los parámetros de la planilla; audita `parametros_planilla_cambiados` con los campos que cambiaron.
+/// Las planillas ya cerradas no cambian: llevan su propia copia.
+pub async fn guardar_parametros_planilla(
+    estado: &EstadoApp,
+    actor_id: u64,
+    ip: Option<String>,
+    nuevos: ConfiguracionPlanilla,
+) -> Result<ConfiguracionPlanilla, ErrorApi> {
+    nuevos.validar()?;
+    let mut transaccion = estado.pool.begin().await?;
+    let anteriores = planilla_repo::leer_configuracion_para_actualizar(&mut transaccion).await?;
+    planilla_repo::guardar_configuracion(&mut transaccion, &nuevos).await?;
+    let (antes, despues) = cambios_entre_json(&a_json(&anteriores), &a_json(&nuevos));
+    auditoria::registrar_cambios(
+        &mut transaccion,
+        actor_id,
+        ip,
+        "parametros_planilla_cambiados",
+        "configuracion",
+        planilla_repo::CLAVE_CONFIGURACION.to_string(),
         &antes,
         &despues,
     )

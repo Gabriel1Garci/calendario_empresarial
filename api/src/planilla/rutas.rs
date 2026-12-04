@@ -3,10 +3,11 @@
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 
-use super::modelo::{ConsultaPlanillas, PlanillaDetalle, PlanillaResumen, Recibo, SolicitudQuincena};
+use super::cierre;
+use super::modelo::{CambiosBono, ConsultaPlanillas, DatosBono, PlanillaDetalle, PlanillaResumen, Recibo, SolicitudQuincena};
 use super::servicio;
 use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
 use crate::error::ErrorApi;
@@ -22,6 +23,56 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/planillas/{id}", get(detalle))
         .route("/api/planillas/{id}/recalcular", post(recalcular))
         .route("/api/planillas/{id}/recibos/{persona_id}", get(recibo))
+        .route("/api/planillas/{id}/bonos", post(crear_bono))
+        .route("/api/planillas/{id}/bonos/{bono_id}", put(editar_bono).delete(quitar_bono))
+        .route("/api/planillas/{id}/cerrar", post(cerrar))
+}
+
+/// Agrega un bono a una persona del borrador; responde 201 con su recibo.
+async fn crear_bono(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    RutaJson(id): RutaJson<u64>,
+    CuerpoJson(datos): CuerpoJson<DatosBono>,
+) -> Result<(StatusCode, Json<Recibo>), ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    let recibo = cierre::crear_bono(&estado, &actual.usuario, ip_cliente(&cabeceras), id, datos).await?;
+    Ok((StatusCode::CREATED, Json(recibo)))
+}
+
+/// Cambia un bono del borrador; responde con el recibo de la persona.
+async fn editar_bono(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    RutaJson((id, bono_id)): RutaJson<(u64, u64)>,
+    CuerpoJson(cambios): CuerpoJson<CambiosBono>,
+) -> Result<Json<Recibo>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    Ok(Json(cierre::editar_bono(&estado, &actual.usuario, ip_cliente(&cabeceras), id, bono_id, cambios).await?))
+}
+
+/// Quita un bono del borrador; responde con el recibo de la persona.
+async fn quitar_bono(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    RutaJson((id, bono_id)): RutaJson<(u64, u64)>,
+) -> Result<Json<Recibo>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    Ok(Json(cierre::quitar_bono(&estado, &actual.usuario, ip_cliente(&cabeceras), id, bono_id).await?))
+}
+
+/// Cierra la planilla: desde ahí no cambia.
+async fn cerrar(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    RutaJson(id): RutaJson<u64>,
+) -> Result<Json<PlanillaDetalle>, ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    Ok(Json(cierre::cerrar(&estado, &actual.usuario, ip_cliente(&cabeceras), id).await?))
 }
 
 /// Genera el borrador de una quincena; responde 201.

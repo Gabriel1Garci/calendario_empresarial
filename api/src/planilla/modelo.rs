@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use super::calculo::{ClaseLinea, LineaRecibo};
 use super::quincena::{MitadMes, Quincena};
+use crate::error::ErrorApi;
 use crate::incidencias::modelo::PersonaResumen;
 
 /// Cuerpo de `POST /api/planillas/quincenas`.
@@ -17,6 +18,21 @@ pub struct SolicitudQuincena {
     pub anio: i32,
     pub mes: u32,
     pub mitad: MitadMes,
+}
+
+/// Cuerpo de `POST /api/planillas/{id}/bonos`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DatosBono {
+    pub persona_id: u64,
+    pub concepto: String,
+    pub monto: Decimal,
+}
+
+/// Cuerpo de `PUT /api/planillas/{id}/bonos/{bono_id}`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CambiosBono {
+    pub concepto: String,
+    pub monto: Decimal,
 }
 
 /// Parámetros de `GET /api/planillas`.
@@ -55,6 +71,16 @@ impl TipoRegistro {
             TipoRegistro::TramoHorasExtra => "tramo_horas_extra",
         }
     }
+
+    /// Tipo que corresponde a un código guardado; un código desconocido es un error interno (dato dañado).
+    pub fn desde_codigo(codigo: &str) -> Result<Self, ErrorApi> {
+        match codigo {
+            "solicitud" => Ok(TipoRegistro::Solicitud),
+            "incidencia" => Ok(TipoRegistro::Incidencia),
+            "tramo_horas_extra" => Ok(TipoRegistro::TramoHorasExtra),
+            otro => Err(ErrorApi::Interno(anyhow::anyhow!("tipo de registro desconocido en origenes_linea: {otro}"))),
+        }
+    }
 }
 
 /// Un registro (o un día o tramo de él) que originó una línea del recibo.
@@ -67,10 +93,10 @@ pub struct Origen {
 }
 
 /// Código de una clase de línea (el mismo texto que usa serde), para guardarlo y agrupar los conceptos.
-pub fn codigo_de_clase(clase: ClaseLinea) -> String {
+pub fn codigo_de_clase(clase: ClaseLinea) -> Result<String, ErrorApi> {
     match serde_json::to_value(clase) {
-        Ok(Value::String(codigo)) => codigo,
-        _ => format!("{clase:?}"),
+        Ok(Value::String(codigo)) => Ok(codigo),
+        otro => Err(ErrorApi::Interno(anyhow::anyhow!("la clase {clase:?} no se serializa como texto: {otro:?}"))),
     }
 }
 
@@ -79,6 +105,8 @@ pub fn codigo_de_clase(clase: ClaseLinea) -> String {
 pub struct NuevaLinea {
     pub linea: LineaRecibo,
     pub origenes: Vec<Origen>,
+    /// En un ajuste: etiqueta de la quincena original ("1–15 oct 2026").
+    pub quincena_origen: Option<String>,
 }
 
 /// Totales de un recibo (todos en cero para quien no se pudo calcular).

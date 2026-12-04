@@ -3,7 +3,7 @@
 //! orden: planilla, luego usuarios por id ascendente. Los borrados van siempre por los id leídos antes (nunca por un
 //! rango que pueda no encontrar filas: un gap lock provocaría un deadlock).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{NaiveDate, NaiveTime};
 use rust_decimal::Decimal;
@@ -16,6 +16,7 @@ use super::modelo::{
 };
 use super::quincena::{MitadMes, Quincena};
 use crate::error::ErrorApi;
+use crate::incidencias::modelo::PersonaResumen;
 
 /// Clave de `configuracion` donde RRHH guarda los parámetros de la planilla.
 pub const CLAVE_CONFIGURACION: &str = "planilla";
@@ -35,6 +36,40 @@ pub async fn leer_configuracion<'e, E: sqlx::MySqlExecutor<'e>>(ejecutor: E) -> 
         Some((texto,)) => serde_json::from_str(&texto)
             .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("parámetros de planilla guardados inválidos: {error}"))),
     }
+}
+
+/// Igual que `leer_configuracion`, pero bloquea la fila hasta el final de la transacción (si existe).
+pub async fn leer_configuracion_para_actualizar(
+    conexion: &mut sqlx::MySqlConnection,
+) -> Result<ConfiguracionPlanilla, ErrorApi> {
+    let fila: Option<(String,)> =
+        sqlx::query_as("SELECT CAST(valor AS CHAR) FROM configuracion WHERE clave = ? FOR UPDATE")
+            .bind(CLAVE_CONFIGURACION)
+            .fetch_optional(conexion)
+            .await?;
+    match fila {
+        None => Ok(ConfiguracionPlanilla::default()),
+        Some((texto,)) => serde_json::from_str(&texto)
+            .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("parámetros de planilla guardados inválidos: {error}"))),
+    }
+}
+
+/// Guarda los parámetros de la planilla (inserta la fila o la reemplaza).
+pub async fn guardar_configuracion(
+    conexion: &mut sqlx::MySqlConnection,
+    configuracion: &ConfiguracionPlanilla,
+) -> Result<(), ErrorApi> {
+    let texto = serde_json::to_string(configuracion)
+        .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("no se pudieron serializar los parámetros: {error}")))?;
+    sqlx::query(
+        "INSERT INTO configuracion (clave, valor, actualizado_en) VALUES (?, ?, UTC_TIMESTAMP(3)) \
+         ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado_en = VALUES(actualizado_en)",
+    )
+    .bind(CLAVE_CONFIGURACION)
+    .bind(texto)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
 
 /// Bloquea `FOR UPDATE` a quienes pueden entrar (activos con rol colaborador, supervisor o RRHH) por id ascendente y
@@ -129,6 +164,11 @@ pub async fn quincenas_en_borrador_antes_de(
     .bind(inicio)
     .fetch_all(conexion)
     .await?;
+    quincenas_de_filas(filas)
+}
+
+/// Convierte filas (año, mes, mitad) en quincenas.
+fn quincenas_de_filas(filas: Vec<(i16, u8, String)>) -> Result<Vec<Quincena>, ErrorApi> {
     filas
         .into_iter()
         .map(|(anio, mes, mitad)| {
@@ -136,6 +176,160 @@ pub async fn quincenas_en_borrador_antes_de(
             Quincena::nueva(i32::from(anio), u32::from(mes), mitad)
         })
         .collect()
+}
+
+/// Inicio de la primera quincena de la app (la más antigua, en cualquier estado), si hay alguna.
+pub async fn inicio_de_primera_quincena(conexion: &mut sqlx::MySqlConnection) -> Result<Option<NaiveDate>, ErrorApi> {
+    let (inicio,): (Option<NaiveDate>,) =
+        sqlx::query_as("SELECT MIN(inicio) FROM planillas WHERE tipo = 'quincena'").fetch_one(conexion).await?;
+    Ok(inicio)
+}
+
+/// Quincenas cerradas que empiezan en `desde`..`hasta` (inclusive).
+pub async fn quincenas_cerradas_entre(
+    conexion: &mut sqlx::MySqlConnection,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Vec<Quincena>, ErrorApi> {
+    let filas: Vec<(i16, u8, String)> = sqlx::query_as(
+        "SELECT anio, mes, mitad FROM planillas WHERE tipo = 'quincena' AND estado = 'cerrada' AND inicio BETWEEN ? AND ? \
+         ORDER BY inicio",
+    )
+    .bind(desde)
+    .bind(hasta)
+    .fetch_all(conexion)
+    .await?;
+    quincenas_de_filas(filas)
+}
+
+/// Registros de la persona ya atendidos en una planilla cerrada (con o sin efecto en el pago), con fecha en el rango:
+/// (tipo de registro, id, fecha). Lo que está aquí no vuelve a salir como ajuste.
+pub async fn origenes_atendidos_entre(
+    conexion: &mut sqlx::MySqlConnection,
+    persona_id: u64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<HashSet<(String, u64, NaiveDate)>, ErrorApi> {
+    let filas: Vec<(String, u64, NaiveDate)> = sqlx::query_as(
+        "SELECT o.tipo_registro, o.registro_id, o.fecha FROM origenes_linea o \
+         JOIN lineas_recibo l ON l.id = o.linea_id JOIN recibos r ON r.id = l.recibo_id \
+         JOIN planillas p ON p.id = r.planilla_id \
+         WHERE p.estado = 'cerrada' AND r.persona_id = ? AND o.fecha BETWEEN ? AND ?",
+    )
+    .bind(persona_id)
+    .bind(desde)
+    .bind(hasta)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().collect())
+}
+
+/// Cierra la planilla guardando la copia de los parámetros que se usaron.
+pub async fn marcar_cerrada(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+    cerrada_por: u64,
+    configuracion: &ConfiguracionPlanilla,
+) -> Result<(), ErrorApi> {
+    let texto = serde_json::to_string(configuracion)
+        .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("no se pudo serializar la configuración: {error}")))?;
+    sqlx::query(
+        "UPDATE planillas SET estado = 'cerrada', configuracion = ?, cerrada_por = ?, cerrada_en = UTC_TIMESTAMP(3) WHERE id = ?",
+    )
+    .bind(texto)
+    .bind(cerrada_por)
+    .bind(planilla_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Copia en el recibo el saldo de vacaciones de la persona al cerrar.
+pub async fn guardar_saldo_vacaciones(
+    conexion: &mut sqlx::MySqlConnection,
+    recibo_id: u64,
+    saldo: Decimal,
+) -> Result<(), ErrorApi> {
+    sqlx::query("UPDATE recibos SET saldo_vacaciones = ? WHERE id = ?").bind(saldo).bind(recibo_id).execute(conexion).await?;
+    Ok(())
+}
+
+/// Id y nombre de las personas dadas, por id ascendente.
+pub async fn resumenes_de_personas(
+    conexion: &mut sqlx::MySqlConnection,
+    ids: &[u64],
+) -> Result<Vec<PersonaResumen>, ErrorApi> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Solo se arma la lista de marcadores `(?, ?, ...)`; los valores siempre van con `.bind()`.
+    let mut consulta =
+        QueryBuilder::new("SELECT id, CONCAT(nombre, ' ', apellido) AS nombre_completo FROM usuarios WHERE id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in ids {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY id");
+    let filas: Vec<(u64, String)> = consulta.build_query_as().fetch_all(conexion).await?;
+    Ok(filas.into_iter().map(|(id, nombre_completo)| PersonaResumen { id, nombre_completo }).collect())
+}
+
+/// Bono de una planilla por su id (`None` si no existe o es de otra planilla).
+pub async fn buscar_bono(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+    bono_id: u64,
+) -> Result<Option<BonoFila>, ErrorApi> {
+    let fila = sqlx::query_as::<_, BonoFila>("SELECT id, persona_id, concepto, monto FROM bonos WHERE id = ? AND planilla_id = ?")
+        .bind(bono_id)
+        .bind(planilla_id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(fila)
+}
+
+/// Inserta un bono y devuelve su id.
+pub async fn insertar_bono(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla_id: u64,
+    persona_id: u64,
+    concepto: &str,
+    monto: Decimal,
+    creado_por: u64,
+) -> Result<u64, ErrorApi> {
+    let resultado = sqlx::query(
+        "INSERT INTO bonos (planilla_id, persona_id, concepto, monto, creado_por, creado_en, actualizado_en) \
+         VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+    )
+    .bind(planilla_id)
+    .bind(persona_id)
+    .bind(concepto)
+    .bind(monto)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(resultado.last_insert_id())
+}
+
+/// Cambia el concepto y el monto de un bono.
+pub async fn actualizar_bono(
+    conexion: &mut sqlx::MySqlConnection,
+    bono_id: u64,
+    concepto: &str,
+    monto: Decimal,
+) -> Result<(), ErrorApi> {
+    sqlx::query("UPDATE bonos SET concepto = ?, monto = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?")
+        .bind(concepto)
+        .bind(monto)
+        .bind(bono_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Borra un bono por su id (ya leído antes: nunca un borrado que pueda no encontrar filas).
+pub async fn borrar_bono(conexion: &mut sqlx::MySqlConnection, bono_id: u64) -> Result<(), ErrorApi> {
+    borrar_por_id(conexion, "bonos", &[bono_id]).await
 }
 
 /// Inserta la planilla de una quincena en borrador y devuelve su id.
@@ -212,15 +406,16 @@ pub async fn guardar_recibo(
         let detalle = linea.detalle.as_ref().map(ToString::to_string);
         let linea_id = sqlx::query(
             "INSERT INTO lineas_recibo (recibo_id, orden, clase, tipo, concepto, cantidad, monto, quincena_origen, detalle) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(recibo_id)
         .bind(orden as u16)
-        .bind(super::modelo::codigo_de_clase(linea.clase))
+        .bind(super::modelo::codigo_de_clase(linea.clase)?)
         .bind(codigo_de_tipo(linea.tipo))
         .bind(&linea.concepto)
         .bind(linea.cantidad)
         .bind(linea.monto)
+        .bind(&nueva.quincena_origen)
         .bind(detalle)
         .execute(&mut *conexion)
         .await?
