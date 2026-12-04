@@ -67,7 +67,7 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 - `planilla::decimo` (puro): `Partida { anio: i32, numero: u8 }` (1 = paga 15-abr y cubre 16-dic del año anterior → 15-abr; 2 = 16-abr → 15-ago; 3 = 16-ago → 15-dic), `Partida::nueva(anio, numero) -> Result<Self, ErrorApi>`, `inicio()`, `fin()`, `quincenas() -> Vec<Quincena>` (8, en orden), `etiqueta()` ("XIII mes – 3.ª partida 2026"). `DevengadoQuincena { quincena: Quincena, monto: Decimal, estimado: bool }`. `calcular_decimo(partida, &[DevengadoQuincena], cfg) -> ReciboCalculado` (línea `Decimo` con `cantidad` = total devengado y `detalle` = las 8 quincenas; CSS, SE e ISR con los porcentajes `_decimo` sobre el monto).
 - `incidencias::reglas::MINUTOS_MAXIMOS_TARDANZA = 360`; `calcular_tardanza` rechaza más de 360 con 400 `tardanza_excede_6_horas` y mensaje exacto **"Más de 6 horas de retraso se registra como ausencia."**
 
-- [ ] **Step 1: Pruebas unitarias** (casos a mano; horario lunes a viernes; quincena 2027-03-01..15 = 11 laborables):
+- [x] **Step 1: Pruebas unitarias** (casos a mano; horario lunes a viernes; quincena 2027-03-01..15 = 11 laborables):
   - `quincena_completa_suma_medio_salario` (880 → ordinario 440.00, sin línea de vacaciones), `vacaciones_en_dias_laborables` (880, 3 días → vacaciones 120.00, ordinario 320.00), `vacaciones_topadas_en_los_dias_pagables`, `seis_dias_por_semana` (1040, 13 días → valor_día 40, quincena 520.00).
   - `ingreso_a_mitad_de_quincena` (ingreso 2027-03-08 → `dias_pagables` 6; ordinario 240.00), `ingreso_despues_del_fin_da_cero`, `ingreso_el_ultimo_dia` (2027-03-15 → 1 día, 40.00), `feriado_entre_semana_cuenta_como_pagable`.
   - `tardanza_y_permisos_con_valor_hora` (880 diurna, 90 min → 7.50; 2 h sin goce → 10.00; 1 día sin goce → 40.00), `ausencia_injustificada` (2 días → 80.00).
@@ -75,8 +75,8 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
   - `partida_periodos_y_quincenas` (1.ª de 2027 = 2026-12-16..2027-04-15, 8 quincenas; 3.ª de 2026 = 2026-08-16..2026-12-15), `partida_invalida` (0 y 4), `decimo_de_ocho_quincenas` (8 × 440 → 3520 / 12 = 293.33; CSS 7.25 % = 21.27; SE 0; ISR 0; neto 272.06), `decimo_marca_estimadas`.
   - `configuracion_vieja_sin_campos_nuevos_se_lee` (JSON sin los campos `_decimo` → defaults), `configuracion_invalida`.
   - `tardanza_de_6_horas_pasa_y_de_361_minutos_no` (en `incidencias/reglas.rs`).
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar** (ajustar las pruebas viejas de `calculo.rs` que suponían 30/15 a los casos de arriba). **Step 4:** `cargo test` completo y clippy sin avisos.
-- [ ] **Step 5: Commit** — `feat(api): cálculo de planilla con 22/26 días, bonos, XIII mes y tardanza máxima de 6 h`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar** (ajustar las pruebas viejas de `calculo.rs` que suponían 30/15 a los casos de arriba). **Step 4:** `cargo test` completo y clippy sin avisos.
+- [x] **Step 5: Commit** — `feat(api): cálculo de planilla con 22/26 días, bonos, XIII mes y tardanza máxima de 6 h`.
 
 ### Task 2: API — generar, recalcular y consultar la quincena
 
