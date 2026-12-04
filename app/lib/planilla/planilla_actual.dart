@@ -27,7 +27,8 @@ final planillaActualProvider = AsyncNotifierProvider.autoDispose<PlanillaActual,
 class PlanillaActual extends AsyncNotifier<DatosPlanilla> {
   PlanillaApi get _api => ref.read(planillaApiProvider);
 
-  static const _tipo = 'quincena';
+  /// Tipo de planilla que maneja (`quincena`); el del XIII mes lo cambia.
+  String get tipo => 'quincena';
 
   /// Además de `autoDispose`, se vuelve a pedir si cambia la persona con sesión.
   @override
@@ -38,7 +39,7 @@ class PlanillaActual extends AsyncNotifier<DatosPlanilla> {
 
   /// Abre el borrador si hay uno; si no, la más reciente (la API las entrega recientes primero).
   Future<DatosPlanilla> _cargar() async {
-    final lista = await _api.listar(_tipo);
+    final lista = await _api.listar(tipo);
     if (lista.isEmpty) return const DatosPlanilla(lista: [], abierta: null);
     final elegida = lista.where((p) => !p.cerrada).firstOrNull ?? lista.first;
     return DatosPlanilla(lista: lista, abierta: await _api.detalle(elegida.id));
@@ -84,4 +85,20 @@ class PlanillaActual extends AsyncNotifier<DatosPlanilla> {
     ];
     state = AsyncData(DatosPlanilla(lista: lista, abierta: detalle));
   }
+}
+
+/// Estado de la pestaña XIII mes: las partidas generadas y la abierta.
+final decimoActualProvider = AsyncNotifierProvider.autoDispose<DecimoActual, DatosPlanilla>(
+  DecimoActual.new,
+  retry: (_, _) => null,
+);
+
+/// Igual que la quincena, pero de tipo `decimo` y se genera por año y partida.
+class DecimoActual extends PlanillaActual {
+  @override
+  String get tipo => 'decimo';
+
+  /// Genera la partida (1, 2 o 3) y la abre; lanza `ErrorApi` si la API la rechaza.
+  Future<void> generarPartida(int anio, int partida) async =>
+      _mostrar(await _api.generarDecimo(anio, partida), esNueva: true);
 }

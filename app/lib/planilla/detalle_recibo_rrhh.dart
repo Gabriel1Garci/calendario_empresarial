@@ -9,6 +9,7 @@ import '../api/cliente_api.dart';
 import '../feriados/feriados_api.dart';
 import '../tema/error_con_reintento.dart';
 import '../tema/tema.dart';
+import '../recibos/vista_recibo.dart';
 import 'dialogo_bono.dart';
 import 'planilla_actual.dart';
 import 'planilla_api.dart';
@@ -114,7 +115,12 @@ class _EstadoDetalleReciboRrhh extends ConsumerState<DetalleReciboRrhh> {
             ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
             : _fallo || recibo == null
             ? ErrorConReintento(mensaje: 'No se pudo cargar el detalle.', alReintentar: _cargar)
-            : SingleChildScrollView(child: _contenido(context, recibo)),
+            // Cerrada o XIII mes (sin bonos): el recibo completo; el borrador de quincena conserva los bonos.
+            : SingleChildScrollView(
+                child: recibo.planilla.cerrada || recibo.planilla.tipo == 'decimo'
+                    ? VistaRecibo(recibo: recibo)
+                    : _contenido(context, recibo),
+              ),
       ),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Volver'))],
     );

@@ -61,7 +61,13 @@ void main() {
   testWidgets('otros_roles_no_entran_a_planilla', (tester) async {
     for (final rol in ['colaborador', 'supervisor', 'gerencia', 'admin']) {
       final contenedor = await _abrirComo(tester, rol, const Size(1280, 800));
-      expect(find.text('Planilla'), findsNothing, reason: rol);
+      // Colaborador y supervisor ven el desplegable "Planilla", pero solo con "Mis recibos".
+      expect(
+        find.text('Planilla'),
+        rol == 'colaborador' || rol == 'supervisor' ? findsOneWidget : findsNothing,
+        reason: rol,
+      );
+      expect(find.text('Planilla quincenal'), findsNothing, reason: rol);
 
       contenedor.read(rutasProvider).go('/planilla');
       await tester.pumpAndSettle();

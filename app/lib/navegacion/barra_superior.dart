@@ -46,13 +46,14 @@ const _entradaHorasExtra = EntradaMenu('Horas extra', '/horas-extra');
 /// Pantallas que se agrupan bajo "Registros". Un grupo de una sola entrada sigue siendo desplegable.
 const entradasDeRegistros = [_entradaIncidencias, _entradaHorasExtra];
 
-/// Nombre del menú desplegable de la planilla (la Tarea 7 le suma "Mis recibos").
+/// Nombre del menú desplegable de la planilla y de los recibos propios.
 const etiquetaMenuPlanilla = 'Planilla';
 
 const _entradaPlanillaQuincenal = EntradaMenu('Planilla quincenal', '/planilla');
+const _entradaMisRecibos = EntradaMenu('Mis recibos', '/recibos');
 
 /// Pantallas que se agrupan bajo "Planilla".
-const entradasDePlanilla = [_entradaPlanillaQuincenal];
+const entradasDePlanilla = [_entradaPlanillaQuincenal, _entradaMisRecibos];
 
 /// Los desplegables de la barra ancha, en el orden en que aparecen.
 const gruposDeMenu = [
@@ -72,6 +73,7 @@ List<EntradaMenu> entradasMenu(String rol) => [
   if (rolesQueRegistranHorasExtra.contains(rol)) _entradaHorasExtra,
   if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
   if (rolesConPlanilla.contains(rol)) _entradaPlanillaQuincenal,
+  if (rolesQueSolicitan.contains(rol)) _entradaMisRecibos,
 ];
 
 /// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas agrupadas, un desplegable por grupo

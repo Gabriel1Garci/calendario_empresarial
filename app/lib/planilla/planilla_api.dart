@@ -231,6 +231,9 @@ class LineaRecibo {
   final int cantidadRegistros;
   final List<OrigenRegistro> registros;
 
+  /// Bonos: `[{concepto, monto}]`; XIII mes: `[{quincena, monto, estimado}]`; en las demás, `null`.
+  final List<Map<String, dynamic>>? detalle;
+
   const LineaRecibo({
     required this.clase,
     required this.tipo,
@@ -240,6 +243,7 @@ class LineaRecibo {
     required this.quincenaOrigen,
     required this.cantidadRegistros,
     required this.registros,
+    this.detalle,
   });
 
   factory LineaRecibo.fromJson(Map<String, dynamic> json) {
@@ -256,6 +260,7 @@ class LineaRecibo {
         for (final r in (origenes?['registros'] as List<dynamic>? ?? const []))
           OrigenRegistro.fromJson(r as Map<String, dynamic>),
       ],
+      detalle: [for (final d in (json['detalle'] as List<dynamic>? ?? const [])) d as Map<String, dynamic>],
     );
   }
 }
@@ -275,9 +280,12 @@ class Bono {
 /// El detalle de una persona en una planilla (el "Recibo" de la API).
 class ReciboPlanilla {
   final PlanillaResumen planilla;
+  final String empresaNombre;
+  final String empresaRuc;
   final String nombreCompleto;
   final String cedula;
   final String? departamento;
+  final String? fechaIngreso;
   final String? salarioMensual;
   final String? tipoJornada;
   final String diasPagables;
@@ -290,13 +298,19 @@ class ReciboPlanilla {
   final String seguroEducativo;
   final String isr;
   final String neto;
+
+  /// Días de vacaciones al cierre; `null` mientras la planilla es borrador.
+  final String? saldoVacaciones;
   final List<String> advertencias;
 
   const ReciboPlanilla({
     required this.planilla,
+    required this.empresaNombre,
+    required this.empresaRuc,
     required this.nombreCompleto,
     required this.cedula,
     required this.departamento,
+    required this.fechaIngreso,
     required this.salarioMensual,
     required this.tipoJornada,
     required this.diasPagables,
@@ -309,13 +323,18 @@ class ReciboPlanilla {
     required this.seguroEducativo,
     required this.isr,
     required this.neto,
+    required this.saldoVacaciones,
     required this.advertencias,
   });
 
   factory ReciboPlanilla.fromJson(Map<String, dynamic> json) {
     final persona = json['persona'] as Map<String, dynamic>;
+    final empresa = json['empresa'] as Map<String, dynamic>?;
     return ReciboPlanilla(
       planilla: PlanillaResumen.fromJson(json['planilla'] as Map<String, dynamic>),
+      empresaNombre: empresa?['nombre'] as String? ?? '',
+      empresaRuc: empresa?['ruc'] as String? ?? '',
+      fechaIngreso: persona['fecha_ingreso'] as String?,
       nombreCompleto: persona['nombre_completo'] as String,
       cedula: persona['cedula'] as String,
       departamento: persona['departamento'] as String?,
@@ -331,6 +350,7 @@ class ReciboPlanilla {
       seguroEducativo: _texto(json['seguro_educativo'])!,
       isr: _texto(json['isr'])!,
       neto: _texto(json['neto'])!,
+      saldoVacaciones: _texto(json['saldo_vacaciones']),
       advertencias: [for (final a in json['advertencias'] as List<dynamic>) a as String],
     );
   }
