@@ -10,8 +10,6 @@ use super::configuracion::ConfiguracionPlanilla;
 use super::quincena::Quincena;
 use crate::error::ErrorApi;
 
-const CIEN: i64 = 100;
-
 /// Una partida del XIII mes: 1 (16-dic a 15-abr), 2 (16-abr a 15-ago) o 3 (16-ago a 15-dic); se paga al final del período.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Partida {
@@ -77,9 +75,9 @@ pub struct DevengadoQuincena {
     pub estimado: bool,
 }
 
-/// Porcentaje (7.25 = 7.25 %) de un monto, redondeado a 2 decimales.
+/// Porcentaje (fracción, 0.0725 = 7.25 %) de un monto, redondeado a 2 decimales.
 fn porcentaje_de(monto: Decimal, porcentaje: Decimal) -> Decimal {
-    redondear_monto(monto * porcentaje / Decimal::from(CIEN))
+    redondear_monto(monto * porcentaje)
 }
 
 /// Calcula el XIII mes de una partida: total devengado / 12, con CSS, Seguro Educativo e ISR a los porcentajes `_decimo`.

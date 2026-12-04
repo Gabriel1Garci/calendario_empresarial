@@ -19,4 +19,4 @@ pub use deducciones::{
     calcular_css, calcular_seguro_educativo, deducciones_de_ley, impuesto_anual, retencion_isr_quincenal, DeduccionCss,
     DeduccionDeLey, DeduccionIsr, DeduccionSeguroEducativo,
 };
-pub use quincena::{dias_de_rango_en_quincena, MitadMes, Quincena};
+pub use quincena::{MitadMes, Quincena};

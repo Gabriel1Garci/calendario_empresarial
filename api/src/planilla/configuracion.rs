@@ -27,13 +27,13 @@ pub struct ConfiguracionPlanilla {
     pub meses_proyeccion_isr: Decimal,
     pub quincenas_por_anio: Decimal,
     pub tabla_isr: Vec<TramoIsr>,
-    /// CSS del XIII mes, en porcentaje (7.25 = 7.25 %).
+    /// CSS del XIII mes, como fracción (0.0725 = 7.25 %).
     #[serde(default = "css_decimo_por_defecto")]
     pub porcentaje_css_decimo: Decimal,
-    /// Seguro Educativo del XIII mes, en porcentaje.
+    /// Seguro Educativo del XIII mes, como fracción.
     #[serde(default)]
     pub porcentaje_seguro_educativo_decimo: Decimal,
-    /// ISR fijo del XIII mes, en porcentaje.
+    /// ISR fijo del XIII mes, como fracción.
     #[serde(default)]
     pub porcentaje_isr_decimo: Decimal,
     #[serde(default = "empresa_nombre_por_defecto")]
@@ -43,7 +43,7 @@ pub struct ConfiguracionPlanilla {
 }
 
 fn css_decimo_por_defecto() -> Decimal {
-    Decimal::new(725, 2)
+    Decimal::new(725, 4)
 }
 
 fn empresa_nombre_por_defecto() -> String {
@@ -57,7 +57,7 @@ impl ConfiguracionPlanilla {
         ConfiguracionPlanilla { dias_por_mes: dias_mes, dias_por_quincena: dias_mes / Decimal::from(2), ..self.clone() }
     }
 
-    /// Valida porcentajes entre 0 y 100, valores positivos y una tabla de ISR ordenada y sin huecos.
+    /// Valida porcentajes (fracciones) entre 0 y 1, valores positivos y una tabla de ISR ordenada y sin huecos.
     pub fn validar(&self) -> Result<(), ErrorApi> {
         let invalida = |mensaje: &str| ErrorApi::Validacion { codigo: "configuracion_invalida", mensaje: mensaje.into() };
         let porcentajes = [
@@ -67,8 +67,8 @@ impl ConfiguracionPlanilla {
             self.porcentaje_seguro_educativo_decimo,
             self.porcentaje_isr_decimo,
         ];
-        if porcentajes.iter().any(|p| *p < Decimal::ZERO || *p > Decimal::from(100)) {
-            return Err(invalida("Los porcentajes deben estar entre 0 y 100."));
+        if porcentajes.iter().any(|p| *p < Decimal::ZERO || *p > Decimal::ONE) {
+            return Err(invalida("Los porcentajes deben estar entre 0 y 1."));
         }
         let positivos = [self.dias_por_mes, self.dias_por_quincena, self.meses_proyeccion_isr, self.quincenas_por_anio];
         if positivos.iter().any(|valor| *valor <= Decimal::ZERO) {
@@ -162,7 +162,7 @@ mod pruebas {
             objeto.remove(campo);
         }
         let cfg: ConfiguracionPlanilla = serde_json::from_value(json).unwrap();
-        assert_eq!(cfg.porcentaje_css_decimo, Decimal::from_str("7.25").unwrap());
+        assert_eq!(cfg.porcentaje_css_decimo, Decimal::from_str("0.0725").unwrap());
         assert_eq!(cfg.porcentaje_seguro_educativo_decimo, Decimal::ZERO);
         assert_eq!(cfg.porcentaje_isr_decimo, Decimal::ZERO);
         assert_eq!(cfg.empresa_nombre, "Gestio Libre S.A.");
@@ -177,7 +177,7 @@ mod pruebas {
             cambio(&mut cfg);
             cfg.validar().is_err()
         };
-        assert!(con(|c| c.porcentaje_css = Decimal::from(101)));
+        assert!(con(|c| c.porcentaje_css = Decimal::from(2)));
         assert!(con(|c| c.porcentaje_isr_decimo = Decimal::from(-1)));
         assert!(con(|c| c.tabla_isr[1].desde = Decimal::from(12_000)), "hueco entre tramos");
         assert!(con(|c| c.tabla_isr.swap(0, 1)), "desordenada");

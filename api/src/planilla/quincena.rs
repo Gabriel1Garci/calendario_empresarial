@@ -84,16 +84,6 @@ impl Quincena {
     }
 }
 
-/// Días calendario del rango `desde..=hasta` que caen dentro de la quincena (incluye fines de semana).
-pub fn dias_de_rango_en_quincena(desde: NaiveDate, hasta: NaiveDate, quincena: Quincena) -> u32 {
-    let inicio = desde.max(quincena.inicio());
-    let fin = hasta.min(quincena.fin());
-    if inicio > fin {
-        return 0;
-    }
-    ((fin - inicio).num_days() + 1) as u32
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -173,27 +163,5 @@ mod pruebas {
     fn etiqueta_en_espanol() {
         assert_eq!(Quincena::nueva(2026, 11, MitadMes::Primera).unwrap().etiqueta(), "1–15 nov 2026");
         assert_eq!(Quincena::nueva(2026, 11, MitadMes::Segunda).unwrap().etiqueta(), "16–30 nov 2026");
-    }
-
-    #[test]
-    fn rango_que_cruza_quincenas_se_parte_por_dias() {
-        let primera = Quincena::nueva(2026, 11, MitadMes::Primera).unwrap();
-        let segunda = Quincena::nueva(2026, 11, MitadMes::Segunda).unwrap();
-        let (desde, hasta) = (fecha(2026, 11, 10), fecha(2026, 11, 20));
-        assert_eq!(dias_de_rango_en_quincena(desde, hasta, primera), 6);
-        assert_eq!(dias_de_rango_en_quincena(desde, hasta, segunda), 5);
-    }
-
-    #[test]
-    fn rango_fuera_o_invertido_da_cero_dias() {
-        let q = Quincena::nueva(2026, 11, MitadMes::Primera).unwrap();
-        assert_eq!(dias_de_rango_en_quincena(fecha(2026, 11, 20), fecha(2026, 11, 25), q), 0);
-        assert_eq!(dias_de_rango_en_quincena(fecha(2026, 11, 5), fecha(2026, 11, 3), q), 0);
-    }
-
-    #[test]
-    fn rango_que_cubre_toda_la_quincena_cuenta_sus_dias_calendario() {
-        let q = Quincena::nueva(2026, 12, MitadMes::Segunda).unwrap();
-        assert_eq!(dias_de_rango_en_quincena(fecha(2026, 12, 16), fecha(2027, 1, 4), q), 16);
     }
 }
