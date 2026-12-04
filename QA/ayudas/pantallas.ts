@@ -966,13 +966,13 @@ export class PantallaPlanilla {
     await this.pagina.getByRole('tab', { name: nombre }).click();
   }
 
-  /** Abre el selector con esa etiqueta y elige la opción (los selectores son desplegables de Flutter). */
+  /** Abre el selector con esa etiqueta y elige la opción (en Flutter Web el desplegable es un botón con `etiqueta` en su nombre accesible). */
   private async elegir(etiqueta: string, opcion: string) {
-    await this.pagina.getByLabel(etiqueta, { exact: true }).first().click();
-    await this.pagina.getByRole('option', { name: opcion, exact: true }).or(this.pagina.getByRole('menuitem', { name: opcion, exact: true })).first().click();
+    await this.pagina.getByRole('button', { name: new RegExp(etiqueta) }).first().click();
+    await this.pagina.getByRole('menuitem', { name: opcion, exact: true }).or(this.pagina.getByRole('option', { name: opcion, exact: true })).first().click();
   }
 
-  /** Elige año, mes y mitad y pulsa "Generar". `mes` en minúscula ("octubre"); `mitad` "Primera quincena" o "Segunda quincena". */
+  /** Elige año, mes y mitad y pulsa "Generar". `mes` con inicial mayúscula ("Octubre"); `mitad` "Primera quincena" o "Segunda quincena". */
   async generarQuincena(anio: number, mes: string, mitad: 'Primera quincena' | 'Segunda quincena') {
     await this.elegir('Año', String(anio));
     await this.elegir('Mes', mes);
@@ -1025,13 +1025,20 @@ export class PantallaPlanilla {
     await expect(texto(this.pagina, /^\d+ registros?$/)).toBeVisible();
   }
 
+  /** Cierra el diálogo de detalle de una persona ("Volver"). */
+  async cerrarDetalle() {
+    await this.dialogo.getByRole('button', { name: 'Volver', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
   async agregarBono(concepto: string, monto: string) {
     await this.pagina.getByRole('button', { name: 'Agregar bono', exact: true }).click();
-    await expect(this.dialogo).toBeVisible();
-    await escribirEnCampo(this.pagina, 'Concepto', concepto, this.dialogo);
-    await escribirEnCampo(this.pagina, 'Monto', monto, this.dialogo);
-    await this.dialogo.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await expect(this.dialogo).toHaveCount(0);
+    const dialogoBono = this.pagina.getByRole('alertdialog').filter({ hasText: 'Agregar bono' });
+    await expect(dialogoBono).toBeVisible();
+    await escribirEnCampo(this.pagina, 'Concepto', concepto, dialogoBono);
+    await escribirEnCampo(this.pagina, 'Monto', monto, dialogoBono);
+    await dialogoBono.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dialogoBono).toHaveCount(0);
   }
 
   /** Pulsa "Descargar CSV" y devuelve la descarga. */
@@ -1060,13 +1067,14 @@ export class PantallaMisRecibos {
     await expect(texto(this.pagina, 'Mis recibos')).toBeVisible();
   }
 
-  /** Fila del recibo de esa quincena (por su etiqueta, "1–15 oct 2026"). */
+  /** Tarjeta del recibo de esa quincena (por su etiqueta, "1–15 oct 2026"). */
   fila(etiqueta: string) {
-    return this.pagina.getByRole('row').filter({ hasText: etiqueta });
+    return texto(this.pagina, etiqueta);
   }
 
   async ver(etiqueta: string) {
-    await this.fila(etiqueta).getByRole('button', { name: 'Ver', exact: true }).click();
+    await expect(this.fila(etiqueta)).toBeVisible();
+    await this.pagina.getByRole('button', { name: 'Ver', exact: true }).first().click();
     await expect(this.pagina.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeVisible();
   }
 

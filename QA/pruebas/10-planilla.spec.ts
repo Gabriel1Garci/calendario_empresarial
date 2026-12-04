@@ -122,6 +122,7 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
     await planilla.agregarBono('Productividad', '50');
     await planilla.esperarTexto('Productividad');
     await planilla.esperarTexto(/Bonos/);
+    await planilla.cerrarDetalle();
   });
 
   test('RRHH descarga el CSV: nombre fijo, BOM UTF-8, la cédula y el departamento con "=" neutralizado', async () => {
@@ -173,6 +174,7 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
     await planilla.abrirPersona(nombreMarta);
     await planilla.esperarTexto(/Ajuste de quincena anterior/);
     await capturar(pagina('rrhh'), 'planilla-ajuste-tardio');
+    await planilla.cerrarDetalle();
   });
 
   test('RRHH abre la pestaña "XIII mes" y genera la 2.ª partida de 2026', async () => {
