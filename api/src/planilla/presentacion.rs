@@ -29,8 +29,17 @@ pub fn resumen_de(planilla: &PlanillaFila) -> PlanillaResumen {
 }
 
 /// Advertencias guardadas como texto JSON.
-fn advertencias_de(texto: &str) -> Vec<String> {
-    serde_json::from_str(texto).unwrap_or_default()
+fn advertencias_de(texto: &str) -> Result<Vec<String>, ErrorApi> {
+    serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("advertencias guardadas inválidas: {error}")))
+}
+
+/// Detalle de una línea guardado como texto JSON; `None` si la columna es NULL, error interno si no se puede leer.
+fn detalle_de(texto: Option<&str>) -> Result<Option<Value>, ErrorApi> {
+    texto
+        .map(|texto| {
+            serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("detalle de línea inválido: {error}")))
+        })
+        .transpose()
 }
 
 /// Persona resumida (id y nombre) de un recibo.
@@ -78,7 +87,8 @@ pub async fn armar_detalle(
     };
     let recibos = filas
         .into_iter()
-        .map(|recibo| ReciboResumen {
+        .map(|recibo| {
+            Ok(ReciboResumen {
             persona: PersonaDeRecibo {
                 id: recibo.persona_id,
                 nombre_completo: recibo.nombre_completo.clone(),
@@ -86,15 +96,16 @@ pub async fn armar_detalle(
             },
             deducciones: deducciones_de(&recibo),
             conceptos: conceptos.remove(&recibo.id).unwrap_or_default(),
-            advertencias: advertencias_de(&recibo.advertencias),
+            advertencias: advertencias_de(&recibo.advertencias)?,
             departamento: recibo.departamento,
             salario_mensual: recibo.salario_mensual,
             dias_pagables: recibo.dias_pagables,
             total_ingresos: recibo.total_ingresos,
             total_descuentos: recibo.total_descuentos,
             neto: recibo.neto,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<ReciboResumen>, ErrorApi>>()?;
     let resumen = resumen_de(planilla);
     Ok(PlanillaDetalle {
         id: resumen.id,
@@ -140,7 +151,7 @@ pub async fn armar_recibo(
         .map(|linea| {
             Ok(LineaPublica {
                 origenes: origenes_publicos(origenes.iter().filter(|origen| origen.linea_id == linea.id).collect())?,
-                detalle: linea.detalle.as_deref().and_then(|texto| serde_json::from_str::<Value>(texto).ok()),
+                detalle: detalle_de(linea.detalle.as_deref())?,
                 clase: linea.clase,
                 tipo: linea.tipo,
                 concepto: linea.concepto,
@@ -184,6 +195,24 @@ pub async fn armar_recibo(
         isr: recibo.isr,
         neto: recibo.neto,
         saldo_vacaciones: recibo.saldo_vacaciones,
-        advertencias: advertencias_de(&recibo.advertencias),
+        advertencias: advertencias_de(&recibo.advertencias)?,
     })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn advertencias_ilegibles_son_error_interno() {
+        assert_eq!(advertencias_de("[\"Sin salario\"]").unwrap(), vec!["Sin salario".to_string()]);
+        assert!(matches!(advertencias_de("no es json"), Err(ErrorApi::Interno(_))));
+    }
+
+    #[test]
+    fn detalle_null_es_none_e_ilegible_es_error_interno() {
+        assert_eq!(detalle_de(None).unwrap(), None);
+        assert!(detalle_de(Some("[{\"concepto\":\"A\"}]")).unwrap().is_some());
+        assert!(matches!(detalle_de(Some("{roto")), Err(ErrorApi::Interno(_))));
+    }
 }
