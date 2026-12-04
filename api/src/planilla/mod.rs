@@ -4,8 +4,10 @@
 //! rutas -> servicio -> {recolector, presentación, repo} -> cálculo puro.
 
 pub mod calculo;
+pub mod cierre;
 pub mod configuracion;
 pub mod decimo;
+pub mod decimo_servicio;
 pub mod dias;
 pub mod deducciones;
 pub mod modelo;
@@ -17,7 +19,7 @@ pub mod rutas;
 pub mod servicio;
 
 pub use calculo::{
-    calcular_recibo, redondear_monto, valor_dia, valor_hora, AjusteQuincenaAnterior, BonoCalculo, ClaseLinea,
+    calcular_recibo, concepto_de_ajuste, redondear_monto, valor_dia, valor_hora, AjusteQuincenaAnterior, BonoCalculo, ClaseLinea,
     DatosQuincenaEmpleado, LineaRecibo, ReciboCalculado, TipoLinea,
 };
 pub use decimo::{calcular_decimo, DevengadoQuincena, Partida};

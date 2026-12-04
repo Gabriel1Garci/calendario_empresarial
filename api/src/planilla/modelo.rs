@@ -1,7 +1,7 @@
 //! Patrón DTO vs modelo de base: las `*Fila` se leen de la base (uso interno), las demás estructuras se reciben o se
 //! envían al cliente, y `NuevoRecibo` es lo que el servicio entrega al repositorio para guardar un recibo ya calculado.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use super::calculo::{ClaseLinea, LineaRecibo};
 use super::quincena::{MitadMes, Quincena};
+use crate::error::ErrorApi;
 use crate::incidencias::modelo::PersonaResumen;
 
 /// Cuerpo de `POST /api/planillas/quincenas`.
@@ -17,6 +18,28 @@ pub struct SolicitudQuincena {
     pub anio: i32,
     pub mes: u32,
     pub mitad: MitadMes,
+}
+
+/// Cuerpo de `POST /api/planillas/decimo`; la partida se valida al generar (así un 7 da `partida_invalida`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct SolicitudDecimo {
+    pub anio: i32,
+    pub partida: i32,
+}
+
+/// Cuerpo de `POST /api/planillas/{id}/bonos`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DatosBono {
+    pub persona_id: u64,
+    pub concepto: String,
+    pub monto: Decimal,
+}
+
+/// Cuerpo de `PUT /api/planillas/{id}/bonos/{bono_id}`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CambiosBono {
+    pub concepto: String,
+    pub monto: Decimal,
 }
 
 /// Parámetros de `GET /api/planillas`.
@@ -55,6 +78,16 @@ impl TipoRegistro {
             TipoRegistro::TramoHorasExtra => "tramo_horas_extra",
         }
     }
+
+    /// Tipo que corresponde a un código guardado; un código desconocido es un error interno (dato dañado).
+    pub fn desde_codigo(codigo: &str) -> Result<Self, ErrorApi> {
+        match codigo {
+            "solicitud" => Ok(TipoRegistro::Solicitud),
+            "incidencia" => Ok(TipoRegistro::Incidencia),
+            "tramo_horas_extra" => Ok(TipoRegistro::TramoHorasExtra),
+            otro => Err(ErrorApi::Interno(anyhow::anyhow!("tipo de registro desconocido en origenes_linea: {otro}"))),
+        }
+    }
 }
 
 /// Un registro (o un día o tramo de él) que originó una línea del recibo.
@@ -67,10 +100,10 @@ pub struct Origen {
 }
 
 /// Código de una clase de línea (el mismo texto que usa serde), para guardarlo y agrupar los conceptos.
-pub fn codigo_de_clase(clase: ClaseLinea) -> String {
+pub fn codigo_de_clase(clase: ClaseLinea) -> Result<String, ErrorApi> {
     match serde_json::to_value(clase) {
-        Ok(Value::String(codigo)) => codigo,
-        _ => format!("{clase:?}"),
+        Ok(Value::String(codigo)) => Ok(codigo),
+        otro => Err(ErrorApi::Interno(anyhow::anyhow!("la clase {clase:?} no se serializa como texto: {otro:?}"))),
     }
 }
 
@@ -79,6 +112,8 @@ pub fn codigo_de_clase(clase: ClaseLinea) -> String {
 pub struct NuevaLinea {
     pub linea: LineaRecibo,
     pub origenes: Vec<Origen>,
+    /// En un ajuste: etiqueta de la quincena original ("1–15 oct 2026").
+    pub quincena_origen: Option<String>,
 }
 
 /// Totales de un recibo (todos en cero para quien no se pudo calcular).
@@ -127,7 +162,7 @@ impl PlanillaFila {
                 let mitad = if mitad == "primera" { MitadMes::Primera } else { MitadMes::Segunda };
                 Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad).map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
             }
-            _ => format!("XIII mes {} {}", self.partida.unwrap_or(0), self.anio),
+            _ => format!("XIII mes – {}.ª partida {}", self.partida.unwrap_or(0), self.anio),
         }
     }
 }
@@ -153,6 +188,24 @@ pub struct ReciboFila {
     pub neto: Decimal,
     pub saldo_vacaciones: Option<Decimal>,
     pub advertencias: String,
+}
+
+/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos (la planilla se une después).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReciboPropioFila {
+    pub id: u64,
+    pub planilla_id: u64,
+    pub neto: Decimal,
+    pub cerrada_en: NaiveDateTime,
+}
+
+/// Una fila de `GET /api/recibos/mios`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReciboDeLista {
+    pub id: u64,
+    pub planilla: PlanillaResumen,
+    pub neto: Decimal,
+    pub cerrada_en: NaiveDateTime,
 }
 
 /// Fila de `lineas_recibo`; el detalle se lee como texto JSON.

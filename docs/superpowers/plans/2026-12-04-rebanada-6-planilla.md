@@ -101,9 +101,9 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 - `planilla::dias` usa `solicitudes::reglas::HorarioVigencia`.
 - `tests/comun/planilla.rs`: insertan directo en tablas registros ya decididos con fechas pasadas fijas (`vacaciones_aprobadas`, `permiso_sin_goce`, `ausencia_injustificada`, `tardanza_injustificada`, `horas_extra_confirmadas` con tramos) y `generar_quincena(app, rrhh, anio, mes, mitad)`. Quincenas de prueba: **2026-10 primera y segunda** (pasadas, lunes a viernes).
 
-- [ ] **Step 1: Pruebas de integración** (`api/tests/planilla.rs`): `genera_borrador_con_quien_debe_entrar` (gerencia, admin e inactivos fuera), `ordinario_vacaciones_y_descuentos_desde_los_registros` (montos a mano), `solo_entran_registros_decididos` (pendientes, rechazadas, justificadas y con goce no descuentan), `horas_extra_por_tramo_y_fecha` (un registro que cruza al día 16 cuenta solo su tramo del 15), `vacacion_que_cruza_dos_quincenas_se_parte`, `ingreso_a_mitad_paga_desde_el_ingreso`, `sin_salario_sin_departamento_y_sin_ingreso_avisan`, `recalcular_toma_el_salario_nuevo`, `quincena_futura_400`, `segundo_borrador_409`, `no_es_la_siguiente_409`, `trazabilidad_por_linea` (la línea de horas extra lista sus tramos), `solo_rrhh` (colaborador, supervisor, gerencia y admin → 403; sin sesión → 401), `generar_y_recalcular_se_auditan`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` completo y clippy.
-- [ ] **Step 5: Commit** — `feat(api): borrador de la quincena con trazabilidad por línea`.
+- [x] **Step 1: Pruebas de integración** (`api/tests/planilla.rs`): `genera_borrador_con_quien_debe_entrar` (gerencia, admin e inactivos fuera), `ordinario_vacaciones_y_descuentos_desde_los_registros` (montos a mano), `solo_entran_registros_decididos` (pendientes, rechazadas, justificadas y con goce no descuentan), `horas_extra_por_tramo_y_fecha` (un registro que cruza al día 16 cuenta solo su tramo del 15), `vacacion_que_cruza_dos_quincenas_se_parte`, `ingreso_a_mitad_paga_desde_el_ingreso`, `sin_salario_sin_departamento_y_sin_ingreso_avisan`, `recalcular_toma_el_salario_nuevo`, `quincena_futura_400`, `segundo_borrador_409`, `no_es_la_siguiente_409`, `trazabilidad_por_linea` (la línea de horas extra lista sus tramos), `solo_rrhh` (colaborador, supervisor, gerencia y admin → 403; sin sesión → 401), `generar_y_recalcular_se_auditan`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` completo y clippy.
+- [x] **Step 5: Commit** — `feat(api): borrador de la quincena con trazabilidad por línea`.
 
 ### Task 3: API — bonos, cierre, registros tardíos y parámetros
 
@@ -115,9 +115,9 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 - **Tardíos** (en el recolector, al generar o recalcular una quincena Q): un día de solicitud o incidencia, o un tramo, con fecha en una quincena **cerrada** anterior a Q y posterior o igual a la primera quincena de la app, que **no** está en `origenes_linea` de ninguna planilla cerrada → `AjusteQuincenaAnterior` (concepto según su clase, quincena de origen), calculado con los valores actuales. Vacaciones y permisos **con goce** tardíos: origen con `con_efecto = false` y **sin** monto.
 - `GET /api/catalogos/planilla` y `PUT /api/catalogos/planilla` (rrhh) con `ConfiguracionPlanilla` completa; valida con `ConfiguracionPlanilla::validar`; audita antes/después. Se lee de `configuracion` clave `planilla` (si no existe, `Default`).
 
-- [ ] **Step 1: Pruebas de integración** (`api/tests/planilla_cierre.rs`): `bono_entra_gravable_y_con_detalle`, `editar_y_quitar_bono`, `bono_invalido_400`, `bono_a_persona_fuera_404`, `cerrar_copia_valores_y_saldo`, `cerrada_no_cambia_con_salario_horario_ni_parametros` (Review Focus 4), `cerrar_antes_del_fin_409`, `cerrar_sin_salario_409_con_lista`, `bono_tras_cerrar_409`, `recalcular_cerrada_409`, `dos_cierres_a_la_vez_solo_uno` (concurrencia), `tras_cerrar_se_genera_la_siguiente`, `tardio_ausencia_se_descuenta_en_la_siguiente`, `tardio_horas_extra_se_paga_en_la_siguiente`, `tardio_vacaciones_sin_efecto_en_dinero`, `tardio_no_se_cobra_dos_veces` (la tercera quincena ya no lo trae), `antes_de_la_primera_quincena_no_cuenta`, `parametros_leer_guardar_y_validar`, `parametros_solo_rrhh`, `cierre_y_bonos_se_auditan`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` y clippy.
-- [ ] **Step 5: Commit** — `feat(api): bonos, cierre inmutable, ajustes de quincena anterior y parámetros`.
+- [x] **Step 1: Pruebas de integración** (`api/tests/planilla_cierre.rs`): `bono_entra_gravable_y_con_detalle`, `editar_y_quitar_bono`, `bono_invalido_400`, `bono_a_persona_fuera_404`, `cerrar_copia_valores_y_saldo`, `cerrada_no_cambia_con_salario_horario_ni_parametros` (Review Focus 4), `cerrar_antes_del_fin_409`, `cerrar_sin_salario_409_con_lista`, `bono_tras_cerrar_409`, `recalcular_cerrada_409`, `dos_cierres_a_la_vez_solo_uno` (concurrencia), `tras_cerrar_se_genera_la_siguiente`, `tardio_ausencia_se_descuenta_en_la_siguiente`, `tardio_horas_extra_se_paga_en_la_siguiente`, `tardio_vacaciones_sin_efecto_en_dinero`, `tardio_no_se_cobra_dos_veces` (la tercera quincena ya no lo trae), `antes_de_la_primera_quincena_no_cuenta`, `parametros_leer_guardar_y_validar`, `parametros_solo_rrhh`, `cierre_y_bonos_se_auditan`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` y clippy.
+- [x] **Step 5: Commit** — `feat(api): bonos, cierre inmutable, ajustes de quincena anterior y parámetros`.
 
 ### Task 4: API — XIII mes y Mis recibos
 
@@ -152,9 +152,9 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 
 **Pantalla** (Stitch "Pre-nómina"): selector de quincena y *Generar*; tarjetas Ingresos, Descuentos, Deducciones de ley, Neto; avisos (sin salario, sin departamento, neto negativo); tabla con filtro por nombre o departamento; clic en una fila → detalle con líneas, "N registros" desplegable, bonos con *Agregar/Editar/Quitar*; *Recalcular*, *Cerrar* (diálogo de confirmación, muestra `faltan_datos`) y *Descargar CSV*. Cerrada: sin botones de cambio y con el sello "Cerrada". Catálogos: sección **Parámetros de planilla** (CSS, SE, tabla ISR, XIII, empresa).
 
-- [ ] **Step 1: Pruebas:** `csv_escapa_formulas_y_comas` (unitaria: `=SUMA(A1)` → `'=SUMA(A1)`, `Pérez, Ana` entre comillas, BOM al inicio), `genera_y_muestra_totales_y_avisos`, `filtra_por_nombre`, `detalle_muestra_lineas_y_registros`, `agregar_bono_recalcula`, `bono_invalido_muestra_error`, `cerrar_pide_confirmacion_y_bloquea_cambios`, `cerrar_con_faltan_datos_muestra_la_lista`, `descargar_csv_usa_guardar_archivo`, `parametros_guardan_y_validan`, `solo_rrhh_ve_planilla`, `un_permiso_de_una_hora_dice_1_hora`, `sin_desbordes_a_360_y_1280_px`, `error_al_cargar_con_reintentar`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `flutter test` y `flutter analyze`.
-- [ ] **Step 5: Commit** — `feat(app): planilla quincenal con bonos, CSV y parámetros`.
+- [x] **Step 1: Pruebas:** `csv_escapa_formulas_y_comas` (unitaria: `=SUMA(A1)` → `'=SUMA(A1)`, `Pérez, Ana` entre comillas, BOM al inicio), `genera_y_muestra_totales_y_avisos`, `filtra_por_nombre`, `detalle_muestra_lineas_y_registros`, `agregar_bono_recalcula`, `bono_invalido_muestra_error`, `cerrar_pide_confirmacion_y_bloquea_cambios`, `cerrar_con_faltan_datos_muestra_la_lista`, `descargar_csv_usa_guardar_archivo`, `parametros_guardan_y_validan`, `solo_rrhh_ve_planilla`, `un_permiso_de_una_hora_dice_1_hora`, `sin_desbordes_a_360_y_1280_px`, `error_al_cargar_con_reintentar`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `flutter test` y `flutter analyze`.
+- [x] **Step 5: Commit** — `feat(app): planilla quincenal con bonos, CSV y parámetros`.
 
 ### Task 7: Web — XIII mes, Mis recibos y PDF
 

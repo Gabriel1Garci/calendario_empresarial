@@ -6,75 +6,19 @@
 mod comun;
 
 use std::collections::HashSet;
-use std::str::FromStr;
 
 use axum::http::StatusCode;
 use gestio_api::roles::Rol;
-use rust_decimal::Decimal;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
 use comun::planilla::{
-    cerrar_directo, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra, insertar_permiso_de_dia,
-    insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre, pagar, recalcular,
+    cerrar_directo, concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
+    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre, pagar,
+    recalcular, recibo_de, Escenario,
 };
-use comun::solicitudes::{departamento, persona_con_sesion, ultimo_evento};
-use comun::{app_de_prueba, pedir};
-
-/// Personas de las pruebas: un colaborador y un supervisor en Ventas y RRHH en otro departamento, todos con
-/// salario 880 e ingreso en 2020.
-struct Escenario {
-    app: axum::Router,
-    dep: u64,
-    supervisor: (u64, String),
-    rrhh: (u64, String),
-    colaborador: (u64, String),
-}
-
-/// Arma el escenario base.
-async fn escenario(pool: &MySqlPool) -> Escenario {
-    let app = app_de_prueba(pool.clone()).await;
-    let supervisor = persona_con_sesion(pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
-    let dep = departamento(pool, "Ventas", Some(supervisor.0), 5, 5).await;
-    let dep_rrhh = departamento(pool, "Gestion Humana", None, 5, 5).await;
-    let rrhh = persona_con_sesion(pool, &app, "rrhh@empresa.com", Rol::Rrhh, Some(dep_rrhh)).await;
-    let colaborador = persona_con_sesion(pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
-    sqlx::query("UPDATE usuarios SET departamento_id = ? WHERE id = ?")
-        .bind(dep)
-        .bind(supervisor.0)
-        .execute(pool)
-        .await
-        .expect("ubicar supervisor");
-    for id in [supervisor.0, colaborador.0, rrhh.0] {
-        pagar(pool, id, Some("880"), Some("2020-01-01")).await;
-    }
-    Escenario { app, dep, supervisor, rrhh, colaborador }
-}
-
-/// Número decimal de un campo de texto del JSON.
-fn decimal(valor: &Value) -> Decimal {
-    Decimal::from_str(valor.as_str().unwrap_or_else(|| panic!("se esperaba texto decimal, llegó {valor}"))).expect("decimal")
-}
-
-/// Decimal de un número escrito en el test.
-fn d(texto: &str) -> Decimal {
-    Decimal::from_str(texto).expect("decimal")
-}
-
-/// Recibo (resumen) de una persona dentro del detalle de la planilla.
-fn recibo_de(detalle: &Value, persona_id: u64) -> &Value {
-    detalle["recibos"]
-        .as_array()
-        .expect("recibos")
-        .iter()
-        .find(|recibo| recibo["persona"]["id"] == persona_id)
-        .unwrap_or_else(|| panic!("no hay recibo de la persona {persona_id}"))
-}
-
-/// Monto del concepto (clase) de un recibo, o `None` si no hay línea de esa clase.
-fn concepto(recibo: &Value, clase: &str) -> Option<Decimal> {
-    recibo["conceptos"].get(clase).map(decimal)
-}
+use comun::solicitudes::{persona_con_sesion, ultimo_evento};
+use comun::pedir;
 
 /// Ids de las personas con recibo.
 fn personas_con_recibo(detalle: &Value) -> HashSet<u64> {
@@ -145,9 +89,10 @@ async fn ordinario_vacaciones_y_descuentos_desde_los_registros(pool: MySqlPool) 
     assert_eq!(decimal(&recibo["total_descuentos"]), d("92.5"));
     assert_eq!(concepto(recibo, "css"), Some(d("35.34"))); // 9.75 % de 362.50
     assert_eq!(concepto(recibo, "seguro_educativo"), Some(d("4.53"))); // 1.25 %
-    let deducciones = decimal(&recibo["deducciones"]);
-    assert_eq!(deducciones, d("35.34") + d("4.53") + concepto(recibo, "isr").unwrap_or_default());
-    assert_eq!(decimal(&recibo["neto"]), d("362.5") - deducciones);
+    // El ISR se proyecta con el salario (880 × 13 = 11 440 al año), no con la base: (11 440 − 11 000) × 15 % / 26 = 2.54.
+    assert_eq!(concepto(recibo, "isr"), Some(d("2.54")));
+    assert_eq!(decimal(&recibo["deducciones"]), d("42.41")); // 35.34 + 4.53 + 2.54
+    assert_eq!(decimal(&recibo["neto"]), d("320.09")); // 362.50 − 42.41
     assert_eq!(decimal(&recibo["dias_pagables"]), d("11"));
 }
 
@@ -405,4 +350,77 @@ async fn generar_y_recalcular_se_auditan(pool: MySqlPool) {
             .await
             .unwrap();
     assert_eq!(entidad, "planillas");
+}
+
+#[sqlx::test]
+async fn recalcular_con_origenes_conserva_la_cantidad_de_registros(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let (col, dep) = (e.colaborador.0, e.dep);
+    insertar_horas_extra(&pool, col, dep, "confirmada", &[(octubre(10), "2", "1.5"), (octubre(11), "1", "1.5")]).await;
+    let detalle = generar_primera(&e).await;
+    let id = detalle["id"].as_u64().unwrap();
+    let ruta = format!("/api/planillas/{id}/recibos/{col}");
+    let (_, antes) = leer(&e.app, &e.rrhh.1, &ruta).await;
+
+    let (estado, _) = recalcular(&e.app, &e.rrhh.1, id).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (_, despues) = leer(&e.app, &e.rrhh.1, &ruta).await;
+    let cantidad = |recibo: &Value| {
+        let horas = recibo["lineas"].as_array().unwrap().iter().find(|l| l["clase"] == "horas_extra").unwrap().clone();
+        horas["origenes"]["cantidad_registros"].clone()
+    };
+    assert_eq!(cantidad(&antes), 2);
+    assert_eq!(cantidad(&despues), 2);
+}
+
+#[sqlx::test]
+async fn planilla_desconocida_404(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let (estado, _) = leer(&e.app, &e.rrhh.1, "/api/planillas/999999").await;
+    assert_eq!(estado, StatusCode::NOT_FOUND);
+    let (estado, _) = recalcular(&e.app, &e.rrhh.1, 999_999).await;
+    assert_eq!(estado, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn filtro_de_tipo_invalido_400(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let (estado, cuerpo) = leer(&e.app, &e.rrhh.1, "/api/planillas?tipo=mensual").await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(cuerpo["error"], "tipo_invalido");
+}
+
+#[sqlx::test]
+async fn departamento_sin_horario_no_aborta_y_avisa(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let vacio = comun::solicitudes::departamento(&pool, "Sin horario", None, 5, 5).await;
+    let persona = persona_con_sesion(&pool, &e.app, "vacio@empresa.com", Rol::Colaborador, Some(vacio)).await;
+    pagar(&pool, persona.0, Some("880"), Some("2020-01-01")).await;
+    sqlx::query("DELETE FROM horarios_base WHERE departamento_id = ?").bind(vacio).execute(&pool).await.unwrap();
+
+    let detalle = generar_primera(&e).await;
+    let recibo = recibo_de(&detalle, persona.0);
+    assert_eq!(decimal(&recibo["neto"]), d("0"));
+    assert_eq!(recibo["advertencias"].as_array().unwrap().len(), 1, "{recibo}");
+    let ids: Vec<u64> =
+        detalle["avisos"]["sin_departamento"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids, vec![persona.0]);
+}
+
+#[sqlx::test]
+async fn omisiones_del_recolector_dejan_advertencia(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let (col, dep) = (e.colaborador.0, e.dep);
+    let tardanza = insertar_tardanza(&pool, col, dep, octubre(12), 30, "injustificada").await;
+    sqlx::query("UPDATE incidencias SET minutos = NULL WHERE id = ?").bind(tardanza).execute(&pool).await.unwrap();
+    let permiso = insertar_permiso_horas_sin_goce(&pool, col, dep, octubre(13), "09:00", "11:00").await;
+    sqlx::query("UPDATE solicitudes SET hora_inicio = NULL, hora_fin = NULL WHERE id = ?")
+        .bind(permiso)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let detalle = generar_primera(&e).await;
+    let recibo = recibo_de(&detalle, col);
+    assert_eq!(recibo["advertencias"].as_array().unwrap().len(), 2, "{recibo}");
 }

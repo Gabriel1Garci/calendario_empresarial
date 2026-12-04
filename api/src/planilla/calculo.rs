@@ -18,6 +18,11 @@ pub struct AjusteQuincenaAnterior {
     pub monto: Decimal,
 }
 
+/// Concepto con que el recibo muestra un ajuste: "Ajuste de quincena anterior (1–15 oct 2026): Ausencia injustificada".
+pub fn concepto_de_ajuste(ajuste: &AjusteQuincenaAnterior) -> String {
+    format!("Ajuste de quincena anterior ({}): {}", ajuste.quincena_original.etiqueta(), ajuste.concepto)
+}
+
 /// Datos de un empleado para una quincena, ya filtrados a registros aprobados, confirmados o validados.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatosQuincenaEmpleado {
@@ -277,8 +282,7 @@ pub fn calcular_recibo(
     for ajuste in &datos.ajustes_quincena_anterior {
         let monto = redondear_monto(ajuste.monto);
         let tipo = if monto > Decimal::ZERO { Ingreso } else { Descuento };
-        let concepto =
-            format!("Ajuste de quincena anterior ({}): {}", ajuste.quincena_original.etiqueta(), ajuste.concepto);
+        let concepto = concepto_de_ajuste(ajuste);
         agregar_si_no_es_cero(&mut lineas, &concepto, tipo, C::Ajuste, None, monto.abs());
     }
 

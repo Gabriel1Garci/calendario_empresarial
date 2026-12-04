@@ -2,13 +2,18 @@
 //! (octubre de 2026) para que las pruebas no dependan del día en que se corren ni del plazo de 60 días de la API.
 #![allow(dead_code)] // cada archivo de pruebas usa solo algunos de estos ayudantes
 
+use std::str::FromStr;
+
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use gestio_api::roles::Rol;
+use rust_decimal::Decimal;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
-use super::pedir;
 use super::registros::insertar_ausencia;
+use super::solicitudes::{departamento, persona_con_sesion};
+use super::{app_de_prueba, pedir};
 
 /// Fecha de octubre de 2026 (las quincenas de prueba: lunes a viernes, sin feriados, 11 días laborables cada una).
 pub fn octubre(dia: u32) -> NaiveDate {
@@ -241,4 +246,59 @@ pub async fn insertar_horas_extra(
         }
     }
     id
+}
+
+/// Personas de las pruebas: un colaborador y un supervisor en Ventas y RRHH en otro departamento, todos con
+/// salario 880 e ingreso en 2020.
+pub struct Escenario {
+    pub app: axum::Router,
+    pub dep: u64,
+    pub supervisor: (u64, String),
+    pub rrhh: (u64, String),
+    pub colaborador: (u64, String),
+}
+
+/// Arma el escenario base.
+pub async fn escenario(pool: &MySqlPool) -> Escenario {
+    let app = app_de_prueba(pool.clone()).await;
+    let supervisor = persona_con_sesion(pool, &app, "sup@empresa.com", Rol::Supervisor, None).await;
+    let dep = departamento(pool, "Ventas", Some(supervisor.0), 5, 5).await;
+    let dep_rrhh = departamento(pool, "Gestion Humana", None, 5, 5).await;
+    let rrhh = persona_con_sesion(pool, &app, "rrhh@empresa.com", Rol::Rrhh, Some(dep_rrhh)).await;
+    let colaborador = persona_con_sesion(pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    sqlx::query("UPDATE usuarios SET departamento_id = ? WHERE id = ?")
+        .bind(dep)
+        .bind(supervisor.0)
+        .execute(pool)
+        .await
+        .expect("ubicar supervisor");
+    for id in [supervisor.0, colaborador.0, rrhh.0] {
+        pagar(pool, id, Some("880"), Some("2020-01-01")).await;
+    }
+    Escenario { app, dep, supervisor, rrhh, colaborador }
+}
+
+/// Número decimal de un campo de texto del JSON.
+pub fn decimal(valor: &Value) -> Decimal {
+    Decimal::from_str(valor.as_str().unwrap_or_else(|| panic!("se esperaba texto decimal, llegó {valor}"))).expect("decimal")
+}
+
+/// Decimal de un número escrito en el test.
+pub fn d(texto: &str) -> Decimal {
+    Decimal::from_str(texto).expect("decimal")
+}
+
+/// Recibo (resumen) de una persona dentro del detalle de la planilla.
+pub fn recibo_de(detalle: &Value, persona_id: u64) -> &Value {
+    detalle["recibos"]
+        .as_array()
+        .expect("recibos")
+        .iter()
+        .find(|recibo| recibo["persona"]["id"] == persona_id)
+        .unwrap_or_else(|| panic!("no hay recibo de la persona {persona_id}"))
+}
+
+/// Monto del concepto (clase) de un recibo, o `None` si no hay línea de esa clase.
+pub fn concepto(recibo: &Value, clase: &str) -> Option<Decimal> {
+    recibo["conceptos"].get(clase).map(decimal)
 }
