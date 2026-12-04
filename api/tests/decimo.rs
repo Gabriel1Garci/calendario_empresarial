@@ -112,11 +112,11 @@ async fn decimo_con_quincenas_cerradas(pool: MySqlPool) {
 
     let recibo = recibo_completo(&e, detalle["id"].as_u64().unwrap(), e.colaborador.0).await;
     let linea = linea(&recibo, "decimo");
-    assert_eq!(decimal(&linea["cantidad"]), d("3520")); // total devengado: la web lo muestra como base
+    assert_eq!(linea["cantidad"], "3520.00"); // total devengado con 2 decimales: la web lo muestra como base
     assert_eq!(linea["detalle"].as_array().unwrap().len(), 8);
     assert_eq!(linea["detalle"][0]["quincena"], "16–30 abr 2026");
     assert_eq!(estimadas(&recibo), vec![false; 8]);
-    assert_eq!(decimal(&linea["detalle"][0]["monto"]), d("440"));
+    assert_eq!(linea["detalle"][0]["monto"], "440.00");
     assert_eq!(linea["origenes"]["cantidad_registros"], 0);
 }
 
@@ -136,6 +136,15 @@ async fn decimo_estima_antes_de_la_app(pool: MySqlPool) {
     let montos: Vec<_> =
         linea(&colaborador, "decimo")["detalle"].as_array().unwrap().iter().map(|q| decimal(&q["monto"])).collect();
     assert_eq!(&montos[..3], &[d("0"), d("320"), d("440")]);
+    // Estimada, en cero y completa: todos los montos del detalle salen con 2 decimales.
+    let textos: Vec<_> = linea(&colaborador, "decimo")["detalle"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["monto"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(&textos[..3], &["0.00", "320.00", "440.00"]);
+    assert_eq!(linea(&colaborador, "decimo")["cantidad"], "2960.00");
     assert_eq!(decimal(&colaborador["total_ingresos"]), d("246.67")); // 2960 / 12
 }
 

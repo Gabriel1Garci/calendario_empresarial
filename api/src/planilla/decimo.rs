@@ -80,19 +80,26 @@ fn porcentaje_de(monto: Decimal, porcentaje: Decimal) -> Decimal {
     redondear_monto(monto * porcentaje)
 }
 
+/// Un monto con exactamente 2 decimales (`3520.00`, `0.00`), para que el texto que sale por la API sea estable.
+fn con_dos_decimales(monto: Decimal) -> Decimal {
+    let mut redondeado = redondear_monto(monto);
+    redondeado.rescale(2);
+    redondeado
+}
+
 /// Calcula el XIII mes de una partida: total devengado / 12, con CSS, Seguro Educativo e ISR a los porcentajes `_decimo`.
 pub fn calcular_decimo(partida: Partida, devengados: &[DevengadoQuincena], cfg: &ConfiguracionPlanilla) -> ReciboCalculado {
     let total_devengado: Decimal = devengados.iter().map(|devengado| devengado.monto).sum();
     let monto = redondear_monto(total_devengado / Decimal::from(12)).max(Decimal::ZERO);
     let detalle: Vec<Value> = devengados
         .iter()
-        .map(|d| json!({ "quincena": d.quincena.etiqueta(), "monto": d.monto, "estimado": d.estimado }))
+        .map(|d| json!({ "quincena": d.quincena.etiqueta(), "monto": con_dos_decimales(d.monto), "estimado": d.estimado }))
         .collect();
     let mut lineas = vec![LineaRecibo {
         concepto: partida.etiqueta(),
         tipo: TipoLinea::Ingreso,
         clase: ClaseLinea::Decimo,
-        cantidad: Some(total_devengado),
+        cantidad: Some(con_dos_decimales(total_devengado)),
         monto,
         detalle: Some(Value::Array(detalle)),
     }];

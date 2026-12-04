@@ -60,6 +60,13 @@ fn sin_departamento_o_sin_horario(recibo: &ReciboFila) -> bool {
     recibo.departamento.is_none() || (recibo.salario_mensual.is_some() && recibo.tipo_jornada.is_none())
 }
 
+/// Todo número sale de la API con exactamente 2 decimales (`11.00`, `3520.00`); las columnas guardan más.
+fn con_dos_decimales(monto: Decimal) -> Decimal {
+    let mut monto = monto.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
+    monto.rescale(2);
+    monto
+}
+
 /// Detalle de la planilla: totales, avisos y una fila por persona con el monto de cada concepto.
 pub async fn armar_detalle(
     conexion: &mut sqlx::MySqlConnection,
@@ -69,7 +76,13 @@ pub async fn armar_detalle(
     let ids: Vec<u64> = filas.iter().map(|recibo| recibo.id).collect();
     let mut conceptos: HashMap<u64, BTreeMap<String, Decimal>> = HashMap::new();
     for linea in repo::lineas_de_recibos(conexion, &ids).await? {
-        *conceptos.entry(linea.recibo_id).or_default().entry(linea.clase).or_default() += linea.monto;
+        // Los ajustes nunca se compensan: los de ingreso y los de descuento van en dos conceptos, ambos positivos.
+        let clase = match (linea.clase.as_str(), linea.tipo.as_str()) {
+            ("ajuste", "descuento") => "ajuste_descuento".to_string(),
+            ("ajuste", _) => "ajuste_ingreso".to_string(),
+            _ => linea.clase,
+        };
+        *conceptos.entry(linea.recibo_id).or_default().entry(clase).or_default() += linea.monto;
     }
     let totales = TotalesPlanilla {
         ingresos: filas.iter().map(|recibo| recibo.total_ingresos).sum(),
@@ -110,7 +123,7 @@ pub async fn armar_detalle(
                 advertencias: advertencias_de(&recibo.advertencias)?,
                 departamento: recibo.departamento,
                 salario_mensual: recibo.salario_mensual,
-                dias_pagables: recibo.dias_pagables.normalize(),
+                dias_pagables: con_dos_decimales(recibo.dias_pagables),
                 total_ingresos: recibo.total_ingresos,
                 total_descuentos: recibo.total_descuentos,
                 neto: recibo.neto,
@@ -166,7 +179,7 @@ pub async fn armar_recibo(
                 clase: linea.clase,
                 tipo: linea.tipo,
                 concepto: linea.concepto,
-                cantidad: linea.cantidad.map(|cantidad| cantidad.normalize()),
+                cantidad: linea.cantidad.map(con_dos_decimales),
                 monto: linea.monto,
                 quincena_origen: linea.quincena_origen,
             })
@@ -195,7 +208,7 @@ pub async fn armar_recibo(
         },
         salario_mensual: recibo.salario_mensual,
         tipo_jornada: recibo.tipo_jornada,
-        dias_pagables: recibo.dias_pagables.normalize(),
+        dias_pagables: con_dos_decimales(recibo.dias_pagables),
         lineas,
         bonos,
         total_ingresos: recibo.total_ingresos,
@@ -205,7 +218,7 @@ pub async fn armar_recibo(
         seguro_educativo: recibo.seguro_educativo,
         isr: recibo.isr,
         neto: recibo.neto,
-        saldo_vacaciones: recibo.saldo_vacaciones.map(|saldo| saldo.normalize()),
+        saldo_vacaciones: recibo.saldo_vacaciones.map(con_dos_decimales),
         advertencias: advertencias_de(&recibo.advertencias)?,
     })
 }
