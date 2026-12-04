@@ -68,3 +68,6 @@ const rolesConCalendario = {'colaborador', 'supervisor', 'rrhh', 'gerencia'};
 
 /// Roles que ven a toda la empresa en el calendario y pueden filtrar por departamento.
 const rolesQueVenTodaLaEmpresa = {'rrhh', 'gerencia'};
+
+/// Roles que generan, revisan y cierran la planilla.
+const rolesConPlanilla = {'rrhh'};

@@ -36,6 +36,10 @@ dependencies:
   flutter_riverpod: 3.5.0
   go_router: 18.1.4
   http: 1.6.0
+  # Descarga de archivos en el navegador (Blob + enlace); versión ya resuelta por Flutter.
+  web: 1.1.2
+  # Genera el recibo en PDF (puro Dart, sin plugins); no se usa `printing`: la descarga pasa por GuardarArchivo.
+  pdf: 3.13.1
 
 dev_dependencies:
   flutter_test:
