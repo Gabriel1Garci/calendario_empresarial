@@ -93,10 +93,6 @@ async fn recibo_de_persona(
     contexto: &ContextoPartida,
     cfg: &ConfiguracionPlanilla,
 ) -> Result<Option<NuevoRecibo>, ErrorApi> {
-    let faltantes = datos_faltantes(persona);
-    if !faltantes.is_empty() {
-        return Ok(Some(recibo_sin_calcular(persona, faltantes)));
-    }
     let (Some(salario), Some(departamento_id)) = (persona.salario_mensual, persona.departamento_id) else {
         return Ok(Some(recibo_sin_calcular(persona, datos_faltantes(persona))));
     };

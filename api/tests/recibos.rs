@@ -5,6 +5,7 @@ mod comun;
 
 use axum::http::StatusCode;
 use gestio_api::roles::Rol;
+use serde_json::json;
 use sqlx::MySqlPool;
 
 use comun::pedir;
@@ -105,4 +106,52 @@ async fn gerencia_y_admin_no_tienen_recibos(pool: MySqlPool) {
     }
     let (estado, _, _) = pedir(&e.app, "GET", "/api/recibos/mios", None, None).await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn el_xiii_se_ordena_por_su_fin_y_se_abre(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    // Partida 2 de 2026 (16-abr a 15-ago): sus 8 quincenas y el XIII, todo cerrado.
+    let quincenas = [
+        (4, "segunda"),
+        (5, "primera"),
+        (5, "segunda"),
+        (6, "primera"),
+        (6, "segunda"),
+        (7, "primera"),
+        (7, "segunda"),
+        (8, "primera"),
+    ];
+    let mut ultima = 0;
+    for (mes, mitad) in quincenas {
+        ultima = quincena(&e, mes, mitad, true).await;
+    }
+    let (estado, _, decimo) = pedir(
+        &e.app,
+        "POST",
+        "/api/planillas/decimo",
+        Some(&e.rrhh.1),
+        Some(json!({"anio": 2026, "partida": 2})),
+    )
+    .await;
+    assert_eq!(estado, StatusCode::CREATED, "{decimo}");
+    let decimo = decimo["id"].as_u64().unwrap();
+    let (estado, _, cuerpo) =
+        pedir(&e.app, "POST", &format!("/api/planillas/{decimo}/cerrar"), Some(&e.rrhh.1), None).await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+
+    // El XIII termina el 15-ago, igual que la última quincena, y se generó después: va primero aunque empiece antes.
+    let (estado, lista) = leer(&e.app, &e.colaborador.1, "/api/recibos/mios").await;
+    assert_eq!(estado, StatusCode::OK, "{lista}");
+    let filas = lista.as_array().unwrap();
+    assert_eq!(filas.len(), 9);
+    let id_decimo = recibo_id(&pool, decimo, e.colaborador.0).await;
+    assert_eq!(filas[0]["id"], id_decimo);
+    assert_eq!(filas[0]["planilla"]["tipo"], "decimo");
+    assert_eq!(filas[1]["id"], recibo_id(&pool, ultima, e.colaborador.0).await);
+
+    let (estado, recibo) = leer(&e.app, &e.colaborador.1, &format!("/api/recibos/{id_decimo}")).await;
+    assert_eq!(estado, StatusCode::OK, "{recibo}");
+    assert_eq!(recibo["planilla"]["tipo"], "decimo");
+    assert!(recibo["lineas"].as_array().unwrap().iter().any(|linea| linea["clase"] == "decimo"));
 }

@@ -291,14 +291,15 @@ pub async fn devengado_de_quincenas_cerradas(
     Ok(filas.into_iter().map(|(inicio, persona, monto)| ((inicio, persona), monto)).collect())
 }
 
-/// Recibos de planillas cerradas de la persona, los más recientes primero.
+/// Recibos de planillas cerradas de la persona con su planilla, primero los de planilla que termina más tarde.
 pub async fn recibos_cerrados_de_persona(
     conexion: &mut sqlx::MySqlConnection,
     persona_id: u64,
 ) -> Result<Vec<ReciboPropioFila>, ErrorApi> {
     let filas = sqlx::query_as::<_, ReciboPropioFila>(
-        "SELECT r.id, r.planilla_id, r.neto, p.cerrada_en FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
-         WHERE r.persona_id = ? AND p.estado = 'cerrada' AND p.cerrada_en IS NOT NULL ORDER BY p.inicio DESC, p.id DESC",
+        "SELECT r.id AS recibo_id, r.neto, p.cerrada_en, p.id, p.tipo, p.anio, p.mes, p.mitad, p.partida, p.inicio, \
+         p.fin, p.estado, NULL AS configuracion FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
+         WHERE r.persona_id = ? AND p.estado = 'cerrada' AND p.cerrada_en IS NOT NULL ORDER BY p.fin DESC, p.id DESC",
     )
     .bind(persona_id)
     .fetch_all(conexion)

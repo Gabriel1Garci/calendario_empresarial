@@ -190,14 +190,14 @@ async fn cerrar_decimo(
     if hoy_en_panama() < planilla.fin {
         return Err(conflicto("aun_no_se_puede_cerrar", "La partida todavía no termina: no se puede cerrar."));
     }
-    let personas = repo::personas_que_entran(&mut *conexion).await?;
-    let (recibos, cfg) = recalcular_decimo(&mut *conexion, planilla, &personas).await?;
     if !repo::quincenas_sin_cerrar_de(&mut *conexion, &partida_de(planilla)?.quincenas()).await?.is_empty() {
         return Err(conflicto(
             "quincenas_sin_cerrar",
             "Hay quincenas de la partida sin cerrar: ciérralas antes de cerrar el XIII mes.",
         ));
     }
+    let personas = repo::personas_que_entran(&mut *conexion).await?;
+    let (recibos, cfg) = recalcular_decimo(&mut *conexion, planilla, &personas).await?;
     sellar(conexion, actor, ip, planilla, recibos, &cfg).await
 }
 

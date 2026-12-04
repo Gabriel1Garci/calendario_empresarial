@@ -112,6 +112,7 @@ async fn decimo_con_quincenas_cerradas(pool: MySqlPool) {
 
     let recibo = recibo_completo(&e, detalle["id"].as_u64().unwrap(), e.colaborador.0).await;
     let linea = linea(&recibo, "decimo");
+    assert_eq!(decimal(&linea["cantidad"]), d("3520")); // total devengado: la web lo muestra como base
     assert_eq!(linea["detalle"].as_array().unwrap().len(), 8);
     assert_eq!(linea["detalle"][0]["quincena"], "16–30 abr 2026");
     assert_eq!(estimadas(&recibo), vec![false; 8]);
@@ -136,6 +137,32 @@ async fn decimo_estima_antes_de_la_app(pool: MySqlPool) {
         linea(&colaborador, "decimo")["detalle"].as_array().unwrap().iter().map(|q| decimal(&q["monto"])).collect();
     assert_eq!(&montos[..3], &[d("0"), d("320"), d("440")]);
     assert_eq!(decimal(&colaborador["total_ingresos"]), d("246.67")); // 2960 / 12
+}
+
+#[sqlx::test]
+async fn decimo_con_estimadas_y_cerradas_se_cierra(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    pagar(&pool, e.colaborador.0, Some("880"), Some("2026-05-06")).await;
+    cerrar_quincenas(&e, &QUINCENAS[3..]).await;
+    let id = decimo_2_de_2026(&e).await["id"].as_u64().unwrap();
+    let (estado, cerrado) = cerrar(&e, id).await;
+    assert_eq!(estado, StatusCode::OK, "{cerrado}");
+    assert_eq!(cerrado["estado"], "cerrada");
+    assert_eq!(estimadas(&recibo_completo(&e, id, e.supervisor.0).await)[..3], [true, true, true]);
+}
+
+#[sqlx::test]
+async fn decimo_sin_devengado_no_tiene_recibo(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    cerrar_quincenas(&e, &QUINCENAS[3..]).await;
+    // Entra el 10 de agosto: no tiene recibos en las quincenas cerradas ni estimadas antes de ingresar.
+    let nuevo = persona_con_sesion(&pool, &e.app, "nuevo@empresa.com", Rol::Colaborador, Some(e.dep)).await;
+    pagar(&pool, nuevo.0, Some("880"), Some("2026-08-10")).await;
+    let detalle = decimo_2_de_2026(&e).await;
+    let personas: Vec<u64> =
+        detalle["recibos"].as_array().unwrap().iter().map(|r| r["persona"]["id"].as_u64().unwrap()).collect();
+    assert!(!personas.contains(&nuevo.0), "{personas:?}");
+    assert!(personas.contains(&e.colaborador.0));
 }
 
 #[sqlx::test]

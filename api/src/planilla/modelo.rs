@@ -191,13 +191,15 @@ pub struct ReciboFila {
     pub advertencias: String,
 }
 
-/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos (la planilla se une después).
+/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos, ya unido a su planilla (sin
+/// configuración: la lista no la usa).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ReciboPropioFila {
-    pub id: u64,
-    pub planilla_id: u64,
+    pub recibo_id: u64,
     pub neto: Decimal,
     pub cerrada_en: NaiveDateTime,
+    #[sqlx(flatten)]
+    pub planilla: PlanillaFila,
 }
 
 /// Una fila de `GET /api/recibos/mios`.
