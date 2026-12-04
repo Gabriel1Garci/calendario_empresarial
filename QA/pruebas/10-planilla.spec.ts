@@ -132,7 +132,7 @@ test.describe('Planilla: quincena, bonos, CSV, cierre, recibos, ajuste tardío y
     const contenido = bytes.toString('utf8');
     expect(contenido).toContain(personas.marta.cedula);
     // Inyección de fórmulas: ninguna celda puede empezar con "=" (Excel la ejecutaría); se antepone una comilla.
-    expect(contenido).toContain("'=2+2");
+    expect(contenido).toContain(`'${departamentoConFormula}`);
     expect(contenido).not.toMatch(/(^|[,;\n"])=2\+2/);
   });
 
