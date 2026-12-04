@@ -56,7 +56,7 @@ pub enum TipoLinea {
 }
 
 /// Rubro de una línea, estable para agrupar y mostrar sin depender del texto del concepto.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClaseLinea {
     SalarioOrdinario,

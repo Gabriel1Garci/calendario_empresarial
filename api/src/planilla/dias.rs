@@ -7,13 +7,18 @@ use rust_decimal::Decimal;
 use super::quincena::Quincena;
 use crate::solicitudes::reglas::{horario_en, HorarioVigencia};
 
-/// Días de `desde` a `hasta` (ambos incluidos) que son laborables según el horario vigente en cada fecha; los feriados cuentan.
-pub fn dias_laborables_entre(desde: NaiveDate, hasta: NaiveDate, horarios: &[HorarioVigencia]) -> u32 {
+/// Fechas de `desde` a `hasta` (ambas incluidas) que son laborables según el horario vigente en cada fecha; los feriados cuentan.
+pub fn fechas_laborables_entre(desde: NaiveDate, hasta: NaiveDate, horarios: &[HorarioVigencia]) -> Vec<NaiveDate> {
     desde
         .iter_days()
         .take_while(|fecha| *fecha <= hasta)
         .filter(|fecha| horario_en(horarios, *fecha).is_some_and(|horario| horario.dias_laborables.contains(&fecha.weekday())))
-        .count() as u32
+        .collect()
+}
+
+/// Cuántos días de `desde` a `hasta` (ambos incluidos) son laborables según el horario vigente en cada fecha; los feriados cuentan.
+pub fn dias_laborables_entre(desde: NaiveDate, hasta: NaiveDate, horarios: &[HorarioVigencia]) -> u32 {
+    fechas_laborables_entre(desde, hasta, horarios).len() as u32
 }
 
 /// Días que se pagan de la quincena: todos si ya trabajaba al inicio, ninguno si ingresa después del fin y,
