@@ -78,7 +78,7 @@
 | `POST /api/planillas/{id}/bonos` | RRHH | `{persona_id, concepto, monto}` | 201 `Recibo` de esa persona (ya recalculado) | 400 `monto_invalido`, `concepto_invalido`; 404; 409 `planilla_cerrada`, `no_admite_bonos` (XIII) | [pendiente T3] |
 | `PUT /api/planillas/{id}/bonos/{bono_id}` | RRHH | `{concepto, monto}` | 200 `Recibo` | igual | [pendiente T3] |
 | `DELETE /api/planillas/{id}/bonos/{bono_id}` | RRHH | — | 200 `Recibo` | 404; 409 `planilla_cerrada` | [pendiente T3] |
-| `POST /api/planillas/{id}/cerrar` | RRHH | — | 200 `PlanillaDetalle` (estado `cerrada`) | 409 `aun_no_se_puede_cerrar`, `planilla_cerrada`, `quincenas_sin_cerrar` (XIII), `faltan_datos` con `"detalle": {"sin_salario":[PersonaResumen], "sin_departamento":[PersonaResumen]}` | [pendiente T3/T4] |
+| `POST /api/planillas/{id}/cerrar` | RRHH | — | 200 `PlanillaDetalle` (estado `cerrada`) | 409 `aun_no_se_puede_cerrar`, `planilla_cerrada`, `quincenas_sin_cerrar` (XIII), `faltan_datos` con `"detalle": {"sin_salario":[PersonaResumen], "sin_departamento":[PersonaResumen], "con_bonos_sin_recibo":[PersonaResumen]}` | [hecha] |
 | `GET /api/catalogos/planilla` | RRHH | — | `ConfiguracionPlanilla` | 403 | [pendiente T3] |
 | `PUT /api/catalogos/planilla` | RRHH | `ConfiguracionPlanilla` | 200 `ConfiguracionPlanilla` | 400 `configuracion_invalida` | [pendiente T3] |
 | `POST /api/planillas/decimo` | RRHH | `{anio, partida: 1\|2\|3}` | 201 `PlanillaDetalle` (tipo `decimo`) | 400 `partida_futura`, `partida_invalida`; 409 `ya_existe` | [pendiente T4] |
@@ -95,7 +95,7 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - Diálogo de cierre: **"¿Cerrar la quincena 1–15 oct 2026?"** con botones **"Cancelar"** y **"Cerrar"**; si falta algo, lista **"Falta salario"** / **"Falta departamento"**.
 - Mis recibos: título **"Mis recibos"**; cada fila con la etiqueta y el neto; botón **"Ver"**; en el recibo, botón **"Descargar PDF"**.
 - Catálogos: sección **"Parámetros de planilla"** con botón **"Guardar parámetros"**.
-- Archivos: `planilla-<inicio>.csv` (ej. `planilla-2026-10-01.csv`) y `recibo-<inicio>-<cedula>.pdf`.
+- Archivos: `planilla-<inicio>.csv` (ej. `planilla-2026-10-01.csv`), en el XIII `planilla-xiii-<inicio>.csv`, y `recibo-<inicio>-<cedula>.pdf`.
 
 ### Precisiones (2026-12-04, pedidas por QA)
 - Selectores de periodo: desplegables con etiqueta **"Año"**, **"Mes"**, **"Quincena"** (opciones *Primera quincena* / *Segunda quincena*) y, en la pestaña XIII, **"Partida"**. Los meses se muestran con su nombre (*Octubre*).
@@ -107,3 +107,8 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - Un registro **con goce** (vacaciones o permiso con goce) aprobado tarde produce una línea `ajuste` con monto `"0.00"` y concepto terminado en "(sin efecto en el pago)"; por eso `conceptos.ajuste` puede valer `"0.00"` (también en el CSV).
 - La línea `salario_ordinario` puede traer orígenes (permisos con goce de la quincena, todos con `con_efecto: false`), así que también muestra "N registros".
 - Un borrador o cierre de `decimo` antes de la tarea 4 responde 409 `tipo_no_soportado` (desaparece con la tarea 4).
+
+### Precisiones (2026-12-04, revisión final)
+- `conceptos.ajuste` es **neto con signo**: suma los ajustes de ingreso y resta los de descuento; puede ser negativo (`"-20.00"`). En el `Recibo`, cada línea `ajuste` trae monto positivo y el signo va en `tipo`.
+- En la línea `decimo`, `cantidad` es el **total devengado** con 2 decimales (`"3520.00"`); los `monto` de su `detalle` también llevan 2 decimales. Las demás `cantidad` (días, horas) van sin ceros sobrantes (`"11"`, `"3"`, `"6.5"`).
+- El diálogo de cierre, si falta algo, lista también **"Bono sin recibo"** (`con_bonos_sin_recibo`).
