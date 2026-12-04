@@ -1,7 +1,7 @@
 //! Patrón DTO vs modelo de base: las `*Fila` se leen de la base (uso interno), las demás estructuras se reciben o se
 //! envían al cliente, y `NuevoRecibo` es lo que el servicio entrega al repositorio para guardar un recibo ya calculado.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,6 +18,13 @@ pub struct SolicitudQuincena {
     pub anio: i32,
     pub mes: u32,
     pub mitad: MitadMes,
+}
+
+/// Cuerpo de `POST /api/planillas/decimo`; la partida se valida al generar (así un 7 da `partida_invalida`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct SolicitudDecimo {
+    pub anio: i32,
+    pub partida: i32,
 }
 
 /// Cuerpo de `POST /api/planillas/{id}/bonos`.
@@ -155,7 +162,7 @@ impl PlanillaFila {
                 let mitad = if mitad == "primera" { MitadMes::Primera } else { MitadMes::Segunda };
                 Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad).map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
             }
-            _ => format!("XIII mes {} {}", self.partida.unwrap_or(0), self.anio),
+            _ => format!("XIII mes – {}.ª partida {}", self.partida.unwrap_or(0), self.anio),
         }
     }
 }
@@ -181,6 +188,24 @@ pub struct ReciboFila {
     pub neto: Decimal,
     pub saldo_vacaciones: Option<Decimal>,
     pub advertencias: String,
+}
+
+/// Recibo cerrado de una persona con lo que muestra la lista de Mis recibos (la planilla se une después).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReciboPropioFila {
+    pub id: u64,
+    pub planilla_id: u64,
+    pub neto: Decimal,
+    pub cerrada_en: NaiveDateTime,
+}
+
+/// Una fila de `GET /api/recibos/mios`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReciboDeLista {
+    pub id: u64,
+    pub planilla: PlanillaResumen,
+    pub neto: Decimal,
+    pub cerrada_en: NaiveDateTime,
 }
 
 /// Fila de `lineas_recibo`; el detalle se lee como texto JSON.

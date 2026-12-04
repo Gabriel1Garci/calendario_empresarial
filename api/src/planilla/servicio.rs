@@ -10,6 +10,7 @@ use super::modelo::{
     ConsultaPlanillas, NuevaLinea, NuevoRecibo, PersonaPlanilla, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo,
     SolicitudQuincena, TotalesRecibo,
 };
+use super::decimo_servicio;
 use super::presentacion::{armar_detalle, armar_recibo, resumen_de};
 use super::quincena::Quincena;
 use super::recolector::{datos_de_persona, AjusteConOrigenes};
@@ -20,7 +21,7 @@ use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
 use crate::usuarios::modelo::Usuario;
 
-/// Tipo de planilla; cada operación despacha por tipo (el XIII mes se agrega en la tarea 4).
+/// Tipo de planilla; cada operación despacha por tipo con un `match`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TipoPlanilla {
     Quincena,
@@ -34,11 +35,6 @@ pub(super) fn tipo_de(planilla: &PlanillaFila) -> Result<TipoPlanilla, ErrorApi>
         "decimo" => Ok(TipoPlanilla::Decimo),
         otro => Err(ErrorApi::Interno(anyhow::anyhow!("tipo de planilla desconocido: {otro}"))),
     }
-}
-
-/// Error 409 de una operación que todavía no existe para ese tipo de planilla.
-pub(super) fn tipo_no_soportado() -> ErrorApi {
-    conflicto("tipo_no_soportado", "Esta operación todavía no está disponible para ese tipo de planilla.")
 }
 
 /// Verifica que la planilla siga en borrador; si no, 409 `planilla_cerrada`.
@@ -118,6 +114,18 @@ fn lineas_con_origenes(
         .collect()
 }
 
+/// Motivos por los que no se puede calcular a una persona (sin salario o sin departamento); vacío si puede calcularse.
+pub(super) fn datos_faltantes(persona: &PersonaPlanilla) -> Vec<&'static str> {
+    let mut faltantes = Vec::new();
+    if persona.salario_mensual.is_none() {
+        faltantes.push("Sin salario: no se calculó el recibo.");
+    }
+    if persona.departamento_id.is_none() {
+        faltantes.push("Sin departamento: no se calculó el recibo.");
+    }
+    faltantes
+}
+
 /// Calcula el recibo de una persona. Sin salario, sin departamento o sin horario no se calcula: todo en cero y una advertencia.
 async fn recibo_de_persona(
     conexion: &mut sqlx::MySqlConnection,
@@ -126,13 +134,7 @@ async fn recibo_de_persona(
     cfg: &ConfiguracionPlanilla,
     bonos: Vec<super::calculo::BonoCalculo>,
 ) -> Result<NuevoRecibo, ErrorApi> {
-    let mut faltantes = Vec::new();
-    if persona.salario_mensual.is_none() {
-        faltantes.push("Sin salario: no se calculó el recibo.");
-    }
-    if persona.departamento_id.is_none() {
-        faltantes.push("Sin departamento: no se calculó el recibo.");
-    }
+    let faltantes = datos_faltantes(persona);
     if !faltantes.is_empty() {
         return Ok(recibo_sin_calcular(persona, faltantes));
     }
@@ -160,7 +162,7 @@ async fn recibo_de_persona(
 }
 
 /// Recibo en cero de quien no se pudo calcular, con el motivo como advertencia.
-fn recibo_sin_calcular(persona: &PersonaPlanilla, motivos: Vec<&str>) -> NuevoRecibo {
+pub(super) fn recibo_sin_calcular(persona: &PersonaPlanilla, motivos: Vec<&str>) -> NuevoRecibo {
     NuevoRecibo {
         persona: persona.clone(),
         tipo_jornada: None,
@@ -259,7 +261,10 @@ pub async fn recalcular(
             let personas = repo::personas_que_entran(&mut transaccion).await?;
             recalcular_borrador(&mut transaccion, &planilla, &personas).await?.0
         }
-        TipoPlanilla::Decimo => return Err(tipo_no_soportado()),
+        TipoPlanilla::Decimo => {
+            let personas = repo::personas_que_entran(&mut transaccion).await?;
+            decimo_servicio::recalcular_borrador(&mut transaccion, &planilla, &personas).await?.0
+        }
     };
     let nuevo = json!({"tipo": planilla.tipo, "inicio": planilla.inicio, "fin": planilla.fin, "recibos": recibos});
     auditar(&mut transaccion, actor, ip, "planilla_recalculada", planilla_id, (None, Some(nuevo))).await?;

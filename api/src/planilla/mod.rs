@@ -7,6 +7,7 @@ pub mod calculo;
 pub mod cierre;
 pub mod configuracion;
 pub mod decimo;
+pub mod decimo_servicio;
 pub mod dias;
 pub mod deducciones;
 pub mod modelo;

@@ -1,18 +1,18 @@
 //! Patrón Capa de servicio: bonos de un borrador y cierre inmutable de la planilla. Orden de bloqueo: planilla
-//! (`FOR UPDATE`) y luego usuarios por id ascendente. Cada operación despacha por tipo de planilla: hoy solo la
-//! quincena; el XIII mes se agrega en la tarea 4 con un brazo más en cada `match`.
+//! (`FOR UPDATE`) y luego usuarios por id ascendente. Cada operación despacha por tipo de planilla (quincena o XIII
+//! mes) con un `match`; el sellado final del cierre es común a los dos tipos.
 
 use std::collections::HashSet;
 
 use rust_decimal::Decimal;
 use serde_json::{json, Value};
 
+use super::configuracion::ConfiguracionPlanilla;
 use super::modelo::{BonoFila, CambiosBono, DatosBono, PlanillaDetalle, PlanillaFila, Recibo};
 use super::presentacion::{armar_detalle, armar_recibo};
 use super::repo;
-use super::servicio::{
-    auditar, conflicto, exigir_borrador, recalcular_borrador, tipo_de, tipo_no_soportado, TipoPlanilla,
-};
+use super::decimo_servicio::{partida_de, recalcular_borrador as recalcular_decimo};
+use super::servicio::{auditar, conflicto, exigir_borrador, recalcular_borrador, tipo_de, TipoPlanilla};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
@@ -151,7 +151,7 @@ pub async fn cerrar(
     exigir_borrador(&planilla, "La planilla ya está cerrada.")?;
     let detalle = match tipo_de(&planilla)? {
         TipoPlanilla::Quincena => cerrar_quincena(&mut transaccion, actor, ip, &planilla).await?,
-        TipoPlanilla::Decimo => return Err(tipo_no_soportado()),
+        TipoPlanilla::Decimo => cerrar_decimo(&mut transaccion, actor, ip, &planilla).await?,
     };
     transaccion.commit().await?;
     Ok(detalle)
@@ -169,12 +169,44 @@ async fn cerrar_quincena(
     }
     let personas = repo::personas_que_entran(&mut *conexion).await?;
     let (recibos, cfg) = recalcular_borrador(&mut *conexion, planilla, &personas).await?;
+    sellar(conexion, actor, ip, planilla, recibos, &cfg).await
+}
+
+/// Cierre de una partida del XIII mes (la planilla ya está bloqueada y en borrador): solo desde su fecha de pago y con
+/// todas las quincenas de la app que cubre ya cerradas.
+async fn cerrar_decimo(
+    conexion: &mut sqlx::MySqlConnection,
+    actor: &Usuario,
+    ip: Option<String>,
+    planilla: &PlanillaFila,
+) -> Result<PlanillaDetalle, ErrorApi> {
+    if hoy_en_panama() < planilla.fin {
+        return Err(conflicto("aun_no_se_puede_cerrar", "La partida todavía no termina: no se puede cerrar."));
+    }
+    let personas = repo::personas_que_entran(&mut *conexion).await?;
+    let (recibos, cfg) = recalcular_decimo(&mut *conexion, planilla, &personas).await?;
+    if !repo::quincenas_sin_cerrar_de(&mut *conexion, &partida_de(planilla)?.quincenas()).await?.is_empty() {
+        return Err(conflicto("quincenas_sin_cerrar", "Hay quincenas de la partida sin cerrar: ciérralas antes de cerrar el XIII mes."));
+    }
+    sellar(conexion, actor, ip, planilla, recibos, &cfg).await
+}
+
+/// Último paso común del cierre de cualquier tipo: verifica que no falte nada, copia el saldo de vacaciones de cada
+/// recibo, marca la planilla cerrada con la copia de los parámetros, audita y devuelve el detalle.
+async fn sellar(
+    conexion: &mut sqlx::MySqlConnection,
+    actor: &Usuario,
+    ip: Option<String>,
+    planilla: &PlanillaFila,
+    recibos: usize,
+    cfg: &ConfiguracionPlanilla,
+) -> Result<PlanillaDetalle, ErrorApi> {
     verificar_que_no_falte_nada(&mut *conexion, planilla).await?;
     for recibo in repo::recibos_de_planilla(&mut *conexion, planilla.id).await? {
         let saldo = saldo_de(&mut *conexion, recibo.persona_id).await?;
         repo::guardar_saldo_vacaciones(&mut *conexion, recibo.id, saldo.disponibles).await?;
     }
-    repo::marcar_cerrada(&mut *conexion, planilla.id, actor.id, &cfg).await?;
+    repo::marcar_cerrada(&mut *conexion, planilla.id, actor.id, cfg).await?;
     let nuevo = json!({"tipo": planilla.tipo, "inicio": planilla.inicio, "fin": planilla.fin, "recibos": recibos});
     auditar(&mut *conexion, actor, ip, "planilla_cerrada", planilla.id, (None, Some(nuevo))).await?;
     let cerrada = repo::buscar_planilla(&mut *conexion, planilla.id).await?.ok_or(ErrorApi::NoEncontrado)?;

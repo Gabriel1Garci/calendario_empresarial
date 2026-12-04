@@ -12,7 +12,8 @@ use sqlx::MySqlPool;
 use comun::pedir;
 use comun::planilla::{
     concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
-    insertar_permiso_de_dia, insertar_vacaciones, leer, octubre, pagar, recalcular, recibo_de, Escenario,
+    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre, pagar,
+    recalcular, recibo_de, Escenario,
 };
 use comun::solicitudes::{persona_con_sesion, ultimo_evento};
 
@@ -166,13 +167,10 @@ async fn cerrar_copia_valores_y_saldo(pool: MySqlPool) {
     let recibo = recibo_completo(&e, id, e.colaborador.0).await;
     assert_eq!(recibo["planilla"]["estado"], "cerrada");
     let saldo = decimal(&recibo["saldo_vacaciones"]);
-    let (esperado,): (rust_decimal::Decimal,) =
-        sqlx::query_as("SELECT saldo_vacaciones FROM recibos WHERE planilla_id = ? AND persona_id = ?")
-            .bind(id)
-            .bind(e.colaborador.0)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let mut conexion = pool.acquire().await.unwrap();
+    // La columna guarda 2 decimales (mitad lejos de cero); el saldo calculado trae todos.
+    let esperado = gestio_api::saldo::servicio::saldo_de(&mut conexion, e.colaborador.0).await.unwrap().disponibles;
+    let esperado = esperado.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
     assert_eq!(saldo, esperado);
     let (configuracion, cerrada_por): (String, Option<u64>) =
         sqlx::query_as("SELECT CAST(configuracion AS CHAR), cerrada_por FROM planillas WHERE id = ?")
@@ -395,6 +393,7 @@ async fn tardio_vacaciones_sin_efecto_en_dinero(pool: MySqlPool) {
     let resumen = recibo_de(&segunda, e.colaborador.0);
     assert_eq!(decimal(&resumen["total_ingresos"]), d("440"));
     assert_eq!(decimal(&resumen["total_descuentos"]), d("0"));
+    assert_eq!(concepto(resumen, "ajuste"), Some(d("0.00")));
     let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
     let ajuste = linea(&recibo, "ajuste");
     assert_eq!(decimal(&ajuste["monto"]), d("0"));
@@ -576,4 +575,75 @@ async fn permiso_con_goce_atendido_a_tiempo_no_sale_como_tardio(pool: MySqlPool)
     generar_y_cerrar(&e, "primera").await;
     let segunda = generar(&e, 10, "segunda").await;
     assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste"), None);
+}
+
+#[sqlx::test]
+async fn tardio_permiso_sin_goce_dias_se_descuenta(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    generar_y_cerrar(&e, "primera").await;
+    insertar_permiso_de_dia(&pool, e.colaborador.0, e.dep, "aprobada", false, octubre(8), octubre(9)).await;
+
+    let segunda = generar(&e, 10, "segunda").await;
+    let resumen = recibo_de(&segunda, e.colaborador.0);
+    assert_eq!(concepto(resumen, "ajuste"), Some(d("80"))); // 2 días × 40
+    assert_eq!(decimal(&resumen["total_descuentos"]), d("80"));
+    let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
+    let ajuste = linea(&recibo, "ajuste");
+    assert_eq!(ajuste["concepto"], "Ajuste de quincena anterior (1–15 oct 2026): Permiso sin goce (días)");
+    assert_eq!(ajuste["tipo"], "descuento");
+    assert_eq!(ajuste["origenes"]["cantidad_registros"], 2);
+    assert!(ajuste["origenes"]["registros"].as_array().unwrap().iter().all(|o| o["con_efecto"] == true));
+}
+
+#[sqlx::test]
+async fn tardio_permiso_sin_goce_horas_se_descuenta(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    generar_y_cerrar(&e, "primera").await;
+    insertar_permiso_horas_sin_goce(&pool, e.colaborador.0, e.dep, octubre(8), "09:00", "11:00").await;
+
+    let segunda = generar(&e, 10, "segunda").await;
+    let resumen = recibo_de(&segunda, e.colaborador.0);
+    assert_eq!(concepto(resumen, "ajuste"), Some(d("10"))); // 2 horas × 5
+    assert_eq!(decimal(&resumen["total_descuentos"]), d("10"));
+    let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
+    let ajuste = linea(&recibo, "ajuste");
+    assert_eq!(ajuste["concepto"], "Ajuste de quincena anterior (1–15 oct 2026): Permiso sin goce (horas)");
+    assert_eq!(ajuste["tipo"], "descuento");
+    assert_eq!(ajuste["origenes"]["registros"][0]["con_efecto"], true);
+}
+
+#[sqlx::test]
+async fn tardio_tardanza_se_descuenta(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    generar_y_cerrar(&e, "primera").await;
+    insertar_tardanza(&pool, e.colaborador.0, e.dep, octubre(8), 30, "injustificada").await;
+
+    let segunda = generar(&e, 10, "segunda").await;
+    let resumen = recibo_de(&segunda, e.colaborador.0);
+    assert_eq!(concepto(resumen, "ajuste"), Some(d("2.50"))); // media hora × 5
+    assert_eq!(decimal(&resumen["total_descuentos"]), d("2.50"));
+    let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
+    let ajuste = linea(&recibo, "ajuste");
+    assert_eq!(ajuste["concepto"], "Ajuste de quincena anterior (1–15 oct 2026): Tardanza injustificada");
+    assert_eq!(ajuste["tipo"], "descuento");
+    assert_eq!(ajuste["origenes"]["registros"][0]["tipo_registro"], "incidencia");
+}
+
+#[sqlx::test]
+async fn tardio_permiso_con_goce_sin_efecto(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    generar_y_cerrar(&e, "primera").await;
+    insertar_permiso_de_dia(&pool, e.colaborador.0, e.dep, "aprobada", true, octubre(8), octubre(8)).await;
+
+    let segunda = generar(&e, 10, "segunda").await;
+    let resumen = recibo_de(&segunda, e.colaborador.0);
+    assert_eq!(concepto(resumen, "ajuste"), Some(d("0.00")));
+    assert_eq!(decimal(&resumen["total_ingresos"]), d("440"));
+    assert_eq!(decimal(&resumen["total_descuentos"]), d("0"));
+    let recibo = recibo_completo(&e, segunda["id"].as_u64().unwrap(), e.colaborador.0).await;
+    let ajuste = linea(&recibo, "ajuste");
+    assert_eq!(ajuste["monto"], "0.00");
+    assert!(ajuste["concepto"].as_str().unwrap().ends_with("(sin efecto en el pago)"));
+    assert_eq!(ajuste["origenes"]["cantidad_registros"], 1);
+    assert!(ajuste["origenes"]["registros"].as_array().unwrap().iter().all(|o| o["con_efecto"] == false));
 }

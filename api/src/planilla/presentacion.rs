@@ -7,6 +7,7 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 
 use super::configuracion::ConfiguracionPlanilla;
+use super::decimo::Partida;
 use super::modelo::{
     AvisosPlanilla, BonoPublico, EmpresaRecibo, LineaFila, LineaPublica, Origen, OrigenFila, OrigenesPublicos, PersonaCopiada,
     PersonaDeRecibo, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo, ReciboFila, ReciboResumen, TipoRegistro,
@@ -76,6 +77,10 @@ pub async fn armar_detalle(
     };
     let quincenas_sin_cerrar = if planilla.tipo == "quincena" {
         repo::quincenas_en_borrador_antes_de(conexion, planilla.inicio).await?.iter().map(|q| q.etiqueta()).collect()
+    } else if planilla.estado == "borrador" {
+        // XIII mes: las quincenas de la partida que ya son de la app y todavía no se cierran.
+        let partida = Partida::nueva(i32::from(planilla.anio), planilla.partida.unwrap_or(0))?;
+        repo::quincenas_sin_cerrar_de(conexion, &partida.quincenas()).await?.iter().map(|q| q.etiqueta()).collect()
     } else {
         Vec::new()
     };

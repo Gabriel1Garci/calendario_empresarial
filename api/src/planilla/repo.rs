@@ -12,8 +12,9 @@ use sqlx::QueryBuilder;
 use super::calculo::BonoCalculo;
 use super::configuracion::ConfiguracionPlanilla;
 use super::modelo::{
-    BonoFila, LineaFila, NuevoRecibo, OrigenFila, PersonaPlanilla, PlanillaFila, ReciboFila,
+    BonoFila, LineaFila, NuevoRecibo, OrigenFila, PersonaPlanilla, PlanillaFila, ReciboFila, ReciboPropioFila,
 };
+use super::decimo::Partida;
 use super::quincena::{MitadMes, Quincena};
 use crate::error::ErrorApi;
 use crate::incidencias::modelo::PersonaResumen;
@@ -222,6 +223,101 @@ pub async fn origenes_atendidos_entre(
     .fetch_all(conexion)
     .await?;
     Ok(filas.into_iter().collect())
+}
+
+/// Si ya existe una planilla del XIII mes que empieza ese día.
+pub async fn existe_decimo(conexion: &mut sqlx::MySqlConnection, inicio: NaiveDate) -> Result<bool, ErrorApi> {
+    let (cantidad,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM planillas WHERE tipo = 'decimo' AND inicio = ?")
+        .bind(inicio)
+        .fetch_one(conexion)
+        .await?;
+    Ok(cantidad > 0)
+}
+
+/// Inserta la planilla de una partida del XIII mes en borrador y devuelve su id.
+pub async fn insertar_decimo(
+    conexion: &mut sqlx::MySqlConnection,
+    partida: Partida,
+    generada_por: u64,
+) -> Result<u64, ErrorApi> {
+    let resultado = sqlx::query(
+        "INSERT INTO planillas (tipo, anio, partida, inicio, fin, estado, generada_por, generada_en, recalculada_en) \
+         VALUES ('decimo', ?, ?, ?, ?, 'borrador', ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+    )
+    .bind(partida.anio)
+    .bind(partida.numero)
+    .bind(partida.inicio())
+    .bind(partida.fin())
+    .bind(generada_por)
+    .execute(conexion)
+    .await?;
+    Ok(resultado.last_insert_id())
+}
+
+/// De las quincenas dadas (en orden), las que ya son de la app (no anteriores a su primera quincena) y no están
+/// cerradas. Sin ninguna quincena en la app, ninguna cuenta: todas son anteriores.
+pub async fn quincenas_sin_cerrar_de(
+    conexion: &mut sqlx::MySqlConnection,
+    quincenas: &[Quincena],
+) -> Result<Vec<Quincena>, ErrorApi> {
+    let (Some(primera), Some(desde), Some(hasta)) =
+        (inicio_de_primera_quincena(&mut *conexion).await?, quincenas.first(), quincenas.last())
+    else {
+        return Ok(Vec::new());
+    };
+    let cerradas = quincenas_cerradas_entre(conexion, desde.inicio(), hasta.inicio()).await?;
+    Ok(quincenas.iter().copied().filter(|q| q.inicio() >= primera && !cerradas.contains(q)).collect())
+}
+
+/// Lo devengado (ingresos menos descuentos) por persona en las quincenas cerradas que empiezan en `desde`..`hasta`,
+/// por (inicio de la quincena, persona).
+pub async fn devengado_de_quincenas_cerradas(
+    conexion: &mut sqlx::MySqlConnection,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<HashMap<(NaiveDate, u64), Decimal>, ErrorApi> {
+    let filas: Vec<(NaiveDate, u64, Decimal)> = sqlx::query_as(
+        "SELECT p.inicio, r.persona_id, r.total_ingresos - r.total_descuentos FROM recibos r \
+         JOIN planillas p ON p.id = r.planilla_id \
+         WHERE p.tipo = 'quincena' AND p.estado = 'cerrada' AND p.inicio BETWEEN ? AND ?",
+    )
+    .bind(desde)
+    .bind(hasta)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|(inicio, persona, monto)| ((inicio, persona), monto)).collect())
+}
+
+/// Recibos de planillas cerradas de la persona, los más recientes primero.
+pub async fn recibos_cerrados_de_persona(
+    conexion: &mut sqlx::MySqlConnection,
+    persona_id: u64,
+) -> Result<Vec<ReciboPropioFila>, ErrorApi> {
+    let filas = sqlx::query_as::<_, ReciboPropioFila>(
+        "SELECT r.id, r.planilla_id, r.neto, p.cerrada_en FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
+         WHERE r.persona_id = ? AND p.estado = 'cerrada' AND p.cerrada_en IS NOT NULL ORDER BY p.inicio DESC, p.id DESC",
+    )
+    .bind(persona_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas)
+}
+
+/// Id de la planilla cerrada a la que pertenece el recibo, si el recibo es de esa persona.
+pub async fn planilla_cerrada_de_recibo(
+    conexion: &mut sqlx::MySqlConnection,
+    recibo_id: u64,
+    persona_id: u64,
+) -> Result<Option<u64>, ErrorApi> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT r.planilla_id FROM recibos r JOIN planillas p ON p.id = r.planilla_id \
+         WHERE r.id = ? AND r.persona_id = ? AND p.estado = 'cerrada'",
+    )
+    .bind(recibo_id)
+    .bind(persona_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.map(|(id,)| id))
 }
 
 /// Cierra la planilla guardando la copia de los parámetros que se usaron.
