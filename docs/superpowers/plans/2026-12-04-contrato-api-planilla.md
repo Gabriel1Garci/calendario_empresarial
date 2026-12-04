@@ -22,7 +22,7 @@
   "persona": { "id": 12, "nombre_completo": "Ana Pérez", "cedula": "8-123-456" },
   "departamento": "Operaciones",            // null si no tiene
   "salario_mensual": "880.00",              // null si no tiene
-  "dias_pagables": "11",
+  "dias_pagables": "11.00",
   "conceptos": { "salario_ordinario": "320.00", "vacaciones": "120.00", "css": "42.90", "seguro_educativo": "5.50", "isr": "2.54" }, // clase → monto, solo las que tiene
   "total_ingresos": "440.00", "total_descuentos": "0.00",
   "deducciones": "50.94",                   // css + seguro_educativo + isr
@@ -43,16 +43,16 @@
   "planilla": PlanillaResumen,
   "empresa": { "nombre": "Gestio Libre S.A.", "ruc": "" },
   "persona": { "nombre_completo": "Ana Pérez", "cedula": "8-123-456", "departamento": "Operaciones", "fecha_ingreso": "2024-03-01" },
-  "salario_mensual": "880.00", "tipo_jornada": "diurna", "dias_pagables": "11",
+  "salario_mensual": "880.00", "tipo_jornada": "diurna", "dias_pagables": "11.00",
   "lineas": [{
-    "clase": "horas_extra", "tipo": "ingreso", "concepto": "Horas extra", "cantidad": "3", "monto": "21.25",
+    "clase": "horas_extra", "tipo": "ingreso", "concepto": "Horas extra", "cantidad": "3.00", "monto": "21.25",
     "quincena_origen": null,                // en un ajuste: etiqueta de la quincena original
     "detalle": null,                        // bonos: [{"concepto","monto"}]; decimo: [{"quincena","monto","estimado"}]
     "origenes": { "cantidad_registros": 1, "registros": [{ "tipo_registro": "tramo_horas_extra", "registro_id": 5, "fecha": "2026-10-05", "con_efecto": true }] }
   }],                                       // tipo_registro: solicitud|incidencia|tramo_horas_extra
   "bonos": [{ "id": 3, "concepto": "Productividad", "monto": "50.00" }],
   "total_ingresos": "…", "total_descuentos": "…", "base_gravable": "…", "css": "…", "seguro_educativo": "…", "isr": "…", "neto": "…",
-  "saldo_vacaciones": "12.5",               // null mientras está en borrador; se copia al cerrar
+  "saldo_vacaciones": "12.50",              // null mientras está en borrador; se copia al cerrar
   "advertencias": []
 }
 
@@ -108,7 +108,7 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - La línea `salario_ordinario` puede traer orígenes (permisos con goce de la quincena, todos con `con_efecto: false`), así que también muestra "N registros".
 - Un borrador o cierre de `decimo` antes de la tarea 4 responde 409 `tipo_no_soportado` (desaparece con la tarea 4).
 
-### Precisiones (2026-12-04, revisión final)
-- `conceptos.ajuste` es **neto con signo**: suma los ajustes de ingreso y resta los de descuento; puede ser negativo (`"-20.00"`). En el `Recibo`, cada línea `ajuste` trae monto positivo y el signo va en `tipo`.
-- En la línea `decimo`, `cantidad` es el **total devengado** con 2 decimales (`"3520.00"`); los `monto` de su `detalle` también llevan 2 decimales. Las demás `cantidad` (días, horas) van sin ceros sobrantes (`"11"`, `"3"`, `"6.5"`).
+### Precisiones (2026-12-04, revisión final; reglas de Gabriel)
+- **Horas extra y descuentos nunca se compensan**: las horas extra se pagan completas como ingreso y la tardanza/ausencia se descuenta aparte. Por eso los ajustes de quincena anterior tampoco se netean: `conceptos` trae dos claves, `ajuste_ingreso` y `ajuste_descuento`, ambas positivas (la clase de la línea en el `Recibo` sigue siendo `ajuste` y el signo va en `tipo`). En la tabla y el CSV son dos columnas: **"Ajustes a favor"** (en ingresos) y **"Ajustes en contra"** (en descuentos). Un ajuste con goce de `"0.00"` cuenta en `ajuste_ingreso`.
+- **Todo número sale con 2 decimales**: montos, `cantidad` de las líneas (días `"11.00"`, horas `"3.00"`, minutos), `dias_pagables` (`"11.00"`), `saldo_vacaciones` (`"12.50"`), la `cantidad` de la línea `decimo` (total devengado, `"3520.00"`) y los `monto` de su `detalle`. Los porcentajes de `ConfiguracionPlanilla` siguen como fracción sin cambio.
 - El diálogo de cierre, si falta algo, lista también **"Bono sin recibo"** (`con_bonos_sin_recibo`).
