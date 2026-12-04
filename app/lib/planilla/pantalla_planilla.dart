@@ -39,6 +39,7 @@ const _nombresDeMes = [
 const _anchoCuatroTarjetas = 900.0;
 const _anchoDosTarjetas = 500.0;
 
+/// Pantalla Planilla de RRHH, con las pestañas Quincenas y XIII mes.
 class PantallaPlanilla extends StatelessWidget {
   const PantallaPlanilla({super.key});
 

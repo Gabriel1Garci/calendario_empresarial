@@ -16,12 +16,14 @@ class DatosPlanilla {
 }
 
 /// `autoDispose`: al salir de la pantalla se descarta, así no sobrevive a un cierre de sesión.
+/// Estado de la pestaña Quincenas: lista y planilla abierta.
 final planillaActualProvider = AsyncNotifierProvider.autoDispose<PlanillaActual, DatosPlanilla>(
   PlanillaActual.new,
   // Sin reintentos automáticos: un error se muestra y la persona decide si reintenta.
   retry: (_, _) => null,
 );
 
+/// Notificador de la planilla abierta: carga, genera, recalcula y cierra.
 class PlanillaActual extends AsyncNotifier<DatosPlanilla> {
   PlanillaApi get _api => ref.read(planillaApiProvider);
 
@@ -55,13 +57,16 @@ class PlanillaActual extends AsyncNotifier<DatosPlanilla> {
     state = AsyncData(DatosPlanilla(lista: datos.lista, abierta: detalle));
   }
 
+  /// Genera la quincena y la abre; lanza `ErrorApi` si la API la rechaza.
   Future<void> generar(int anio, int mes, String mitad) async {
     final detalle = await _api.generarQuincena(anio, mes, mitad);
     _mostrar(detalle, esNueva: true);
   }
 
+  /// Recalcula la planilla abierta; lanza `ErrorApi` si la API lo rechaza.
   Future<void> recalcular() async => _mostrar(await _api.recalcular(state.requireValue.abierta!.id));
 
+  /// Cierra la planilla abierta; lanza `ErrorApi` si la API lo rechaza.
   Future<void> cerrar() async => _mostrar(await _api.cerrar(state.requireValue.abierta!.id));
 
   /// Pide de nuevo la planilla abierta (tras cambiar un bono, sus totales cambian).

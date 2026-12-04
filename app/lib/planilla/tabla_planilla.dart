@@ -1,4 +1,4 @@
-// Widget de presentación: la tabla de la planilla, una fila por persona. Un clic en la fila abre su detalle.
+// Widget de presentación (reutiliza TablaDesplazable): la tabla de la planilla, una fila por persona. Un clic en la fila abre su detalle.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +6,7 @@ import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import 'planilla_api.dart';
 
+/// Tabla de la planilla: una fila por persona, sin casillas; el clic en la fila llama a `alElegir`.
 class TablaPlanilla extends StatelessWidget {
   final List<ReciboResumen> recibos;
   final void Function(ReciboResumen recibo) alElegir;
@@ -37,6 +38,7 @@ class TablaPlanilla extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TablaDesplazable(
+    mostrarCasillas: false,
     columnas: const [
       DataColumn(label: Text('Nombre')),
       DataColumn(label: Text('Cédula')),

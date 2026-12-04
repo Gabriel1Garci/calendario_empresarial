@@ -8,6 +8,7 @@ import '../tema/dialogo_protegido.dart';
 import '../tema/tema.dart';
 import 'planilla_api.dart';
 
+/// Diálogo de confirmación del cierre; se cierra con `true` si cerró o hay que recargar.
 class DialogoCerrarPlanilla extends StatefulWidget {
   final String titulo;
 

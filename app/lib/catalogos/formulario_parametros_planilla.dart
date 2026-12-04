@@ -35,6 +35,7 @@ class _FilaIsr {
   }
 }
 
+/// Formulario de los parámetros de planilla; guarda con la API de planilla.
 class FormularioParametrosPlanilla extends ConsumerStatefulWidget {
   /// Valores actuales, tal como los devolvió la API.
   final ConfiguracionPlanilla valores;

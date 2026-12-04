@@ -1,7 +1,8 @@
-// Implementación para plataformas sin navegador: aún no hay descarga de escritorio.
+// Patrón Adaptador (importación condicional) para plataformas sin navegador: aún no hay descarga de escritorio.
 
 import 'guardar_archivo.dart';
 
+/// Crea el guardador de esta plataforma (aún no disponible: lanza `UnsupportedError`).
 GuardarArchivo crearGuardarArchivo() => _GuardarArchivoNoDisponible();
 
 class _GuardarArchivoNoDisponible implements GuardarArchivo {

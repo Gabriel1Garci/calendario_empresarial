@@ -28,6 +28,7 @@ const titulosDeClase = {
 /// "B/. 440.00": el monto tal cual lo envió la API, con el prefijo de la moneda.
 String dinero(String monto) => 'B/. $monto';
 
+/// Persona con su nombre, como aparece en listas y avisos.
 class PersonaResumen {
   final int id;
   final String nombreCompleto;
@@ -42,6 +43,7 @@ class PersonaResumen {
   ];
 }
 
+/// Datos básicos de una planilla (quincena o XIII mes) para listas y encabezados.
 class PlanillaResumen {
   final int id;
 
@@ -76,6 +78,7 @@ class PlanillaResumen {
 }
 
 /// Una fila de la tabla de la planilla.
+/// Una fila de la tabla de la planilla, con montos como texto.
 class ReciboResumen {
   final PersonaResumen persona;
   final String cedula;
@@ -123,6 +126,7 @@ class ReciboResumen {
   }
 }
 
+/// Totales de la planilla completa.
 class TotalesPlanilla {
   final String ingresos;
   final String descuentos;
@@ -144,6 +148,7 @@ class TotalesPlanilla {
   );
 }
 
+/// Avisos de la planilla: quién no tiene salario, departamento o queda con neto negativo.
 class AvisosPlanilla {
   final List<PersonaResumen> sinSalario;
   final List<PersonaResumen> sinDepartamento;
@@ -167,6 +172,7 @@ class AvisosPlanilla {
   bool get hayAvisos => sinSalario.isNotEmpty || sinDepartamento.isNotEmpty || netoNegativo.isNotEmpty;
 }
 
+/// Una planilla con sus totales, avisos y una fila por persona.
 class PlanillaDetalle {
   final PlanillaResumen resumen;
   final TotalesPlanilla totales;
@@ -210,6 +216,7 @@ class OrigenRegistro {
   );
 }
 
+/// Una línea del recibo (ingreso, descuento o deducción) con los registros que la originaron.
 class LineaRecibo {
   final String clase;
 
@@ -253,6 +260,7 @@ class LineaRecibo {
   }
 }
 
+/// Un bono agregado por RRHH a una persona en una planilla en borrador.
 class Bono {
   final int id;
   final String concepto;
@@ -409,6 +417,7 @@ class ConfiguracionPlanilla {
   };
 }
 
+/// Cliente de las rutas de planilla y de sus parámetros; entrega objetos en vez de JSON suelto.
 class PlanillaApi {
   final ClienteApi _api;
 
@@ -432,27 +441,36 @@ class PlanillaApi {
   Future<PlanillaDetalle> generarDecimo(int anio, int partida) async =>
       _detalle(await _api.post('/planillas/decimo', {'anio': anio, 'partida': partida}));
 
+  /// Una planilla con todas sus filas.
   Future<PlanillaDetalle> detalle(int id) async => _detalle(await _api.get('/planillas/$id'));
 
+  /// Vuelve a calcular el borrador con los datos actuales.
   Future<PlanillaDetalle> recalcular(int id) async => _detalle(await _api.post('/planillas/$id/recalcular'));
 
+  /// Cierra la planilla: los montos quedan fijos.
   Future<PlanillaDetalle> cerrar(int id) async => _detalle(await _api.post('/planillas/$id/cerrar'));
 
+  /// El detalle de una persona en la planilla.
   Future<ReciboPlanilla> recibo(int id, int personaId) async =>
       _recibo(await _api.get('/planillas/$id/recibos/$personaId'));
 
+  /// Agrega un bono a la persona y devuelve su recibo ya recalculado.
   Future<ReciboPlanilla> agregarBono(int id, int personaId, String concepto, String monto) async =>
       _recibo(await _api.post('/planillas/$id/bonos', {'persona_id': personaId, 'concepto': concepto, 'monto': monto}));
 
+  /// Cambia concepto y monto de un bono; devuelve el recibo recalculado.
   Future<ReciboPlanilla> editarBono(int id, int bonoId, String concepto, String monto) async =>
       _recibo(await _api.put('/planillas/$id/bonos/$bonoId', {'concepto': concepto, 'monto': monto}));
 
+  /// Quita un bono; devuelve el recibo recalculado.
   Future<ReciboPlanilla> quitarBono(int id, int bonoId) async =>
       _recibo(await _api.delete('/planillas/$id/bonos/$bonoId'));
 
+  /// Los parámetros actuales de la planilla.
   Future<ConfiguracionPlanilla> parametros() async =>
       ConfiguracionPlanilla.fromJson(await _api.get('/catalogos/planilla') as Map<String, dynamic>);
 
+  /// Guarda los parámetros y devuelve los valores que quedaron.
   Future<ConfiguracionPlanilla> guardarParametros(ConfiguracionPlanilla configuracion) async =>
       ConfiguracionPlanilla.fromJson(
         await _api.put('/catalogos/planilla', configuracion.toJson()) as Map<String, dynamic>,

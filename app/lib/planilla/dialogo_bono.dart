@@ -8,6 +8,7 @@ import '../tema/dialogo_protegido.dart';
 import '../tema/tema.dart';
 import 'planilla_api.dart';
 
+/// Diálogo para agregar o editar un bono; se cierra con el recibo recalculado.
 class DialogoBono extends StatefulWidget {
   final String titulo;
   final String conceptoInicial;

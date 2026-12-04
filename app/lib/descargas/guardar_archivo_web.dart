@@ -1,4 +1,4 @@
-// Implementación para el navegador: crea un Blob, un enlace con `download` y lo pulsa.
+// Patrón Adaptador (importación condicional) sobre `package:web`: crea un Blob, un enlace con `download` y lo pulsa.
 
 import 'dart:js_interop';
 import 'dart:typed_data';
@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import 'guardar_archivo.dart';
 
+/// Crea el guardador del navegador (descarga con Blob y enlace).
 GuardarArchivo crearGuardarArchivo() => _GuardarArchivoWeb();
 
 class _GuardarArchivoWeb implements GuardarArchivo {

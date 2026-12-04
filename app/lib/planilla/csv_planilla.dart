@@ -22,6 +22,7 @@ String _celdaNumerica(String? numero) => numero ?? '';
 String _entreComillasSiHaceFalta(String texto) =>
     texto.contains(RegExp('[",\r\n]')) ? '"${texto.replaceAll('"', '""')}"' : texto;
 
+/// El CSV de la planilla como texto (BOM, coma, una fila por persona); lo guarda `GuardarArchivo`.
 String csvDePlanilla(PlanillaDetalle planilla) {
   // Solo las clases que aparecen en alguna fila, en el orden fijo de `titulosDeClase`.
   final clases = [

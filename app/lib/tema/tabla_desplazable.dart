@@ -7,7 +7,10 @@ class TablaDesplazable extends StatelessWidget {
   final List<DataColumn> columnas;
   final List<DataRow> filas;
 
-  const TablaDesplazable({super.key, required this.columnas, required this.filas});
+  /// Con `false` no se dibujan las casillas de selección aunque las filas tengan `onSelectChanged` (clic en la fila).
+  final bool mostrarCasillas;
+
+  const TablaDesplazable({super.key, required this.columnas, required this.filas, this.mostrarCasillas = true});
 
   @override
   Widget build(BuildContext context) => Card(
@@ -16,7 +19,13 @@ class TablaDesplazable extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: restricciones.maxWidth),
-          child: DataTable(columnSpacing: 28, horizontalMargin: 20, columns: columnas, rows: filas),
+          child: DataTable(
+            columnSpacing: 28,
+            horizontalMargin: 20,
+            showCheckboxColumn: mostrarCasillas,
+            columns: columnas,
+            rows: filas,
+          ),
         ),
       ),
     ),

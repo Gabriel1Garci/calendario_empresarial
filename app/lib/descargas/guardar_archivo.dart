@@ -11,4 +11,5 @@ abstract class GuardarArchivo {
   Future<void> guardar(String nombre, List<int> bytes, String tipoMime);
 }
 
+/// Punto único para guardar archivos; en el navegador usa la implementación web.
 final guardarArchivoProvider = Provider<GuardarArchivo>((ref) => crearGuardarArchivo());

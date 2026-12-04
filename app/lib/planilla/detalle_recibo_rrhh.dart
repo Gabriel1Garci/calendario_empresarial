@@ -26,6 +26,7 @@ Future<void> abrirDetalleRecibo(BuildContext context, int idPlanilla, PersonaRes
   builder: (_) => DetalleReciboRrhh(idPlanilla: idPlanilla, persona: persona),
 );
 
+/// Diálogo con el detalle de una persona en la planilla; permite cambiar bonos si es borrador.
 class DetalleReciboRrhh extends ConsumerStatefulWidget {
   final int idPlanilla;
   final PersonaResumen persona;

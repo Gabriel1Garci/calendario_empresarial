@@ -116,6 +116,16 @@ void main() {
     expect(find.text('Quitar'), findsOneWidget);
   });
 
+  testWidgets('la_tabla_no_tiene_casillas_y_un_clic_abre_un_solo_detalle', (tester) async {
+    await abrirPlanilla(tester, RedPlanilla());
+
+    expect(find.byType(Checkbox), findsNothing);
+
+    await tester.tap(find.text('Ana Pérez'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
   testWidgets('agregar_bono_recalcula', (tester) async {
     final red = RedPlanilla();
     await abrirPlanilla(tester, red);
