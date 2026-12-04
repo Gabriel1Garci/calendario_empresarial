@@ -176,5 +176,5 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 
 - [x] **Step 1: Recorrido 10:** RRHH genera una quincena pasada con registros decididos (insertados por la ayuda de QA), revisa una persona y su trazabilidad, agrega un bono, descarga el CSV, cierra; la colaboradora ve su recibo en *Mis recibos* y descarga el PDF; RRHH genera la siguiente y ve un ajuste tardío; genera un XIII de una partida pasada; Gerencia no ve *Planilla*.
 - [x] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–10), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
-- [ ] **Step 3:** documentos, casillas de la issue #7 y de la #10 (CSS e ISR del XIII, bonos sin ISR), `MEMORY.md` y PR con `Closes #7`, **sin fusionar**.
-- [ ] **Step 4: Commit** — `test(qa): recorrido 10 de planilla y documentos al día`.
+- [x] **Step 3:** documentos, casillas de la issue #7 y de la #10 (CSS e ISR del XIII, bonos sin ISR), `MEMORY.md` y PR con `Closes #7`, **sin fusionar**.
+- [x] **Step 4: Commit** — `test(qa): recorrido 10 de planilla y documentos al día`.
