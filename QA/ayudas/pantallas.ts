@@ -1033,7 +1033,7 @@ export class PantallaPlanilla {
 
   async agregarBono(concepto: string, monto: string) {
     await this.pagina.getByRole('button', { name: 'Agregar bono', exact: true }).click();
-    const dialogoBono = this.pagina.getByRole('alertdialog').filter({ hasText: 'Agregar bono' });
+    const dialogoBono = this.pagina.getByRole('alertdialog').filter({ has: this.pagina.getByRole('textbox', { name: 'Concepto' }) });
     await expect(dialogoBono).toBeVisible();
     await escribirEnCampo(this.pagina, 'Concepto', concepto, dialogoBono);
     await escribirEnCampo(this.pagina, 'Monto', monto, dialogoBono);
