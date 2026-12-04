@@ -6,14 +6,14 @@ mod comun;
 
 use axum::http::StatusCode;
 use gestio_api::roles::Rol;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 use comun::pedir;
 use comun::planilla::{
-    concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
-    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre, pagar,
-    recalcular, recibo_de, Escenario,
+    Escenario, concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
+    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre,
+    pagar, recalcular, recibo_de,
 };
 use comun::solicitudes::{persona_con_sesion, ultimo_evento};
 
@@ -249,11 +249,8 @@ async fn cerrar_sin_salario_409_con_lista(pool: MySqlPool) {
     assert_eq!(cuerpo["detalle"]["sin_salario"][0]["id"], sin_salario.0);
     assert_eq!(cuerpo["detalle"]["sin_departamento"][0]["id"], sin_dep.0);
     assert_eq!(cuerpo["detalle"]["con_bonos_sin_recibo"], json!([]));
-    let (estado_guardado,): (String,) = sqlx::query_as("SELECT estado FROM planillas WHERE id = ?")
-        .bind(id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let (estado_guardado,): (String,) =
+        sqlx::query_as("SELECT estado FROM planillas WHERE id = ?").bind(id).fetch_one(&pool).await.unwrap();
     assert_eq!(estado_guardado, "borrador");
 }
 
@@ -362,7 +359,10 @@ async fn tardio_ausencia_se_descuenta_en_la_siguiente(pool: MySqlPool) {
     assert_eq!(ajuste["quincena_origen"], "1–15 oct 2026");
     assert_eq!(ajuste["origenes"]["cantidad_registros"], 1);
     let origen = &ajuste["origenes"]["registros"][0];
-    assert_eq!((origen["tipo_registro"].as_str(), origen["registro_id"].as_u64()), (Some("incidencia"), Some(ausencia)));
+    assert_eq!(
+        (origen["tipo_registro"].as_str(), origen["registro_id"].as_u64()),
+        (Some("incidencia"), Some(ausencia))
+    );
     assert_eq!((origen["fecha"].as_str(), origen["con_efecto"].as_bool()), (Some("2026-10-09"), Some(true)));
 }
 
@@ -503,7 +503,8 @@ async fn parametros_solo_rrhh(pool: MySqlPool) {
     for cookie in [&e.colaborador.1, &e.supervisor.1, &gerencia.1, &admin.1] {
         let (estado, _) = leer(&e.app, cookie, "/api/catalogos/planilla").await;
         assert_eq!(estado, StatusCode::FORBIDDEN);
-        let (estado, _, _) = pedir(&e.app, "PUT", "/api/catalogos/planilla", Some(cookie), Some(parametros.clone())).await;
+        let (estado, _, _) =
+            pedir(&e.app, "PUT", "/api/catalogos/planilla", Some(cookie), Some(parametros.clone())).await;
         assert_eq!(estado, StatusCode::FORBIDDEN);
     }
     let (estado, _, _) = pedir(&e.app, "GET", "/api/catalogos/planilla", None, None).await;

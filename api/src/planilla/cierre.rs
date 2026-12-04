@@ -5,14 +5,14 @@
 use std::collections::HashSet;
 
 use rust_decimal::Decimal;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::configuracion::ConfiguracionPlanilla;
+use super::decimo_servicio::{partida_de, recalcular_borrador as recalcular_decimo};
 use super::modelo::{BonoFila, CambiosBono, DatosBono, PlanillaDetalle, PlanillaFila, Recibo};
 use super::presentacion::{armar_detalle, armar_recibo};
 use super::repo;
-use super::decimo_servicio::{partida_de, recalcular_borrador as recalcular_decimo};
-use super::servicio::{auditar, conflicto, exigir_borrador, recalcular_borrador, tipo_de, TipoPlanilla};
+use super::servicio::{TipoPlanilla, auditar, conflicto, exigir_borrador, recalcular_borrador, tipo_de};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
@@ -25,7 +25,12 @@ const MAXIMO_CONCEPTO: usize = 100;
 
 /// Valida el concepto (1–100 caracteres) y el monto (mayor que cero, hasta 2 decimales y que quepa en la base).
 fn validar_bono(concepto: &str, monto: Decimal) -> Result<(String, Decimal), ErrorApi> {
-    let concepto = validar_texto(concepto, MAXIMO_CONCEPTO, "concepto_invalido", "El concepto debe tener entre 1 y 100 caracteres.")?;
+    let concepto = validar_texto(
+        concepto,
+        MAXIMO_CONCEPTO,
+        "concepto_invalido",
+        "El concepto debe tener entre 1 y 100 caracteres.",
+    )?;
     let maximo = Decimal::new(999_999_999_999, 2);
     if monto <= Decimal::ZERO || monto.normalize().scale() > 2 || monto > maximo {
         return Err(ErrorApi::Validacion {
@@ -78,7 +83,8 @@ pub async fn crear_bono(
     let planilla = bloquear_borrador_para_bonos(&mut transaccion, planilla_id).await?;
     let personas = repo::personas_que_entran(&mut transaccion).await?;
     repo::recibo_de_persona(&mut transaccion, planilla_id, datos.persona_id).await?.ok_or(ErrorApi::NoEncontrado)?;
-    let bono_id = repo::insertar_bono(&mut transaccion, planilla_id, datos.persona_id, &concepto, monto, actor.id).await?;
+    let bono_id =
+        repo::insertar_bono(&mut transaccion, planilla_id, datos.persona_id, &concepto, monto, actor.id).await?;
     let recibo = recalcular_y_leer(&mut transaccion, &planilla, &personas, datos.persona_id).await?;
     let nuevo = bono_en_json(bono_id, datos.persona_id, &concepto, monto);
     auditar(&mut transaccion, actor, ip, "bono_creado", planilla_id, (None, Some(nuevo))).await?;
@@ -147,7 +153,8 @@ pub async fn cerrar(
     planilla_id: u64,
 ) -> Result<PlanillaDetalle, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
-    let planilla = repo::buscar_planilla_para_actualizar(&mut transaccion, planilla_id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let planilla =
+        repo::buscar_planilla_para_actualizar(&mut transaccion, planilla_id).await?.ok_or(ErrorApi::NoEncontrado)?;
     exigir_borrador(&planilla, "La planilla ya está cerrada.")?;
     let detalle = match tipo_de(&planilla)? {
         TipoPlanilla::Quincena => cerrar_quincena(&mut transaccion, actor, ip, &planilla).await?,
@@ -186,7 +193,10 @@ async fn cerrar_decimo(
     let personas = repo::personas_que_entran(&mut *conexion).await?;
     let (recibos, cfg) = recalcular_decimo(&mut *conexion, planilla, &personas).await?;
     if !repo::quincenas_sin_cerrar_de(&mut *conexion, &partida_de(planilla)?.quincenas()).await?.is_empty() {
-        return Err(conflicto("quincenas_sin_cerrar", "Hay quincenas de la partida sin cerrar: ciérralas antes de cerrar el XIII mes."));
+        return Err(conflicto(
+            "quincenas_sin_cerrar",
+            "Hay quincenas de la partida sin cerrar: ciérralas antes de cerrar el XIII mes.",
+        ));
     }
     sellar(conexion, actor, ip, planilla, recibos, &cfg).await
 }
@@ -214,7 +224,10 @@ async fn sellar(
 }
 
 /// 409 `faltan_datos` si alguien no tiene salario, departamento (u horario) o si un bono quedó sin recibo calculado.
-async fn verificar_que_no_falte_nada(conexion: &mut sqlx::MySqlConnection, planilla: &PlanillaFila) -> Result<(), ErrorApi> {
+async fn verificar_que_no_falte_nada(
+    conexion: &mut sqlx::MySqlConnection,
+    planilla: &PlanillaFila,
+) -> Result<(), ErrorApi> {
     let detalle = armar_detalle(&mut *conexion, planilla).await?;
     let calculados: HashSet<u64> = repo::recibos_de_planilla(&mut *conexion, planilla.id)
         .await?
@@ -234,8 +247,9 @@ async fn verificar_que_no_falte_nada(conexion: &mut sqlx::MySqlConnection, plani
     }
     Err(ErrorApi::ConflictoConDetalle {
         codigo: "faltan_datos",
-        mensaje: "Faltan datos para cerrar: revisa quién no tiene salario, departamento u horario, o tiene bonos sin recibo."
-            .into(),
+        mensaje:
+            "Faltan datos para cerrar: revisa quién no tiene salario, departamento u horario, o tiene bonos sin recibo."
+                .into(),
         detalle: json!({
             "sin_salario": sin_salario,
             "sin_departamento": sin_departamento,

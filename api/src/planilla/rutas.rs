@@ -7,9 +7,12 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 
 use super::cierre;
-use super::modelo::{CambiosBono, ConsultaPlanillas, DatosBono, PlanillaDetalle, PlanillaResumen, Recibo, SolicitudQuincena};
-use super::servicio;
-use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
+use super::modelo::{
+    CambiosBono, ConsultaPlanillas, DatosBono, PlanillaDetalle, PlanillaResumen, Recibo, SolicitudDecimo,
+    SolicitudQuincena,
+};
+use super::{decimo_servicio, servicio};
+use crate::auth::middleware::{UsuarioActual, exigir_rol, ip_cliente};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
@@ -20,6 +23,7 @@ pub fn rutas() -> Router<EstadoApp> {
     Router::new()
         .route("/api/planillas", get(listar))
         .route("/api/planillas/quincenas", post(generar_quincena))
+        .route("/api/planillas/decimo", post(generar_decimo))
         .route("/api/planillas/{id}", get(detalle))
         .route("/api/planillas/{id}/recalcular", post(recalcular))
         .route("/api/planillas/{id}/recibos/{persona_id}", get(recibo))
@@ -84,6 +88,18 @@ async fn generar_quincena(
 ) -> Result<(StatusCode, Json<PlanillaDetalle>), ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     let detalle = servicio::generar(&estado, &actual.usuario, ip_cliente(&cabeceras), solicitud).await?;
+    Ok((StatusCode::CREATED, Json(detalle)))
+}
+
+/// Genera el borrador de una partida del XIII mes; responde 201.
+async fn generar_decimo(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    actual: UsuarioActual,
+    CuerpoJson(solicitud): CuerpoJson<SolicitudDecimo>,
+) -> Result<(StatusCode, Json<PlanillaDetalle>), ErrorApi> {
+    exigir_rol(&actual, &[Rol::Rrhh])?;
+    let detalle = decimo_servicio::generar(&estado, &actual.usuario, ip_cliente(&cabeceras), solicitud).await?;
     Ok((StatusCode::CREATED, Json(detalle)))
 }
 

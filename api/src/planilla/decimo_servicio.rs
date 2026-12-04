@@ -9,27 +9,30 @@ use rust_decimal::Decimal;
 use serde_json::json;
 
 use super::configuracion::ConfiguracionPlanilla;
-use super::decimo::{calcular_decimo, DevengadoQuincena, Partida};
+use super::decimo::{DevengadoQuincena, Partida, calcular_decimo};
 use super::dias::dias_pagables;
-use super::modelo::{NuevaLinea, NuevoRecibo, PersonaPlanilla, PlanillaDetalle, PlanillaFila, SolicitudDecimo, TotalesRecibo};
+use super::modelo::{
+    NuevaLinea, NuevoRecibo, PersonaPlanilla, PlanillaDetalle, PlanillaFila, SolicitudDecimo, TotalesRecibo,
+};
 use super::presentacion::armar_detalle;
 use super::quincena::Quincena;
+use super::redondear_monto;
 use super::repo;
 use super::servicio::{auditar, conflicto, datos_faltantes, recibo_sin_calcular};
-use super::redondear_monto;
 use crate::departamentos::repo as repo_departamentos;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
 use crate::horas_extra::jornada::deducir_tipo_jornada;
-use crate::solicitudes::reglas::{con_primer_horario_desde_siempre, horario_en, HorarioVigencia};
+use crate::solicitudes::reglas::{HorarioVigencia, con_primer_horario_desde_siempre, horario_en};
 use crate::solicitudes::servicio::a_vigencias;
 use crate::usuarios::modelo::Usuario;
 
 /// Partida de una planilla del XIII mes; un dato dañado es un error interno.
 pub(super) fn partida_de(planilla: &PlanillaFila) -> Result<Partida, ErrorApi> {
-    Partida::nueva(i32::from(planilla.anio), planilla.partida.unwrap_or(0))
-        .map_err(|_| ErrorApi::Interno(anyhow::anyhow!("partida de planilla inválida: {:?} {}", planilla.partida, planilla.anio)))
+    Partida::nueva(i32::from(planilla.anio), planilla.partida.unwrap_or(0)).map_err(|_| {
+        ErrorApi::Interno(anyhow::anyhow!("partida de planilla inválida: {:?} {}", planilla.partida, planilla.anio))
+    })
 }
 
 /// Lo leído una sola vez de la base para calcular a todas las personas de una partida.
@@ -100,13 +103,18 @@ async fn recibo_de_persona(
     let horarios = con_primer_horario_desde_siempre(&a_vigencias(
         &repo_departamentos::horarios_del_departamento(&mut *conexion, departamento_id).await?,
     ));
-    let referencia = persona.fecha_ingreso.map_or(contexto.partida.inicio(), |ingreso| ingreso.max(contexto.partida.inicio()));
+    let referencia =
+        persona.fecha_ingreso.map_or(contexto.partida.inicio(), |ingreso| ingreso.max(contexto.partida.inicio()));
     let Some(horario) = horario_en(&horarios, referencia) else {
-        return Ok(Some(recibo_sin_calcular(persona, vec!["Sin horario en su departamento: no se calculó el recibo."])));
+        return Ok(Some(recibo_sin_calcular(
+            persona,
+            vec!["Sin horario en su departamento: no se calculó el recibo."],
+        )));
     };
     let configuracion = cfg.con_dias_laborables(horario.dias_laborables.len());
     let datos = DatosPersona { persona, salario, horarios: &horarios, configuracion: &configuracion };
-    let devengados: Vec<DevengadoQuincena> = contexto.quincenas.iter().map(|q| contexto.devengado_en(&datos, *q)).collect();
+    let devengados: Vec<DevengadoQuincena> =
+        contexto.quincenas.iter().map(|q| contexto.devengado_en(&datos, *q)).collect();
     if devengados.iter().map(|devengado| devengado.monto).sum::<Decimal>() <= Decimal::ZERO {
         return Ok(None);
     }
@@ -146,7 +154,9 @@ async fn calcular_y_guardar(
     cfg.validar()?;
     let contexto = cargar_contexto(&mut *conexion, partida).await?;
     let mut guardados = 0;
-    for persona in personas.iter().filter(|persona| persona.fecha_ingreso.is_none_or(|ingreso| ingreso <= partida.fin())) {
+    for persona in
+        personas.iter().filter(|persona| persona.fecha_ingreso.is_none_or(|ingreso| ingreso <= partida.fin()))
+    {
         if let Some(recibo) = recibo_de_persona(&mut *conexion, persona, &contexto, &cfg).await? {
             repo::guardar_recibo(&mut *conexion, planilla_id, &recibo).await?;
             guardados += 1;

@@ -9,9 +9,9 @@ use serde_json::Value;
 use super::configuracion::ConfiguracionPlanilla;
 use super::decimo::Partida;
 use super::modelo::{
-    AvisosPlanilla, BonoPublico, EmpresaRecibo, LineaFila, LineaPublica, Origen, OrigenFila, OrigenesPublicos, PersonaCopiada,
-    PersonaDeRecibo, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo, ReciboFila, ReciboResumen, TipoRegistro,
-    TotalesPlanilla,
+    AvisosPlanilla, BonoPublico, EmpresaRecibo, LineaFila, LineaPublica, Origen, OrigenFila, OrigenesPublicos,
+    PersonaCopiada, PersonaDeRecibo, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo, ReciboFila, ReciboResumen,
+    TipoRegistro, TotalesPlanilla,
 };
 use super::repo;
 use crate::error::ErrorApi;
@@ -31,14 +31,16 @@ pub fn resumen_de(planilla: &PlanillaFila) -> PlanillaResumen {
 
 /// Advertencias guardadas como texto JSON.
 fn advertencias_de(texto: &str) -> Result<Vec<String>, ErrorApi> {
-    serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("advertencias guardadas inválidas: {error}")))
+    serde_json::from_str(texto)
+        .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("advertencias guardadas inválidas: {error}")))
 }
 
 /// Detalle de una línea guardado como texto JSON; `None` si la columna es NULL, error interno si no se puede leer.
 fn detalle_de(texto: Option<&str>) -> Result<Option<Value>, ErrorApi> {
     texto
         .map(|texto| {
-            serde_json::from_str(texto).map_err(|error| ErrorApi::Interno(anyhow::anyhow!("detalle de línea inválido: {error}")))
+            serde_json::from_str(texto)
+                .map_err(|error| ErrorApi::Interno(anyhow::anyhow!("detalle de línea inválido: {error}")))
         })
         .transpose()
 }
@@ -86,7 +88,11 @@ pub async fn armar_detalle(
     };
     let avisos = AvisosPlanilla {
         sin_salario: filas.iter().filter(|recibo| recibo.salario_mensual.is_none()).map(persona_resumida).collect(),
-        sin_departamento: filas.iter().filter(|recibo| sin_departamento_o_sin_horario(recibo)).map(persona_resumida).collect(),
+        sin_departamento: filas
+            .iter()
+            .filter(|recibo| sin_departamento_o_sin_horario(recibo))
+            .map(persona_resumida)
+            .collect(),
         neto_negativo: filas.iter().filter(|recibo| recibo.neto < Decimal::ZERO).map(persona_resumida).collect(),
         quincenas_sin_cerrar,
     };
@@ -94,20 +100,20 @@ pub async fn armar_detalle(
         .into_iter()
         .map(|recibo| {
             Ok(ReciboResumen {
-            persona: PersonaDeRecibo {
-                id: recibo.persona_id,
-                nombre_completo: recibo.nombre_completo.clone(),
-                cedula: recibo.cedula.clone(),
-            },
-            deducciones: deducciones_de(&recibo),
-            conceptos: conceptos.remove(&recibo.id).unwrap_or_default(),
-            advertencias: advertencias_de(&recibo.advertencias)?,
-            departamento: recibo.departamento,
-            salario_mensual: recibo.salario_mensual,
-            dias_pagables: recibo.dias_pagables,
-            total_ingresos: recibo.total_ingresos,
-            total_descuentos: recibo.total_descuentos,
-            neto: recibo.neto,
+                persona: PersonaDeRecibo {
+                    id: recibo.persona_id,
+                    nombre_completo: recibo.nombre_completo.clone(),
+                    cedula: recibo.cedula.clone(),
+                },
+                deducciones: deducciones_de(&recibo),
+                conceptos: conceptos.remove(&recibo.id).unwrap_or_default(),
+                advertencias: advertencias_de(&recibo.advertencias)?,
+                departamento: recibo.departamento,
+                salario_mensual: recibo.salario_mensual,
+                dias_pagables: recibo.dias_pagables,
+                total_ingresos: recibo.total_ingresos,
+                total_descuentos: recibo.total_descuentos,
+                neto: recibo.neto,
             })
         })
         .collect::<Result<Vec<ReciboResumen>, ErrorApi>>()?;

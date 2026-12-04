@@ -160,7 +160,8 @@ impl PlanillaFila {
         match (self.tipo.as_str(), self.mes, self.mitad.as_deref()) {
             ("quincena", Some(mes), Some(mitad)) => {
                 let mitad = if mitad == "primera" { MitadMes::Primera } else { MitadMes::Segunda };
-                Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad).map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
+                Quincena::nueva(i32::from(self.anio), u32::from(mes), mitad)
+                    .map_or_else(|_| self.inicio.to_string(), |q| q.etiqueta())
             }
             _ => format!("XIII mes – {}.ª partida {}", self.partida.unwrap_or(0), self.anio),
         }

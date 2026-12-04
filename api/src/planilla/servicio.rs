@@ -2,18 +2,18 @@
 //! bloqueos, transacción y auditoría). Orden de bloqueo: planilla (`FOR UPDATE`) y luego usuarios por id ascendente.
 //! Generar no tiene planilla que bloquear: toma primero a los usuarios, así dos generaciones a la vez se turnan.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::calculo::{calcular_recibo, concepto_de_ajuste, ClaseLinea, LineaRecibo, TipoLinea};
+use super::calculo::{ClaseLinea, LineaRecibo, TipoLinea, calcular_recibo, concepto_de_ajuste};
 use super::configuracion::ConfiguracionPlanilla;
-use super::modelo::{
-    ConsultaPlanillas, NuevaLinea, NuevoRecibo, PersonaPlanilla, PlanillaDetalle, PlanillaFila, PlanillaResumen, Recibo,
-    SolicitudQuincena, TotalesRecibo,
-};
 use super::decimo_servicio;
+use super::modelo::{
+    ConsultaPlanillas, NuevaLinea, NuevoRecibo, PersonaPlanilla, PlanillaDetalle, PlanillaFila, PlanillaResumen,
+    Recibo, SolicitudQuincena, TotalesRecibo,
+};
 use super::presentacion::{armar_detalle, armar_recibo, resumen_de};
 use super::quincena::Quincena;
-use super::recolector::{datos_de_persona, AjusteConOrigenes};
+use super::recolector::{AjusteConOrigenes, datos_de_persona};
 use super::repo;
 use crate::auditoria::{self, EventoAuditoria};
 use crate::error::ErrorApi;
@@ -105,7 +105,8 @@ fn lineas_con_origenes(
         .into_iter()
         .map(|linea| {
             if linea.clase == ClaseLinea::Ajuste {
-                let (etiqueta, origenes) = por_concepto.remove(&linea.concepto).map_or((None, Vec::new()), |(e, o)| (Some(e), o));
+                let (etiqueta, origenes) =
+                    por_concepto.remove(&linea.concepto).map_or((None, Vec::new()), |(e, o)| (Some(e), o));
                 NuevaLinea { linea, origenes, quincena_origen: etiqueta }
             } else {
                 NuevaLinea { origenes: origenes.remove(&linea.clase).unwrap_or_default(), linea, quincena_origen: None }
@@ -186,7 +187,8 @@ async fn calcular_y_guardar(
     let mut bonos = repo::bonos_por_persona(&mut *conexion, planilla_id).await?;
     let mut guardados = 0;
     for persona in personas.iter().filter(|persona| persona.fecha_ingreso.is_none_or(|ingreso| ingreso <= q.fin())) {
-        let recibo = recibo_de_persona(&mut *conexion, persona, q, &cfg, bonos.remove(&persona.id).unwrap_or_default()).await?;
+        let recibo =
+            recibo_de_persona(&mut *conexion, persona, q, &cfg, bonos.remove(&persona.id).unwrap_or_default()).await?;
         repo::guardar_recibo(&mut *conexion, planilla_id, &recibo).await?;
         guardados += 1;
     }
@@ -233,7 +235,10 @@ pub async fn generar(
     }
     if let Some(ultima) = repo::inicio_de_ultima_cerrada(&mut transaccion).await? {
         if q != Quincena::de_fecha(ultima).siguiente() {
-            return Err(conflicto("no_es_la_siguiente", "Solo se puede generar la quincena siguiente a la última cerrada."));
+            return Err(conflicto(
+                "no_es_la_siguiente",
+                "Solo se puede generar la quincena siguiente a la última cerrada.",
+            ));
         }
     }
     let planilla_id = repo::insertar_quincena(&mut transaccion, q, actor.id).await?;
@@ -254,7 +259,8 @@ pub async fn recalcular(
     planilla_id: u64,
 ) -> Result<PlanillaDetalle, ErrorApi> {
     let mut transaccion = estado.pool.begin().await?;
-    let planilla = repo::buscar_planilla_para_actualizar(&mut transaccion, planilla_id).await?.ok_or(ErrorApi::NoEncontrado)?;
+    let planilla =
+        repo::buscar_planilla_para_actualizar(&mut transaccion, planilla_id).await?.ok_or(ErrorApi::NoEncontrado)?;
     exigir_borrador(&planilla, "La planilla ya está cerrada y no se puede recalcular.")?;
     let recibos = match tipo_de(&planilla)? {
         TipoPlanilla::Quincena => {
@@ -277,7 +283,10 @@ pub async fn recalcular(
 pub async fn listar(estado: &EstadoApp, consulta: ConsultaPlanillas) -> Result<Vec<PlanillaResumen>, ErrorApi> {
     if let Some(tipo) = consulta.tipo.as_deref() {
         if tipo != "quincena" && tipo != "decimo" {
-            return Err(ErrorApi::Validacion { codigo: "tipo_invalido", mensaje: "El tipo debe ser quincena o decimo.".into() });
+            return Err(ErrorApi::Validacion {
+                codigo: "tipo_invalido",
+                mensaje: "El tipo debe ser quincena o decimo.".into(),
+            });
         }
     }
     let mut conexion = estado.pool.acquire().await?;
