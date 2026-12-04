@@ -129,16 +129,16 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 - Cerrar un XIII: 409 `quincenas_sin_cerrar` si el aviso no está vacío; 409 `aun_no_se_puede_cerrar` si hoy < fin.
 - `GET /api/recibos/mios` (colaborador, supervisor, rrhh) → `[{id, planilla: {tipo, etiqueta, inicio, fin}, neto, cerrada_en}]` solo de planillas **cerradas**, recientes primero. `GET /api/recibos/{id}` → `Recibo` (mismo DTO de la Tarea 2), 404 si no es propio o la planilla no está cerrada.
 
-- [ ] **Step 1: Pruebas de integración:** `decimo_con_quincenas_cerradas` (8 × 440 → 293.33, CSS 21.27), `decimo_estima_antes_de_la_app` (marca "estimado"), `decimo_incluye_horas_extra_bonos_y_ajustes`, `decimo_no_cierra_con_quincenas_abiertas`, `decimo_cierra_y_queda_inmutable` (partida 2 de 2026), `decimo_no_admite_bonos`, `decimo_futuro_400`, `decimo_solo_rrhh`, `mis_recibos_solo_cerrados_y_propios`, `recibo_ajeno_404`, `gerencia_y_admin_no_tienen_recibos` (403).
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` y clippy.
-- [ ] **Step 5: Commit** — `feat(api): planilla del XIII mes y mis recibos`.
+- [x] **Step 1: Pruebas de integración:** `decimo_con_quincenas_cerradas` (8 × 440 → 293.33, CSS 21.27), `decimo_estima_antes_de_la_app` (marca "estimado"), `decimo_incluye_horas_extra_bonos_y_ajustes`, `decimo_no_cierra_con_quincenas_abiertas`, `decimo_cierra_y_queda_inmutable` (partida 2 de 2026), `decimo_no_admite_bonos`, `decimo_futuro_400`, `decimo_solo_rrhh`, `mis_recibos_solo_cerrados_y_propios`, `recibo_ajeno_404`, `gerencia_y_admin_no_tienen_recibos` (403).
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `cargo test` y clippy.
+- [x] **Step 5: Commit** — `feat(api): planilla del XIII mes y mis recibos`.
 
 ### Task 5: Stitch — pantallas del XIII mes (Opus)
 
 **Files:** ninguno del repo; proyecto Stitch `projects/8367461626299156801`.
 
-- [ ] **Step 1:** Generar con el sistema de diseño del proyecto (Plus Jakarta Sans, `#1B365D`, `#00A896`, bento, esquinas rectas, barra superior) **"Planilla de XIII mes – Escritorio"** (selector de partida, tarjetas de totales, aviso de quincenas sin cerrar, tabla por persona con devengado, ÷12, CSS 7.25 % y neto, botones Generar/Recalcular, Cerrar y CSV) y **"Recibo de XIII mes – Escritorio"** (encabezado de empresa y persona, tabla de las 8 quincenas con su devengado y la marca *estimado*, total ÷ 12, deducciones, neto, botón Descargar PDF). Sin ACH, QR ni MITRADEL.
-- [ ] **Step 2:** Revisar las capturas; anotar en este plan los ids de pantalla para las Tareas 6 y 7.
+- [x] **Step 1:** Generar con el sistema de diseño del proyecto (Plus Jakarta Sans, `#1B365D`, `#00A896`, bento, esquinas rectas, barra superior) **"Planilla de XIII mes – Escritorio"** (selector de partida, tarjetas de totales, aviso de quincenas sin cerrar, tabla por persona con devengado, ÷12, CSS 7.25 % y neto, botones Generar/Recalcular, Cerrar y CSV) y **"Recibo de XIII mes – Escritorio"** (encabezado de empresa y persona, tabla de las 8 quincenas con su devengado y la marca *estimado*, total ÷ 12, deducciones, neto, botón Descargar PDF). Sin ACH, QR ni MITRADEL.
+- [x] **Step 2:** Revisar las capturas; anotar en este plan los ids de pantalla para las Tareas 6 y 7.
 
 ### Task 6: Web — pantalla Planilla (RRHH), bonos, CSV y parámetros
 
@@ -166,15 +166,15 @@ QA/pruebas/10-planilla.spec.ts, QA/ayudas/*
 - `VistaRecibo` (Stitch "Recibo Digital de Pago" y "Recibo de XIII mes"): reutilizada por *Mis recibos* y por el detalle de RRHH de una planilla cerrada.
 - Pestaña **XIII mes** en Planilla: selector de partida, *Generar*, aviso de quincenas sin cerrar, tabla y *Cerrar*, *CSV* (mismas piezas de la Tarea 6, sin bonos).
 
-- [ ] **Step 1: Pruebas:** `pdf_contiene_persona_totales_y_neto` (extraer el texto del PDF o probar el modelo intermedio que se dibuja), `pdf_de_decimo_lista_las_quincenas`, `mis_recibos_lista_y_abre`, `descargar_pdf_usa_guardar_archivo`, `pestana_decimo_genera_y_avisa_quincenas_abiertas`, `vista_recibo_con_bonos_y_ajustes`, `gerencia_y_admin_sin_mis_recibos`, `sin_desbordes_a_360_y_1280_px`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `flutter test` y `flutter analyze`.
-- [ ] **Step 5: Commit** — `feat(app): XIII mes, mis recibos y recibo en PDF`.
+- [x] **Step 1: Pruebas:** `pdf_contiene_persona_totales_y_neto` (extraer el texto del PDF o probar el modelo intermedio que se dibuja), `pdf_de_decimo_lista_las_quincenas`, `mis_recibos_lista_y_abre`, `descargar_pdf_usa_guardar_archivo`, `pestana_decimo_genera_y_avisa_quincenas_abiertas`, `vista_recibo_con_bonos_y_ajustes`, `gerencia_y_admin_sin_mis_recibos`, `sin_desbordes_a_360_y_1280_px`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar. Step 4:** `flutter test` y `flutter analyze`.
+- [x] **Step 5: Commit** — `feat(app): XIII mes, mis recibos y recibo en PDF`.
 
 ### Task 8: QA de punta a punta, documentación y verificación final
 
 **Files:** Create `QA/pruebas/10-planilla.spec.ts`; Modify `QA/ayudas/*`, `QA/README.md`, `README.md`, diseño §6.6 (remitir al anexo), `MEMORY.md`.
 
-- [ ] **Step 1: Recorrido 10:** RRHH genera una quincena pasada con registros decididos (insertados por la ayuda de QA), revisa una persona y su trazabilidad, agrega un bono, descarga el CSV, cierra; la colaboradora ve su recibo en *Mis recibos* y descarga el PDF; RRHH genera la siguiente y ve un ajuste tardío; genera un XIII de una partida pasada; Gerencia no ve *Planilla*.
-- [ ] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–10), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
+- [x] **Step 1: Recorrido 10:** RRHH genera una quincena pasada con registros decididos (insertados por la ayuda de QA), revisa una persona y su trazabilidad, agrega un bono, descarga el CSV, cierra; la colaboradora ve su recibo en *Mis recibos* y descarga el PDF; RRHH genera la siguiente y ve un ajuste tardío; genera un XIII de una partida pasada; Gerencia no ve *Planilla*.
+- [x] **Step 2: Suite completa:** `.\QA\correr.ps1` (01–10), `cargo test`, clippy, `cargo deny`, `flutter test` y `flutter analyze`.
 - [ ] **Step 3:** documentos, casillas de la issue #7 y de la #10 (CSS e ISR del XIII, bonos sin ISR), `MEMORY.md` y PR con `Closes #7`, **sin fusionar**.
 - [ ] **Step 4: Commit** — `test(qa): recorrido 10 de planilla y documentos al día`.

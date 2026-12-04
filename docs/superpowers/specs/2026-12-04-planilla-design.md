@@ -120,3 +120,7 @@ En la tabla `configuracion` (clave `planilla`), editables por RRHH en **Catálog
 
 ## 7. Lo que queda al constructor
 Esquema exacto de tablas (respetando inmutabilidad y trazabilidad), nombres de endpoints, paginación de la tabla, estructura de carpetas, cómo se descarga un archivo en web detrás de una interfaz, diseño fino que Stitch no cubra.
+
+## 8. Reglas confirmadas por Gabriel (2026-12-04)
+- Las **horas extra se pagan completas** y la **tardanza y la ausencia se descuentan aparte**: nunca se compensan entre sí. Tampoco en los ajustes tardíos: un registro decidido después del cierre genera dos conceptos distintos, `ajuste_ingreso` ("Ajustes a favor") y `ajuste_descuento` ("Ajustes en contra"), sin netearlos.
+- **Todo número de planilla y de recibo se muestra con 2 decimales.**

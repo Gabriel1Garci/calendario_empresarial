@@ -34,7 +34,7 @@ Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y ho
 - RRHH usa *Organización* → *Empleados*: busca por nombre o cédula, ve el saldo de cada persona, registra su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hace ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
 - Al cancelar una vacación aprobada, los días vuelven al saldo.
 
-Las ausencias, tardanzas y horas extra ya se registran desde el menú *Registros* (Rebanada 5); la planilla llega en la siguiente rebanada.
+Las ausencias, tardanzas y horas extra se registran desde el menú *Registros* (Rebanada 5) y alimentan la planilla (Rebanada 6, más abajo).
 
 ## Quién está fuera (Rebanada 4: calendario)
 
@@ -43,6 +43,17 @@ Las ausencias, tardanzas y horas extra ya se registran desde el menú *Registros
 - Privacidad: los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo lo ven la propia persona, su supervisor asignado y RRHH. Lo decide la API: el dato ni siquiera viaja.
 - *Mi portal* trae la tarjeta *Disponibilidad de equipo* con el mes del departamento (RRHH, de toda la empresa) y el enlace *Ver calendario completo*; se actualiza sola al enviar una solicitud.
 - Si se mira un departamento concreto, los días sin cupo se marcan como llenos.
+
+## Planilla y recibos (Rebanada 6)
+
+Menú **Planilla**: *Planilla quincenal* (solo RRHH) y *Mis recibos* (colaboradores, supervisores y RRHH). Gerencia y Admin no los ven. Todo número de planilla y de recibo se muestra con 2 decimales.
+
+- **Planilla quincenal (solo RRHH):** genera una quincena ya pasada (1–15 o 16–fin de mes), con totales, avisos (sin salario, neto negativo) y la tabla por persona; al abrir una persona se ven sus líneas y, en cada una, cuántos registros la componen (*N registros*). Se puede *Recalcular* cuantas veces haga falta y agregar, editar o quitar **bonos** mientras es borrador. *Descargar CSV* baja `planilla-<inicio>.csv`. *Cerrar* (con confirmación) la deja **inmutable**.
+- **Ajustes tardíos:** si un registro se decide después del cierre, la quincena cerrada no cambia: el ajuste entra en la siguiente como *Ajustes a favor* o *Ajustes en contra*, sin compensarse. Las horas extra se pagan completas y las tardanzas y ausencias se descuentan aparte, nunca se netean.
+- **XIII mes (solo RRHH, pestaña dentro de Planilla):** tres partidas al año: 16-dic → 15-abr, 16-abr → 15-ago y 16-ago → 15-dic. Cada persona recibe lo devengado ÷ 12, con CSS 7.25 %, sin seguro educativo e ISR 0 (todo configurable). Las quincenas anteriores a la app se estiman. Descarga `planilla-xiii-<inicio>.csv`; no admite bonos.
+- **Mis recibos:** cada persona ve solo sus recibos de planillas **cerradas** y descarga el PDF `recibo-<inicio>-<cedula>.pdf`.
+- **Parámetros de planilla:** nueva sección en *Catálogos* (RRHH) con CSS, seguro educativo, tabla de ISR, XIII mes y datos de la empresa.
+- **Tardanza máxima de 6 horas:** un retraso mayor se registra como ausencia.
 
 ## Tecnologías
 
@@ -68,6 +79,8 @@ No hace falta instalar Rust: se usa dentro de Docker.
 3. Pruebas de la API:
 
        docker compose run --rm rust cargo test
+
+   Las pruebas de Rust se corren en Docker: Smart App Control de Windows bloquea los ejecutables de prueba compilados fuera de él.
 
    Revisión de estilo con clippy (la primera vez instala el componente dentro del contenedor):
 
