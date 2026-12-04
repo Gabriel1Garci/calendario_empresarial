@@ -96,3 +96,11 @@ En el XIII, la tabla usa `conceptos.decimo` (monto ÷ 12), `css`, `isr`, `neto`;
 - Mis recibos: título **"Mis recibos"**; cada fila con la etiqueta y el neto; botón **"Ver"**; en el recibo, botón **"Descargar PDF"**.
 - Catálogos: sección **"Parámetros de planilla"** con botón **"Guardar parámetros"**.
 - Archivos: `planilla-<inicio>.csv` (ej. `planilla-2026-10-01.csv`) y `recibo-<inicio>-<cedula>.pdf`.
+
+### Precisiones (2026-12-04, pedidas por QA)
+- Selectores de periodo: desplegables con etiqueta **"Año"**, **"Mes"**, **"Quincena"** (opciones *Primera quincena* / *Segunda quincena*) y, en la pestaña XIII, **"Partida"**. Los meses se muestran con su nombre (*Octubre*).
+- El detalle de una persona se abre con **clic en su fila** de la tabla.
+- Los diálogos son `AlertDialog` de Material.
+- El CSV **no** trae los conceptos de los bonos (solo su total en la columna *Bonos*). La protección contra fórmulas se prueba con texto que sí sale en el CSV: nombre o departamento.
+- Se puede generar cualquier quincena pasada como la primera (no hace falta septiembre para generar octubre).
+- Gerencia y Admin reciben 403 en `/api/planillas*`; Admin y Gerencia reciben 403 en `/api/recibos/mios`.
