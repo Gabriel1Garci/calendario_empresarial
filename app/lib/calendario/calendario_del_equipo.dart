@@ -1,6 +1,7 @@
 // Patrón Estado observable (Riverpod) con clave de caché: un provider por rango y departamento. La clave lleva
 // las fechas sin hora, así el mismo rango no se pide dos veces y la respuesta de un mes nunca se pinta en otro.
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/sesion.dart';
@@ -24,3 +25,13 @@ final calendarioDelEquipoProvider = FutureProvider.autoDispose.family<Calendario
   // Sin reintentos automáticos: un error se muestra y la persona decide si reintenta.
   retry: (_, _) => null,
 );
+
+/// Al entrar a una pantalla con calendario: si el rango ya estaba en memoria (la pantalla de la que se sale lo seguía
+/// escuchando durante la transición, y `autoDispose` no lo había soltado), se pide de nuevo tras el primer cuadro para
+/// no mostrar datos viejos. Si no estaba, la propia pantalla ya lo pidió y no se pide dos veces.
+void refrescarSiYaEstabaEnMemoria(WidgetRef ref, ClaveCalendario clave, {required bool Function() sigueMontada}) {
+  if (!ref.read(calendarioDelEquipoProvider(clave).exists)) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (sigueMontada()) ref.invalidate(calendarioDelEquipoProvider(clave));
+  });
+}

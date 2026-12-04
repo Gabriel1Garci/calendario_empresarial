@@ -210,6 +210,22 @@ pub fn horario_en(horarios: &[HorarioVigencia], fecha: NaiveDate) -> Option<&Hor
     horarios.iter().filter(|horario| horario.vigente_desde <= fecha).max_by_key(|horario| horario.vigente_desde)
 }
 
+/// Los mismos horarios con el primero rigiendo también antes de su `vigente_desde`: para registrar hechos ya ocurridos
+/// de fechas anteriores al primer horario, ese primer horario es la mejor información que hay.
+pub fn con_primer_horario_desde_siempre(horarios: &[HorarioVigencia]) -> Vec<HorarioVigencia> {
+    let primero = horarios.iter().map(|horario| horario.vigente_desde).min();
+    horarios
+        .iter()
+        .cloned()
+        .map(|mut horario| {
+            if Some(horario.vigente_desde) == primero {
+                horario.vigente_desde = NaiveDate::MIN;
+            }
+            horario
+        })
+        .collect()
+}
+
 /// Un día ocupa cupo si es laborable según el horario vigente ese día y no es feriado.
 pub fn es_dia_de_cupo(horarios: &[HorarioVigencia], feriados: &HashSet<NaiveDate>, fecha: NaiveDate) -> bool {
     if feriados.contains(&fecha) {
@@ -441,6 +457,20 @@ mod pruebas {
             fecha_fin: f(fin),
             franjas: franjas.iter().map(|franja| h(franja)).collect(),
         }
+    }
+
+    #[test]
+    fn el_primer_horario_rige_tambien_antes_de_su_fecha() {
+        let horarios = [
+            vigencia("2026-03-01", lun_vie(), "08:00", "17:00"),
+            vigencia("2026-06-01", lun_a_sab(), "07:00", "15:00"),
+        ];
+        assert!(horario_en(&horarios, f("2026-02-01")).is_none());
+        let extendidos = con_primer_horario_desde_siempre(&horarios);
+        assert_eq!(horario_en(&extendidos, f("2026-02-01")).unwrap().entrada, h("08:00"));
+        assert_eq!(horario_en(&extendidos, f("2026-04-01")).unwrap().entrada, h("08:00"));
+        assert_eq!(horario_en(&extendidos, f("2026-06-01")).unwrap().entrada, h("07:00"));
+        assert!(con_primer_horario_desde_siempre(&[]).is_empty());
     }
 
     #[test]

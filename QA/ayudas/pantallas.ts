@@ -73,10 +73,18 @@ export class PantallaInicio {
   /** Pantallas de configuración que el menú agrupa bajo el desplegable "Organización". */
   static readonly entradasDeOrganizacion = ['Departamentos', 'Feriados', 'Catálogos', 'Empleados'];
 
-  /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización". */
+  /** Pantallas que el menú agrupa bajo el desplegable "Registros". */
+  static readonly entradasDeRegistros = ['Ausencias y tardanzas', 'Horas extra'];
+
+  /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización", y Ausencias y tardanzas y Horas extra dentro de "Registros". */
   async irA(nombre: string) {
-    if (PantallaInicio.entradasDeOrganizacion.includes(nombre)) {
-      await this.menu('Organización').click();
+    const grupo = PantallaInicio.entradasDeOrganizacion.includes(nombre)
+      ? 'Organización'
+      : PantallaInicio.entradasDeRegistros.includes(nombre)
+        ? 'Registros'
+        : null;
+    if (grupo) {
+      await this.menu(grupo).click();
       await this.pagina.getByRole('menuitem', { name: nombre, exact: true }).click();
       return;
     }
@@ -538,6 +546,206 @@ export class PantallaAprobaciones {
     if (opciones.sinGoce) await this.dialogo.getByRole('switch', { name: 'Con goce de sueldo' }).click();
     await this.dialogo.getByRole('button', { name: 'Aprobar', exact: true }).click();
     await expect(this.dialogo).toHaveCount(0);
+  }
+}
+
+/** Las pestañas de Aprobaciones con su contador ("Horas extra (1)"), y las bandejas de horas extra y de ausencias y tardanzas. */
+export class PestanasDeAprobaciones {
+  constructor(private readonly pagina: Page) {}
+
+  private pestana(nombre: string) {
+    return this.pagina.getByRole('tab', { name: new RegExp(`^${nombre}`) });
+  }
+
+  async esperarPestanas(nombres: string[]) {
+    await expect(this.pagina.getByRole('tab')).toHaveCount(nombres.length);
+    for (const nombre of nombres) await expect(this.pestana(nombre)).toBeVisible();
+  }
+
+  /** La pestaña muestra su contador: "Horas extra (2)". */
+  async esperarContador(nombre: string, cantidad: number) {
+    await expect(this.pagina.getByRole('tab', { name: new RegExp(`^${nombre} \\(${cantidad}\\)`) })).toBeVisible();
+  }
+
+  async abrir(nombre: string) {
+    await this.pestana(nombre).click();
+  }
+
+  /** Fila de la bandeja de esa persona (con un fragmento del horario o de la fecha para distinguir sus registros). */
+  fila(persona: string, detalle: string | RegExp = '') {
+    return this.pagina.getByRole('row').filter({ hasText: persona }).filter({ hasText: detalle });
+  }
+
+  async esperarFila(persona: string, detalle: string | RegExp = '') {
+    await expect(this.fila(persona, detalle)).toBeVisible();
+  }
+
+  async esperarSinFila(persona: string, detalle: string | RegExp = '') {
+    await expect(this.fila(persona, detalle)).toHaveCount(0);
+  }
+
+  /** Abre el diálogo de la acción de la fila, la confirma con el botón del diálogo y espera que se cierre. */
+  async decidir(persona: string, detalle: string | RegExp, accion: string, confirmar = accion) {
+    await this.fila(persona, detalle).getByRole('button', { name: accion, exact: true }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await expect(dialogo).toBeVisible();
+    await dialogo.getByRole('button', { name: confirmar, exact: true }).click();
+    await expect(dialogo).toHaveCount(0);
+  }
+
+  /** Rechaza horas extra: abre el diálogo, escribe el motivo y confirma. */
+  async rechazar(persona: string, detalle: string | RegExp, motivo: string) {
+    await this.fila(persona, detalle).getByRole('button', { name: 'Rechazar', exact: true }).click();
+    const dialogo = this.pagina.getByRole('alertdialog');
+    await expect(dialogo).toBeVisible();
+    await escribirEnCampo(this.pagina, 'Motivo', motivo, dialogo);
+    await dialogo.getByRole('button', { name: 'Rechazar', exact: true }).click();
+    await expect(dialogo).toHaveCount(0);
+  }
+}
+
+/** El diálogo "Desglose de horas extra": tabla de tramos con su fila de total. */
+export class DialogoDesgloseDeHorasExtra {
+  constructor(private readonly pagina: Page) {}
+
+  /** Abre el diálogo con el botón "Ver desglose" de la fila indicada. */
+  static async abrirDesde(pagina: Page, fila: Locator): Promise<DialogoDesgloseDeHorasExtra> {
+    await fila.getByRole('button', { name: 'Ver desglose' }).click();
+    // El título del diálogo no llega al árbol de accesibilidad (solo la tabla y "Cerrar"): se espera al diálogo mismo.
+    await expect(pagina.getByRole('dialog')).toBeVisible();
+    return new DialogoDesgloseDeHorasExtra(pagina);
+  }
+
+  /** Alguna fila del desglose contiene todos esos textos (por ejemplo "Nocturno", "1.50"). */
+  async esperarFila(...fragmentos: (string | RegExp)[]) {
+    let fila = this.pagina.getByRole('row');
+    for (const fragmento of fragmentos) fila = fila.filter({ hasText: fragmento });
+    await expect(fila.first()).toBeVisible();
+  }
+
+  async esperarTexto(contenido: string | RegExp) {
+    await expect(texto(this.pagina, contenido)).toBeVisible();
+  }
+
+  async cerrar() {
+    await this.pagina.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(this.pagina.getByRole('dialog')).toHaveCount(0);
+  }
+}
+
+/** Pantalla "Ausencias y tardanzas" (menú Registros): formulario de registro e historial. */
+export class PantallaIncidencias {
+  private readonly selector: SelectorDeFecha;
+
+  constructor(private readonly pagina: Page) {
+    this.selector = new SelectorDeFecha(pagina);
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Ausencias y tardanzas');
+    await expect(texto(this.pagina, 'Nuevo registro')).toBeVisible();
+    await expect(texto(this.pagina, 'Mis registros')).toBeVisible();
+  }
+
+  async elegirTipo(tipo: 'Ausencia' | 'Tardanza') {
+    await this.pagina.getByRole('button', { name: tipo, exact: true }).or(this.pagina.getByRole('radio', { name: tipo, exact: true })).first().click();
+  }
+
+  private async elegirFecha(campo: string, fecha: Date) {
+    await this.pagina.getByLabel(campo, { exact: true }).click();
+    await this.selector.elegirDia(fecha);
+  }
+
+  /** RRHH: registra para otro empleado (lo busca por cédula). */
+  async registrarPara(cedula: string, nombreCompleto: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Registrar para', 'Otro empleado');
+    await escribirEnCampo(this.pagina, 'Buscar empleado', cedula);
+    await this.pagina.getByText(nombreCompleto).or(this.pagina.getByLabel(new RegExp(nombreCompleto))).first().click();
+    await expect(texto(this.pagina, `Registrando para ${nombreCompleto}`)).toBeVisible();
+  }
+
+  async elegirDecision(decision: 'Justificada' | 'Injustificada') {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Decisión', decision);
+  }
+
+  /** Llena una ausencia de un solo día con un motivo escrito en "Otro". */
+  async llenarAusencia(dia: Date, motivoOtro: string) {
+    await this.elegirTipo('Ausencia');
+    await this.elegirFecha('Fecha de inicio', dia);
+    await this.elegirMotivoOtro(motivoOtro);
+  }
+
+  async llenarTardanza(dia: Date, horaDeLlegada: string, motivoOtro: string) {
+    await this.elegirTipo('Tardanza');
+    await this.elegirFecha('Fecha', dia);
+    await escribirEnCampo(this.pagina, 'Hora de llegada (HH:MM)', horaDeLlegada);
+    await this.elegirMotivoOtro(motivoOtro);
+  }
+
+  private async elegirMotivoOtro(motivoOtro: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Motivo', 'Otro');
+    await escribirEnCampo(this.pagina, 'Describe el motivo', motivoOtro);
+  }
+
+  async registrar() {
+    await this.pagina.getByRole('button', { name: 'Registrar', exact: true }).click();
+  }
+
+  async esperarMensaje(mensaje: string | RegExp) {
+    await expect(texto(this.pagina, mensaje)).toBeVisible();
+  }
+
+  /** Fila del historial con ese tipo y esas fechas ("Ausencia", "27/11/2026"). */
+  fila(tipo: string, fechas: string) {
+    return this.pagina.getByRole('row').filter({ hasText: tipo }).filter({ hasText: fechas });
+  }
+
+  async esperarEstado(tipo: string, fechas: string, estado: string | RegExp) {
+    await expect(this.fila(tipo, fechas)).toContainText(estado);
+  }
+}
+
+/** Pantalla "Horas extra" (menú Registros): formulario de registro e historial con el desglose. */
+export class PantallaHorasExtra {
+  private readonly selector: SelectorDeFecha;
+
+  constructor(private readonly pagina: Page) {
+    this.selector = new SelectorDeFecha(pagina);
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Horas extra');
+    await expect(texto(this.pagina, 'Nuevo registro')).toBeVisible();
+    await expect(texto(this.pagina, 'Mis registros')).toBeVisible();
+  }
+
+  async llenar(dia: Date, inicio: string, fin: string, comentario?: string) {
+    await this.pagina.getByLabel('Fecha', { exact: true }).click();
+    await this.selector.elegirDia(dia);
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Hora de inicio', inicio);
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Hora de fin', fin);
+    if (comentario) await escribirEnCampo(this.pagina, 'Comentario (opcional)', comentario);
+  }
+
+  async esperarTotal(total: string) {
+    await expect(texto(this.pagina, `Total: ${total}`)).toBeVisible();
+  }
+
+  async registrar() {
+    await this.pagina.getByRole('button', { name: 'Registrar', exact: true }).click();
+  }
+
+  async esperarMensaje(mensaje: string | RegExp) {
+    await expect(texto(this.pagina, mensaje)).toBeVisible();
+  }
+
+  /** Fila del historial con esa fecha ("27/11/2026"). */
+  fila(fecha: string) {
+    return this.pagina.getByRole('row').filter({ hasText: fecha });
+  }
+
+  async esperarEstado(fecha: string, estado: string | RegExp) {
+    await expect(this.fila(fecha)).toContainText(estado);
   }
 }
 

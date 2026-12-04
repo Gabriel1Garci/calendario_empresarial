@@ -30,7 +30,7 @@ class MapaPorFecha<V> extends MapBase<DateTime, V> {
   V? remove(Object? clave) => clave is DateTime ? _datos.remove(soloFecha(clave)) : null;
 }
 
-/// Una persona fuera de la oficina; `tipoPermiso` es el nombre del tipo y solo llega si quien consulta puede verlo.
+/// Un evento del calendario (vacaciones, permiso, ausencia, tardanza u horas extra) de una persona; `tipoPermiso` es el nombre del tipo y solo llega si quien consulta puede verlo.
 class EventoCalendario {
   final String tipo;
   final int personaId;
@@ -40,6 +40,9 @@ class EventoCalendario {
   final String? horaInicio;
   final String? horaFin;
   final String? tipoPermiso;
+
+  /// Motivo de una ausencia o tardanza; solo llega a quien puede verlo.
+  final String? motivo;
   final bool esMio;
 
   const EventoCalendario({
@@ -51,6 +54,7 @@ class EventoCalendario {
     this.horaInicio,
     this.horaFin,
     this.tipoPermiso,
+    this.motivo,
     required this.esMio,
   });
 
@@ -65,6 +69,7 @@ class EventoCalendario {
       horaInicio: json['hora_inicio'] as String?,
       horaFin: json['hora_fin'] as String?,
       tipoPermiso: tipoPermiso?['nombre'] as String?,
+      motivo: json['motivo'] as String?,
       esMio: json['es_mio'] as bool,
     );
   }

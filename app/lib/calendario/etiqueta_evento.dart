@@ -10,6 +10,7 @@ import 'estilo_evento.dart';
 String textoEventoPropio(EventoCalendario evento) => switch (evento.tipo) {
   'vacaciones' => 'Mis vacaciones',
   'permiso_dia' || 'permiso_horas' => 'Mi permiso',
+  'horas_extra' => 'Mis horas extra',
   _ => 'Mi ${estiloDeTipo(evento.tipo).etiqueta.toLowerCase()}',
 };
 

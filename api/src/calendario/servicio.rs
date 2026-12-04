@@ -1,12 +1,15 @@
-//! Patrón Capa de servicio: junta las listas de eventos (hoy solo solicitudes aprobadas), aplica el alcance y la
+//! Patrón Capa de servicio: junta las listas de eventos (solicitudes aprobadas, ausencias y tardanzas decididas, horas extra confirmadas), aplica el alcance y la
 //! privacidad por rol y entrega cada evento con las fechas que ocupa ya calculadas. Solo lectura: no bloquea ni audita.
 
 use chrono::NaiveDate;
 
 use crate::calendario::modelo::{
-    Calendario, ConsultaCalendario, DiaDelCalendario, EventoDelCalendario, FeriadoDelCalendario, SolicitudAprobada,
+    Calendario, ConsultaCalendario, DiaDelCalendario, EventoDelCalendario, FeriadoDelCalendario, HorasExtraConfirmadas,
+    IncidenciaDecidida, SolicitudAprobada,
 };
-use crate::calendario::reglas::{alcance, fechas_visibles, ve_tipo_de_permiso, Alcance};
+use crate::calendario::reglas::{
+    alcance, fechas_visibles, ve_registro, ve_tipo_de_permiso, Alcance, TipoEvento,
+};
 use crate::calendario::repo;
 use crate::departamentos::modelo::Departamento;
 use crate::departamentos::reglas::hora_a_texto;
@@ -59,6 +62,8 @@ pub async fn calendario(estado: &EstadoApp, actor: &Usuario, consulta: ConsultaC
             armar_evento(actor, fila, cupo, desde, hasta)
         })
         .collect();
+    eventos.extend(eventos_de_incidencias(&mut conexion, actor, &alcance, desde, hasta).await?);
+    eventos.extend(eventos_de_horas_extra(&mut conexion, actor, &alcance, desde, hasta).await?);
     ordenar_eventos(&mut eventos);
     let departamento = departamento.map(|departamento| DepartamentoResumen { id: departamento.id, nombre: departamento.nombre });
     Ok(Calendario { departamento, feriados, dias, eventos })
@@ -96,13 +101,14 @@ fn armar_evento(
         _ => None,
     };
     Some(EventoDelCalendario {
-        tipo: fila.tipo,
+        tipo: TipoEvento::from(fila.tipo),
         persona: PersonaResumen { id: fila.solicitante_id, nombre_completo: fila.solicitante_nombre },
         departamento: DepartamentoResumen { id: fila.departamento_id, nombre: fila.departamento_nombre },
         fechas,
         hora_inicio: fila.hora_inicio.map(hora_a_texto),
         hora_fin: fila.hora_fin.map(hora_a_texto),
         tipo_permiso,
+        motivo: None,
         es_mio,
     })
 }
@@ -115,4 +121,93 @@ fn ordenar_eventos(eventos: &mut [EventoDelCalendario]) {
             .then_with(|| a.hora_inicio.cmp(&b.hora_inicio))
             .then_with(|| a.persona.nombre_completo.cmp(&b.persona.nombre_completo))
     });
+}
+
+/// Ausencias y tardanzas decididas como eventos para `actor`, con una consulta para los registros y otra para los días.
+async fn eventos_de_incidencias(
+    conexion: &mut sqlx::MySqlConnection,
+    actor: &Usuario,
+    alcance: &Alcance,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Vec<EventoDelCalendario>, ErrorApi> {
+    let filas = repo::incidencias_decididas_entre(conexion, alcance, actor.id, desde, hasta).await?;
+    let ids_de_ausencias: Vec<u64> = filas.iter().filter(|fila| fila.tipo == "ausencia").map(|fila| fila.id).collect();
+    let dias = repo::dias_de_ausencias(conexion, &ids_de_ausencias, desde, hasta).await?;
+    Ok(filas
+        .into_iter()
+        .filter_map(|fila| {
+            let dias_de_la_ausencia = dias.get(&fila.id).cloned().unwrap_or_default();
+            armar_evento_de_incidencia(actor, fila, dias_de_la_ausencia)
+        })
+        .collect())
+}
+
+/// Convierte una ausencia o tardanza en evento; `None` si `actor` no puede verla o no cae en la ventana.
+fn armar_evento_de_incidencia(actor: &Usuario, fila: IncidenciaDecidida, dias_de_la_ausencia: Vec<NaiveDate>) -> Option<EventoDelCalendario> {
+    let es_mio = fila.persona_id == actor.id;
+    let es_su_supervisor = fila.supervisor_id == Some(actor.id);
+    let (tipo, fechas, hora_inicio, hora_fin) = match (fila.tipo.as_str(), fila.hora_inicio, fila.hora_llegada) {
+        ("tardanza", Some(inicio), Some(llegada)) => {
+            // La tardanza es de un solo día: su fecha ya cae en la ventana porque el repositorio filtró por ella.
+            (TipoEvento::Tardanza, vec![fila.fecha_inicio], Some(hora_a_texto(inicio)), Some(hora_a_texto(llegada)))
+        }
+        ("ausencia", _, _) => (TipoEvento::Ausencia, dias_de_la_ausencia, None, None),
+        _ => return None,
+    };
+    if fechas.is_empty() || !ve_registro(tipo, actor.rol, es_mio, es_su_supervisor) {
+        return None;
+    }
+    let motivo = if ve_tipo_de_permiso(actor.rol, es_mio, es_su_supervisor) { fila.motivo } else { None };
+    Some(EventoDelCalendario {
+        tipo,
+        persona: PersonaResumen { id: fila.persona_id, nombre_completo: fila.persona_nombre },
+        departamento: DepartamentoResumen { id: fila.departamento_id, nombre: fila.departamento_nombre },
+        fechas,
+        hora_inicio,
+        hora_fin,
+        tipo_permiso: None,
+        motivo,
+        es_mio,
+    })
+}
+
+/// Horas extra confirmadas como eventos para `actor`, con una consulta para los registros y otra para las fechas de sus tramos.
+async fn eventos_de_horas_extra(
+    conexion: &mut sqlx::MySqlConnection,
+    actor: &Usuario,
+    alcance: &Alcance,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<Vec<EventoDelCalendario>, ErrorApi> {
+    let filas = repo::horas_extra_confirmadas_entre(conexion, alcance, actor.id, desde, hasta).await?;
+    let ids: Vec<u64> = filas.iter().map(|fila| fila.id).collect();
+    let fechas = repo::fechas_de_tramos(conexion, &ids, desde, hasta).await?;
+    Ok(filas
+        .into_iter()
+        .filter_map(|fila| {
+            let fechas_del_registro = fechas.get(&fila.id).cloned().unwrap_or_default();
+            armar_evento_de_horas_extra(actor, fila, fechas_del_registro)
+        })
+        .collect())
+}
+
+/// Convierte unas horas extra en evento (horas del registro completo); `None` si `actor` no puede verlas.
+fn armar_evento_de_horas_extra(actor: &Usuario, fila: HorasExtraConfirmadas, fechas: Vec<NaiveDate>) -> Option<EventoDelCalendario> {
+    let es_mio = fila.persona_id == actor.id;
+    let es_su_supervisor = fila.supervisor_id == Some(actor.id);
+    if fechas.is_empty() || !ve_registro(TipoEvento::HorasExtra, actor.rol, es_mio, es_su_supervisor) {
+        return None;
+    }
+    Some(EventoDelCalendario {
+        tipo: TipoEvento::HorasExtra,
+        persona: PersonaResumen { id: fila.persona_id, nombre_completo: fila.persona_nombre },
+        departamento: DepartamentoResumen { id: fila.departamento_id, nombre: fila.departamento_nombre },
+        fechas,
+        hora_inicio: Some(hora_a_texto(fila.inicio.time())),
+        hora_fin: Some(hora_a_texto(fila.fin.time())),
+        tipo_permiso: None,
+        motivo: None,
+        es_mio,
+    })
 }

@@ -16,6 +16,8 @@ pub enum ErrorApi {
     Csrf,
     #[error("prohibido")]
     Prohibido,
+    #[error("prohibido: {mensaje}")]
+    ProhibidoCon { codigo: &'static str, mensaje: String },
     #[error("debe cambiar la contraseña")]
     DebeCambiarContrasena,
     #[error("no encontrado")]
@@ -52,6 +54,7 @@ impl ErrorApi {
                 "credenciales_invalidas",
                 "Correo o contraseña incorrectos.".into(),
             ),
+            ErrorApi::ProhibidoCon { codigo, mensaje } => (StatusCode::FORBIDDEN, codigo, mensaje.clone()),
             ErrorApi::Csrf => (StatusCode::FORBIDDEN, "csrf", "Petición rechazada por seguridad (falta X-Gestio).".into()),
             ErrorApi::Prohibido => (StatusCode::FORBIDDEN, "prohibido", "No tiene permiso para hacer esto.".into()),
             ErrorApi::DebeCambiarContrasena => (

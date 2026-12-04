@@ -107,6 +107,10 @@ Cada usuario tiene **un solo rol**. [Propuesta]
 - No se puede pedir **permiso** (por horas o de día) en un día no laborable del colaborador según su horario base ni en un feriado.
 - Las **horas extra** deben estar **fuera** del horario de ese día o en un día no laborable o feriado.
 - Motivo **obligatorio** al rechazar. El solicitante lo ve.
+- **Plazo de los registros posteriores** (ausencia, tardanza, horas extra) [Propuesta, 2026-11-29]: hechos ya ocurridos, hasta 60 días atrás y nunca antes de la fecha de ingreso. Una ausencia abarca como máximo 31 días calendario y cuenta solo los días laborables no feriados. Una persona no puede tener dos incidencias el mismo día.
+- **Minutos de tardanza** [Propuesta, 2026-11-29]: los calcula el servidor desde la entrada, menos lo que cubran los permisos por horas aprobados (al inicio o a mitad).
+- **Horas extra** las registran colaborador y supervisor; RRHH no. [Propuesta, 2026-11-29]
+- **Fechas anteriores al primer horario del departamento:** para estos registros rige ese primer horario (si no, un departamento recién creado no podría registrar nada pasado). [Propuesta, 2026-11-29]
 
 ### 6.2 Flujo y estados (vacaciones y permisos)
 
@@ -129,6 +133,10 @@ Aprobada ── el solicitante o RRHH cancela, antes de la fecha de inicio ─�
 **Horas extra:** `Pendiente supervisor → (aprueba) → Pendiente RRHH → Confirmada`, o `Rechazada` (con motivo) en cualquiera de los dos niveles. Las de un supervisor van directo a RRHH. La app calcula sola el recargo de cada tramo (§6.6), y el supervisor y RRHH ven el desglose al aprobar. [Decidido]
 
 **Ausencias y tardanzas:** `Registrada → Justificada | Injustificada` (lo decide RRHH). El supervisor las ve en su departamento pero no decide. [Decidido]
+
+Nadie decide sobre un registro propio; lo que RRHH registra (también lo suyo) queda ya validado y auditado. Al confirmar unas horas extra se congelan las horas y los factores de cada tramo. Los topes del art. 36 cuentan lo ya confirmado de la semana, así que el exceso recae en lo que se confirma después. Al confirmar se vuelve a comprobar que las horas sigan fuera del horario (pudo cambiar un feriado o el horario). [Propuesta, 2026-11-29]
+
+**Límites conocidos** [2026-11-29]: si la única persona de RRHH tiene un registro propio pendiente, el Admin debe dar el rol RRHH a otra para que lo decida; no hay historial de departamentos, así que un hecho anterior a una mudanza se registra con el departamento actual.
 
 ### 6.3 Cupos por departamento [Decidido]
 
@@ -249,6 +257,7 @@ Quincenas: **1–15** y **16–fin de mes**.
 
 - **Permiso de día completo en un rango con días no laborables o feriados:** esos días se saltan. No cuentan como permiso, no ocupan cupo y, si es sin goce, no se descuentan.
 - **Ausencia o tardanza en un día con vacaciones o permiso de día aprobados:** el servidor la rechaza, porque ya está cubierta. Una tardanza en un día con permiso por horas aprobado al inicio de la jornada también se rechaza si queda dentro del permiso.
+- **Al revés también:** no se puede pedir ni aprobar una solicitud sobre un día con ausencia o tardanza registrada (ni un permiso por horas que se cruce con los minutos de la tardanza), para no pagar o descontar dos veces. [Propuesta, 2026-11-29]
 - **Cambio del horario base:** se aplica desde la fecha del cambio. Los registros ya aprobados no se tocan.
 - **Cambio de departamento de una persona:** sus solicitudes **pendientes** pasan a **Devuelta**, con el aviso "Cambiaste de departamento; vuelve a enviarla". Las **aprobadas** siguen contando en el departamento original (regla 12 de §6.3).
 - **Cambio de supervisor de un departamento:** la bandeja se calcula por departamento, así que las solicitudes en "Pendiente supervisor" pasan a la bandeja del nuevo supervisor. No hay que mover nada.
@@ -291,6 +300,7 @@ Reglas del calendario [Decidido por Gabriel, 2026-11-29]:
 - **Privacidad del motivo:** los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo (tipo de permiso) lo ven la propia persona, su supervisor asignado al departamento (tener el rol Supervisor no basta) y RRHH. El comentario y el goce de sueldo no salen para nadie. La privacidad la aplica la API, no solo la web.
 - **Vacaciones** se pintan todos los días calendario del rango, también fines de semana y feriados, porque así se descuentan (§6.4). Los permisos, solo en los días que ocupan cupo.
 - **Admin** no tiene calendario: no pide ni aprueba días.
+- **Ausencias, tardanzas y horas extra:** aparecen cuando RRHH las validó o confirmó. Los compañeros ven *Ausencia*, sin motivo ni decisión; las tardanzas y horas extra solo las ven la propia persona, su supervisor asignado, RRHH y Gerencia. [Decidido por Gabriel, 2026-11-29]
 
 ## 8. Panel de Gerencia [Propuesta]
 

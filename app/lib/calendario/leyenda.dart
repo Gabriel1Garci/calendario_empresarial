@@ -1,5 +1,5 @@
-// Widget de presentación: la leyenda de colores (Vacaciones, Permiso, Feriado y, con un departamento a la vista, Día lleno).
-// Ausencia, tardanza y horas extra se agregan cuando existan datos (rebanada 5).
+// Widget de presentación: la leyenda de colores (Vacaciones, Permiso, Ausencia, Tardanza, Horas extra, Feriado y,
+// con un departamento a la vista, Día lleno).
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,7 +18,7 @@ class Leyenda extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final tipo in ['vacaciones', 'permiso_dia', 'feriado']) _ItemLeyenda.deTipo(estiloDeTipo(tipo)),
+        for (final tipo in ['vacaciones', 'permiso_dia', 'ausencia', 'tardanza', 'horas_extra', 'feriado']) _ItemLeyenda.deTipo(estiloDeTipo(tipo)),
         if (conDiaLleno)
           const _ItemLeyenda(
             texto: 'Día lleno',

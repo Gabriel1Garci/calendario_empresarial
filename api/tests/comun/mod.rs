@@ -115,3 +115,4 @@ pub async fn pedir_desde(
     (estado, cabeceras, json)
 }
 pub mod solicitudes;
+pub mod registros;

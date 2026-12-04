@@ -11,6 +11,8 @@ use crate::calendario::rutas as rutas_calendario;
 use crate::catalogos::rutas as rutas_catalogos;
 use crate::departamentos::rutas as rutas_departamentos;
 use crate::feriados::rutas as rutas_feriados;
+use crate::horas_extra::rutas as rutas_horas_extra;
+use crate::incidencias::rutas as rutas_incidencias;
 use crate::saldo::rutas as rutas_saldo;
 use crate::solicitudes::rutas as rutas_solicitudes;
 use crate::usuarios::rutas as rutas_usuarios;
@@ -27,6 +29,8 @@ pub fn construir_app(estado: EstadoApp) -> Router {
         .merge(rutas_solicitudes::rutas())
         .merge(rutas_saldo::rutas())
         .merge(rutas_calendario::rutas())
+        .merge(rutas_incidencias::rutas())
+        .merge(rutas_horas_extra::rutas())
         .fallback(ruta_no_encontrada)
         .method_not_allowed_fallback(metodo_no_permitido)
         .layer(middleware::from_fn(csrf))

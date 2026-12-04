@@ -14,7 +14,8 @@ use crate::fechas::hoy_en_panama;
 use crate::feriados::repo as repo_feriados;
 use crate::roles::Rol;
 use crate::solicitudes::aprobaciones::{
-    aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, departamento_de_la_solicitud, primera_unidad_llena_del_departamento,
+    aprobar_en_transaccion, bloquear_solicitud_con_su_departamento, departamento_de_la_solicitud,
+    primera_unidad_llena_del_departamento, verificar_sin_incidencias,
 };
 use crate::solicitudes::bitacora::auditar;
 use crate::solicitudes::modelo::{
@@ -164,8 +165,8 @@ async fn preparar_datos(
     Ok(DatosSolicitud { tipo, tipo_permiso_id, con_goce, fecha_inicio, fecha_fin, hora_inicio, hora_fin, comentario, unidades })
 }
 
-/// Comprueba que la persona no tenga otra solicitud activa que se cruce (409) y que ningún día o franja
-/// pedido esté lleno en el departamento (409 `dia_no_disponible`).
+/// Comprueba que la persona no tenga una ausencia o tardanza que se cruce (409 `ausencia_registrada`), que no tenga otra
+/// solicitud activa que se cruce (409) y que ningún día o franja pedido esté lleno (409 `dia_no_disponible`).
 async fn verificar_que_se_puede_pedir(
     conexion: &mut sqlx::MySqlConnection,
     solicitante_id: u64,
@@ -179,6 +180,15 @@ async fn verificar_que_se_puede_pedir(
         fecha_fin: datos.fecha_fin,
         franjas: datos.unidades.iter().filter_map(|unidad| unidad.franja).collect(),
     };
+    verificar_sin_incidencias(
+        &mut *conexion,
+        solicitante_id,
+        datos.tipo,
+        (datos.fecha_inicio, datos.fecha_fin),
+        &datos.unidades,
+        datos.hora_inicio.zip(datos.hora_fin),
+    )
+    .await?;
     let existentes =
         repo::activas_de_persona_entre(&mut *conexion, solicitante_id, datos.fecha_inicio, datos.fecha_fin, excluir).await?;
     if se_superpone(&nueva, &existentes) {

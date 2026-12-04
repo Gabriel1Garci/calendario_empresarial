@@ -10,6 +10,7 @@ use serde::{Serialize, Serializer};
 
 use super::jornada::{periodo_de_hora, Periodo, TipoJornada, HORA_INICIO_PERIODO_DIURNO, HORA_INICIO_PERIODO_NOCTURNO};
 use super::recargos::ConfiguracionRecargos;
+use crate::solicitudes::reglas::{horario_en, HorarioVigencia};
 use crate::error::ErrorApi;
 
 /// Duración máxima de un solo registro de horas extra.
@@ -23,19 +24,26 @@ pub enum TipoDia {
     Feriado,
 }
 
-/// Días laborables y feriados del departamento, para saber qué tipo de día es cada fecha.
+/// Horarios (con su vigencia) y feriados del departamento, para saber qué horario y qué tipo de día es cada fecha.
 #[derive(Debug, Clone, Default)]
 pub struct CalendarioDepartamento {
-    pub dias_laborables: Vec<Weekday>,
+    pub horarios: Vec<HorarioVigencia>,
     pub feriados: HashSet<NaiveDate>,
 }
 
 impl CalendarioDepartamento {
-    /// Tipo de día de una fecha: el feriado manda; domingo o día no laborable es descanso.
+    /// Horario que rige en `fecha` (el de `vigente_desde` más reciente que no pase de ella).
+    pub fn horario_de(&self, fecha: NaiveDate) -> Option<&HorarioVigencia> {
+        horario_en(&self.horarios, fecha)
+    }
+
+    /// Tipo de día de una fecha según el horario de ESA fecha: el feriado manda; domingo o día no laborable es descanso.
     pub fn tipo_de_dia(&self, fecha: NaiveDate) -> TipoDia {
         if self.feriados.contains(&fecha) {
             TipoDia::Feriado
-        } else if fecha.weekday() == Weekday::Sun || !self.dias_laborables.contains(&fecha.weekday()) {
+        } else if fecha.weekday() == Weekday::Sun
+            || !self.horario_de(fecha).is_some_and(|horario| horario.dias_laborables.contains(&fecha.weekday()))
+        {
             TipoDia::DescansoODomingo
         } else {
             TipoDia::Laborable
@@ -138,17 +146,17 @@ pub fn validar_bloques(inicio: NaiveDateTime, fin: NaiveDateTime) -> Result<(), 
     Ok(())
 }
 
-/// Verifica que, en días laborables, el registro no se solape con el turno del horario base.
+/// Verifica que, en días laborables, el registro no se solape con el turno que el horario de CADA fecha define
+/// (incluido el día anterior al inicio, cuyo turno puede cruzar la medianoche).
 pub fn validar_fuera_de_horario(
     inicio: NaiveDateTime,
     fin: NaiveDateTime,
-    entrada: NaiveTime,
-    salida: NaiveTime,
     calendario: &CalendarioDepartamento,
 ) -> Result<(), ErrorApi> {
     let mut dia = inicio.date() - TimeDelta::days(1);
     while dia <= fin.date() {
-        if calendario.tipo_de_dia(dia) == TipoDia::Laborable {
+        if let (TipoDia::Laborable, Some(horario)) = (calendario.tipo_de_dia(dia), calendario.horario_de(dia)) {
+            let (entrada, salida) = (horario.entrada, horario.salida);
             let turno_inicio = dia.and_time(entrada);
             let turno_fin = if salida > entrada {
                 dia.and_time(salida)
@@ -232,7 +240,8 @@ pub fn calcular_horas_extra(
             }
         };
 
-        let horas = horas_entre(cursor, fin_tramo).normalize();
+        // Con 10 decimales (los que guarda la base) lo pendiente y lo confirmado dan exactamente lo mismo.
+        let horas = horas_entre(cursor, fin_tramo).round_dp(10).normalize();
         let periodo = periodo_de_hora(cursor.time());
         let tipo_dia = calendario.tipo_de_dia(fecha);
         let factor_art33 = config.factor_art33(tipo_jornada, periodo);
@@ -301,10 +310,23 @@ mod pruebas {
 
     /// Lunes a viernes laborables; el martes 2026-12-08 es feriado.
     fn calendario_lunes_a_viernes() -> CalendarioDepartamento {
+        calendario_con_horario("08:00", "17:00")
+    }
+
+    fn lunes_a_viernes() -> Vec<Weekday> {
+        vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri]
+    }
+
+    /// Horario de entrada a salida desde siempre, de lunes a viernes; el martes 2026-12-08 es feriado.
+    fn calendario_con_horario(entrada: &str, salida: &str) -> CalendarioDepartamento {
         CalendarioDepartamento {
-            dias_laborables: vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri],
+            horarios: vec![horario_desde(NaiveDate::MIN, lunes_a_viernes(), entrada, salida)],
             feriados: HashSet::from([fecha("2026-12-08")]),
         }
+    }
+
+    fn horario_desde(desde: NaiveDate, dias: Vec<Weekday>, entrada: &str, salida: &str) -> HorarioVigencia {
+        HorarioVigencia { vigente_desde: desde, dias_laborables: dias, entrada: hora(entrada), salida: hora(salida) }
     }
 
     fn codigo_de_error(error: ErrorApi) -> &'static str {
@@ -342,7 +364,10 @@ mod pruebas {
 
     #[test]
     fn domingo_es_descanso_aunque_figure_como_laborable() {
-        let calendario = CalendarioDepartamento { dias_laborables: vec![Weekday::Sun], feriados: HashSet::new() };
+        let calendario = CalendarioDepartamento {
+            horarios: vec![horario_desde(NaiveDate::MIN, vec![Weekday::Sun], "08:00", "17:00")],
+            feriados: HashSet::new(),
+        };
         assert_eq!(calendario.tipo_de_dia(fecha("2026-12-06")), TipoDia::DescansoODomingo);
     }
 
@@ -404,9 +429,7 @@ mod pruebas {
         let error = validar_fuera_de_horario(
             momento("2026-12-01", "16:00"),
             momento("2026-12-01", "18:00"),
-            hora("08:00"),
-            hora("17:00"),
-            &calendario_lunes_a_viernes(),
+            &calendario_con_horario("08:00", "17:00"),
         )
         .unwrap_err();
         assert_eq!(codigo_de_error(error), "horas_extra_dentro_del_horario");
@@ -417,9 +440,7 @@ mod pruebas {
         let resultado = validar_fuera_de_horario(
             momento("2026-12-01", "17:00"),
             momento("2026-12-01", "19:00"),
-            hora("08:00"),
-            hora("17:00"),
-            &calendario_lunes_a_viernes(),
+            &calendario_con_horario("08:00", "17:00"),
         );
         assert!(resultado.is_ok());
     }
@@ -429,9 +450,7 @@ mod pruebas {
         let resultado = validar_fuera_de_horario(
             momento("2026-12-05", "09:00"),
             momento("2026-12-05", "11:00"),
-            hora("08:00"),
-            hora("17:00"),
-            &calendario_lunes_a_viernes(),
+            &calendario_con_horario("08:00", "17:00"),
         );
         assert!(resultado.is_ok());
     }
@@ -441,9 +460,7 @@ mod pruebas {
         let resultado = validar_fuera_de_horario(
             momento("2026-12-08", "10:00"),
             momento("2026-12-08", "12:00"),
-            hora("08:00"),
-            hora("17:00"),
-            &calendario_lunes_a_viernes(),
+            &calendario_con_horario("08:00", "17:00"),
         );
         assert!(resultado.is_ok());
     }
@@ -454,12 +471,69 @@ mod pruebas {
         let error = validar_fuera_de_horario(
             momento("2026-12-05", "05:00"),
             momento("2026-12-05", "07:00"),
-            hora("22:00"),
-            hora("06:00"),
-            &calendario_lunes_a_viernes(),
+            &calendario_con_horario("22:00", "06:00"),
         )
         .unwrap_err();
         assert_eq!(codigo_de_error(error), "horas_extra_dentro_del_horario");
+    }
+
+    #[test]
+    fn cambio_de_horario_al_dia_siguiente_se_respeta() {
+        // Martes 2026-12-01 (D): lun-vie 08-17 hasta D y 06-14 desde D+1.
+        let calendario = CalendarioDepartamento {
+            horarios: vec![
+                horario_desde(NaiveDate::MIN, lunes_a_viernes(), "08:00", "17:00"),
+                horario_desde(fecha("2026-12-02"), lunes_a_viernes(), "06:00", "14:00"),
+            ],
+            feriados: HashSet::new(),
+        };
+        let error =
+            validar_fuera_de_horario(momento("2026-12-01", "18:00"), momento("2026-12-02", "08:00"), &calendario).unwrap_err();
+        assert_eq!(codigo_de_error(error), "horas_extra_dentro_del_horario");
+    }
+
+    #[test]
+    fn turno_nocturno_anterior_al_cambio_bloquea() {
+        // Turno 22-05 hasta D (martes 2026-12-01) y 08-17 desde D+1: el turno de D termina D+1 a las 05:00.
+        let calendario = CalendarioDepartamento {
+            horarios: vec![
+                horario_desde(NaiveDate::MIN, lunes_a_viernes(), "22:00", "05:00"),
+                horario_desde(fecha("2026-12-02"), lunes_a_viernes(), "08:00", "17:00"),
+            ],
+            feriados: HashSet::new(),
+        };
+        let error =
+            validar_fuera_de_horario(momento("2026-12-02", "00:00"), momento("2026-12-02", "04:00"), &calendario).unwrap_err();
+        assert_eq!(codigo_de_error(error), "horas_extra_dentro_del_horario");
+    }
+
+    #[test]
+    fn tipo_de_dia_del_segundo_tramo_usa_su_horario() {
+        // Desde el miércoles 2026-12-02 el departamento ya no trabaja los miércoles.
+        let calendario = CalendarioDepartamento {
+            horarios: vec![
+                horario_desde(NaiveDate::MIN, lunes_a_viernes(), "08:00", "17:00"),
+                horario_desde(
+                    fecha("2026-12-02"),
+                    vec![Weekday::Mon, Weekday::Tue, Weekday::Thu, Weekday::Fri],
+                    "08:00",
+                    "17:00",
+                ),
+            ],
+            feriados: HashSet::new(),
+        };
+        let desglose = calcular_horas_extra(
+            momento("2026-12-01", "22:00"),
+            momento("2026-12-02", "02:00"),
+            TipoJornada::Diurna,
+            d("10.00"),
+            &calendario,
+            &AcumuladoPrevio::default(),
+            &ConfiguracionRecargos::default(),
+        )
+        .unwrap();
+        let tipos: Vec<TipoDia> = desglose.tramos.iter().map(|tramo| tramo.tipo_dia).collect();
+        assert_eq!(tipos, vec![TipoDia::Laborable, TipoDia::DescansoODomingo]);
     }
 
     // --- Cálculo ---

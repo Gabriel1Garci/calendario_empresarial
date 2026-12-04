@@ -18,6 +18,14 @@ class EntradaMenu {
   const EntradaMenu(this.etiqueta, this.ruta);
 }
 
+/// Un menú desplegable de la barra ancha: un título y las entradas que agrupa.
+class GrupoMenu {
+  final String etiqueta;
+  final List<EntradaMenu> entradas;
+
+  const GrupoMenu(this.etiqueta, this.entradas);
+}
+
 /// Nombre del menú desplegable que agrupa la configuración de la organización.
 const etiquetaMenuOrganizacion = 'Organización';
 
@@ -29,6 +37,21 @@ const entradasDeOrganizacion = [
   EntradaMenu('Empleados', '/empleados'),
 ];
 
+/// Nombre del menú desplegable de lo que la persona registra (ausencias, tardanzas y horas extra).
+const etiquetaMenuRegistros = 'Registros';
+
+const _entradaIncidencias = EntradaMenu('Ausencias y tardanzas', '/incidencias');
+const _entradaHorasExtra = EntradaMenu('Horas extra', '/horas-extra');
+
+/// Pantallas que se agrupan bajo "Registros". Un grupo de una sola entrada sigue siendo desplegable.
+const entradasDeRegistros = [_entradaIncidencias, _entradaHorasExtra];
+
+/// Los desplegables de la barra ancha, en el orden en que aparecen.
+const gruposDeMenu = [
+  GrupoMenu(etiquetaMenuOrganizacion, entradasDeOrganizacion),
+  GrupoMenu(etiquetaMenuRegistros, entradasDeRegistros),
+];
+
 /// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
 List<EntradaMenu> entradasMenu(String rol) => [
   const EntradaMenu('Inicio', '/'),
@@ -36,32 +59,42 @@ List<EntradaMenu> entradasMenu(String rol) => [
   if (rolesConAccesoAUsuarios.contains(rol)) const EntradaMenu('Usuarios', '/usuarios'),
   if (rolesConAccesoAOrganizacion.contains(rol)) ...entradasDeOrganizacion,
   if (rolesQueSolicitan.contains(rol)) const EntradaMenu('Mis solicitudes', '/solicitudes'),
+  if (rolesQueSolicitan.contains(rol)) _entradaIncidencias,
+  if (rolesQueRegistranHorasExtra.contains(rol)) _entradaHorasExtra,
   if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
 ];
 
-/// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas de organización, un desplegable.
+/// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas agrupadas, un desplegable por grupo
+/// (en el lugar de su primera entrada, con solo las entradas que el rol tiene).
 List<Widget> _botonesDeLaBarra(BuildContext context, String rol) {
   final plano = entradasMenu(rol);
   final botones = <Widget>[];
-  var desplegableAgregado = false;
+  final gruposAgregados = <GrupoMenu>{};
   for (final entrada in plano) {
-    if (entradasDeOrganizacion.contains(entrada)) {
-      if (!desplegableAgregado) {
-        botones.add(_DesplegableOrganizacion(entradas: entradasDeOrganizacion));
-        desplegableAgregado = true;
-      }
-      continue;
+    final grupo = gruposDeMenu.where((g) => g.entradas.contains(entrada)).firstOrNull;
+    if (grupo == null) {
+      botones.add(TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)));
+    } else if (gruposAgregados.add(grupo)) {
+      botones.add(
+        DesplegableMenu(
+          titulo: grupo.etiqueta,
+          entradas: [
+            for (final e in grupo.entradas)
+              if (plano.contains(e)) e,
+          ],
+        ),
+      );
     }
-    botones.add(TextButton(onPressed: () => context.go(entrada.ruta), child: Text(entrada.etiqueta)));
   }
   return botones;
 }
 
-/// Botón "Organización" que despliega Departamentos, Feriados, Catálogos y Empleados.
-class _DesplegableOrganizacion extends StatelessWidget {
+/// Botón con título que despliega sus entradas (Organización, Registros...).
+class DesplegableMenu extends StatelessWidget {
+  final String titulo;
   final List<EntradaMenu> entradas;
 
-  const _DesplegableOrganizacion({required this.entradas});
+  const DesplegableMenu({super.key, required this.titulo, required this.entradas});
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +111,7 @@ class _DesplegableOrganizacion extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(etiquetaMenuOrganizacion, style: estiloBoton),
+            Text(titulo, style: estiloBoton),
             const Icon(Icons.arrow_drop_down, size: 20),
           ],
         ),

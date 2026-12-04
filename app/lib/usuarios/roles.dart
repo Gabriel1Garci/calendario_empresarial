@@ -57,6 +57,9 @@ bool puedeAsignarContrasenaTemporal(String rolActor, String rolObjetivo) {
 /// Roles que pueden pedir vacaciones y permisos.
 const rolesQueSolicitan = {'colaborador', 'supervisor', 'rrhh'};
 
+/// Roles que registran horas extra (RRHH, Gerencia y Admin no).
+const rolesQueRegistranHorasExtra = {'colaborador', 'supervisor'};
+
 /// Roles que aprueban solicitudes (el supervisor las de su departamento; RRHH todas).
 const rolesQueAprueban = {'supervisor', 'rrhh'};
 

@@ -1,139 +1,84 @@
-// Widget de presentación: tabla de solicitudes por decidir (supervisor o RRHH) con sus acciones.
-// Tras cada decisión pide la bandeja de nuevo a la API para mostrar el estado real.
+// Widget de presentación: pantalla Aprobaciones solo con las pestañas. Cada pestaña es una bandeja con su propio
+// estado y su cantidad pendiente; las listas se piden al entrar para poder mostrar los contadores.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
+import '../horas_extra/bandeja_horas_extra.dart';
+import '../incidencias/bandeja_incidencias.dart';
 import '../navegacion/barra_superior.dart';
-import '../saldo/saldo_api.dart';
-import '../tema/tema.dart';
+import '../tema/bandeja_base.dart';
 import 'bandeja.dart';
-import 'dialogo_aprobar.dart';
-import 'dialogo_rechazar.dart';
-import 'solicitudes_api.dart';
+import 'bandeja_solicitudes.dart';
 
-/// Pantalla *Aprobaciones*: bandeja del supervisor o aprobación final de RRHH, según el rol de la sesión.
+/// Pantalla *Aprobaciones*: vacaciones y permisos, horas extra y, solo para RRHH, ausencias y tardanzas.
 class PantallaAprobaciones extends ConsumerWidget {
   const PantallaAprobaciones({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bandeja = ref.watch(bandejaProvider);
     final esRrhh = ref.watch(sesionProvider.select((sesion) => sesion.value?.rol == 'rrhh'));
-    return MarcoPantalla(
-      cuerpo: bandeja.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('No se pudo cargar la bandeja.'),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: () => ref.read(bandejaProvider.notifier).recargar(),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
-        data: (lista) => _Contenido(solicitudes: lista, esRrhh: esRrhh),
-      ),
-    );
+    // La llave rehace las pestañas (y su controlador) cuando el rol cambia y con él la cantidad de pestañas.
+    return MarcoPantalla(cuerpo: _Pestanas(key: ValueKey(esRrhh), esRrhh: esRrhh));
   }
 }
 
-class _Contenido extends ConsumerWidget {
-  final List<Solicitud> solicitudes;
+class _Pestanas extends ConsumerStatefulWidget {
   final bool esRrhh;
 
-  const _Contenido({required this.solicitudes, required this.esRrhh});
+  const _Pestanas({super.key, required this.esRrhh});
 
-  /// Abre el diálogo y, si decidió algo o hubo un conflicto (`true`), recarga la bandeja.
-  Future<void> _abrir(BuildContext context, WidgetRef ref, Widget dialogo) async {
-    final recargar = await showDialog<bool>(context: context, builder: (_) => dialogo);
-    if (recargar != true) return;
-    await ref.read(bandejaProvider.notifier).recargar();
+  @override
+  ConsumerState<_Pestanas> createState() => _EstadoPestanas();
+}
+
+class _EstadoPestanas extends ConsumerState<_Pestanas> with SingleTickerProviderStateMixin {
+  late final TabController _controlador = TabController(length: widget.esRrhh ? 3 : 2, vsync: this);
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
   }
 
-  /// Texto de la advertencia solo en vacaciones; en color de error si el saldo quedaría negativo.
-  Widget _celdaSaldo(BuildContext context, AvisoSaldo? aviso) {
-    if (aviso == null) return const Text('');
-    final colorError = Theme.of(context).colorScheme.error;
-    return Text(aviso.texto, style: aviso.negativo ? TextStyle(color: colorError) : null);
+  /// "Horas extra (2)", o solo "Horas extra" mientras carga o si falló.
+  String _rotulo(String nombre, AsyncValue<List<Object?>> estado) {
+    final cantidad = cantidadPendiente(estado);
+    return cantidad == null ? nombre : '$nombre ($cantidad)';
   }
 
-  DataRow _fila(BuildContext context, WidgetRef ref, Solicitud solicitud) {
-    return DataRow(
-      cells: [
-        if (esRrhh) DataCell(Text('${solicitud.ordenDeLlegada ?? ''}')),
-        DataCell(Text(solicitud.solicitante.nombre)),
-        DataCell(Text(solicitud.departamento.nombre)),
-        DataCell(Text(etiquetasDeTipoSolicitud[solicitud.tipo] ?? solicitud.tipo)),
-        DataCell(Text(solicitud.textoDeFechas)),
-        DataCell(Text(solicitud.textoDeEnvio)),
-        if (esRrhh) DataCell(Text(solicitud.avisoTotal?.texto ?? '')),
-        DataCell(_celdaSaldo(context, solicitud.avisoSaldo)),
-        DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
+  @override
+  Widget build(BuildContext context) {
+    final solicitudes = _rotulo('Vacaciones y permisos', ref.watch(bandejaProvider));
+    final horasExtra = _rotulo('Horas extra', ref.watch(bandejaHorasExtraProvider));
+    final incidencias = widget.esRrhh
+        ? _rotulo('Ausencias y tardanzas', ref.watch(bandejaIncidenciasProvider))
+        : null;
+    return Column(
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TabBar(
+            controller: _controlador,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [Tab(text: solicitudes), Tab(text: horasExtra), if (incidencias != null) Tab(text: incidencias)],
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _controlador,
+            // Sin deslizar entre pestañas: el gesto horizontal es de las tablas anchas.
+            physics: const NeverScrollableScrollPhysics(),
             children: [
-              OutlinedButton(
-                style: estiloBotonRecuadroEditar(),
-                onPressed: () => _abrir(context, ref, DialogoAprobar(solicitud: solicitud, esRrhh: esRrhh)),
-                child: const Text('Aprobar'),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                style: estiloBotonRecuadroEditar(),
-                onPressed: () => _abrir(context, ref, DialogoRechazar(solicitud: solicitud)),
-                child: const Text('Rechazar'),
-              ),
+              const BandejaSolicitudes(),
+              const BandejaHorasExtraVista(),
+              if (incidencias != null) const BandejaIncidenciasVista(),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            esRrhh ? 'Aprobación final de RRHH' : 'Bandeja del supervisor',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 16),
-          if (solicitudes.isEmpty)
-            const Text('No hay solicitudes pendientes.')
-          else
-            Card(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columnSpacing: 28,
-                  horizontalMargin: 20,
-                  columns: [
-                    if (esRrhh) const DataColumn(label: Text('Orden')),
-                    const DataColumn(label: Text('Persona')),
-                    const DataColumn(label: Text('Departamento')),
-                    const DataColumn(label: Text('Tipo')),
-                    const DataColumn(label: Text('Fechas')),
-                    const DataColumn(label: Text('Enviada')),
-                    if (esRrhh) const DataColumn(label: Text('Total fuera')),
-                    const DataColumn(label: Text('Saldo')),
-                    const DataColumn(label: Text('Acciones')),
-                  ],
-                  rows: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

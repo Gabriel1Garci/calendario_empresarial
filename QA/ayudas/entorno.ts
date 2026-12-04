@@ -179,3 +179,17 @@ export const personasCalendario = {
 
 /** Departamentos que crea el recorrido del calendario. */
 export const departamentosCalendario = { logistica: 'Logística', soporte: 'Soporte técnico', administracion: 'Administración' };
+
+/** Personas del recorrido de ausencias, tardanzas y horas extra (09): solo existen en la base de QA. */
+export const personasIncidencias = {
+  rrhh: personaDelCalendario('Hilda', 'Herrera', 'Hilda', '8-151-2001', 'hilda.herrera'),
+  supervisora: personaDelCalendario('Samanta', 'Salas', 'Samanta', '8-151-2002', 'samanta.salas'),
+  /** Registra la ausencia y las horas extra; RRHH le registra la tardanza. */
+  paola: personaDelCalendario('Paola', 'Pineda', 'Paola', '8-151-2003', 'paola.pineda'),
+  /** El compañero: ve Ausencia sin motivo, y ni tardanza ni horas extra. */
+  mauro: personaDelCalendario('Mauro', 'Mora', 'Mauro', '8-151-2004', 'mauro.mora'),
+  gerencia: personaDelCalendario('Gonzalo', 'Guerra', 'Gonzalo', '8-151-2005', 'gonzalo.guerra'),
+};
+
+/** Departamento que crea el recorrido 09. */
+export const departamentoIncidencias = 'Mantenimiento';

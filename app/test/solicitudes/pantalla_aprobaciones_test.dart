@@ -78,6 +78,9 @@ MockClient _cliente(
         return http.Response(_sesion(rol), 200, headers: _cabeceras);
       case '/api/solicitudes/bandeja-supervisor' || '/api/solicitudes/bandeja-rrhh':
         return _json(bandeja);
+      // Las otras pestañas de Aprobaciones piden sus listas al entrar; aquí van vacías.
+      case '/api/horas-extra/bandeja-supervisor' || '/api/horas-extra/bandeja-rrhh' || '/api/incidencias/pendientes':
+        return _json([]);
     }
     cuerpos?.add(peticion.body);
     return alEscribir?.call(peticion) ?? _json({'ok': true});
