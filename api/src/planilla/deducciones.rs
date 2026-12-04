@@ -3,12 +3,19 @@
 
 use rust_decimal::Decimal;
 
+use super::calculo::ClaseLinea;
 use super::configuracion::ConfiguracionPlanilla;
 
 /// Estrategia común de una deducción de ley; devuelve el monto sin redondear.
 pub trait DeduccionDeLey {
     /// Nombre de la deducción tal como aparece en el recibo.
     fn nombre(&self) -> &'static str;
+    /// Clase de línea del recibo que produce esta deducción.
+    fn clase(&self) -> ClaseLinea;
+    /// Si el monto se prorratea por los días pagables de la quincena (solo el ISR).
+    fn se_prorratea(&self) -> bool {
+        false
+    }
     /// Monto de la deducción para la quincena, sin redondear.
     fn calcular(&self, base_gravable: Decimal, salario_mensual: Decimal, cfg: &ConfiguracionPlanilla) -> Decimal;
 }
@@ -24,6 +31,9 @@ impl DeduccionDeLey for DeduccionCss {
     fn nombre(&self) -> &'static str {
         "CSS"
     }
+    fn clase(&self) -> ClaseLinea {
+        ClaseLinea::Css
+    }
     fn calcular(&self, base_gravable: Decimal, _salario_mensual: Decimal, cfg: &ConfiguracionPlanilla) -> Decimal {
         calcular_css(base_gravable, cfg)
     }
@@ -33,6 +43,9 @@ impl DeduccionDeLey for DeduccionSeguroEducativo {
     fn nombre(&self) -> &'static str {
         "Seguro Educativo"
     }
+    fn clase(&self) -> ClaseLinea {
+        ClaseLinea::SeguroEducativo
+    }
     fn calcular(&self, base_gravable: Decimal, _salario_mensual: Decimal, cfg: &ConfiguracionPlanilla) -> Decimal {
         calcular_seguro_educativo(base_gravable, cfg)
     }
@@ -41,6 +54,12 @@ impl DeduccionDeLey for DeduccionSeguroEducativo {
 impl DeduccionDeLey for DeduccionIsr {
     fn nombre(&self) -> &'static str {
         "ISR"
+    }
+    fn clase(&self) -> ClaseLinea {
+        ClaseLinea::Isr
+    }
+    fn se_prorratea(&self) -> bool {
+        true
     }
     fn calcular(&self, _base_gravable: Decimal, salario_mensual: Decimal, cfg: &ConfiguracionPlanilla) -> Decimal {
         retencion_isr_quincenal(salario_mensual, cfg)

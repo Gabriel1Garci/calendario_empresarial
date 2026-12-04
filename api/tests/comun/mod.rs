@@ -115,4 +115,5 @@ pub async fn pedir_desde(
     (estado, cabeceras, json)
 }
 pub mod solicitudes;
+pub mod planilla;
 pub mod registros;

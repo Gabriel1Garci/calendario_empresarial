@@ -12,6 +12,8 @@ const MAXIMO_DIAS_ATRAS: i64 = 60;
 const MAXIMO_DIAS_DE_AUSENCIA: i64 = 31;
 /// Minutos de un día completo.
 const MINUTOS_POR_DIA: i64 = 24 * 60;
+/// Minutos máximos de una tardanza (6 horas); más que eso se registra como ausencia.
+pub const MINUTOS_MAXIMOS_TARDANZA: u32 = 360;
 
 /// Estado de una incidencia: registrada espera a RRHH; las otras dos son decisiones finales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -192,6 +194,9 @@ pub fn calcular_tardanza(
     }
     let cubierto: i64 = unidos.iter().map(|(inicio, fin)| (*fin).min(desde_entrada) - (*inicio).min(desde_entrada)).sum();
     let minutos = u32::try_from(desde_entrada - cubierto).ok().filter(|minutos| *minutos > 0).ok_or_else(llegada_invalida)?;
+    if minutos > MINUTOS_MAXIMOS_TARDANZA {
+        return Err(invalido("tardanza_excede_6_horas", "Más de 6 horas de retraso se registra como ausencia."));
+    }
     let inicio_contado = unidos.first().filter(|(inicio, _)| *inicio == 0).map_or(0, |(_, fin)| *fin);
     let hora_inicio = entrada.overflowing_add_signed(Duration::minutes(inicio_contado)).0;
     Ok(Tardanza { hora_inicio, minutos })
@@ -275,6 +280,19 @@ mod pruebas {
     #[test]
     fn minutos_desde_la_entrada() {
         assert_eq!(tardanza(hora(9, 30), &[]).unwrap(), 90);
+    }
+
+    #[test]
+    fn tardanza_de_6_horas_pasa_y_de_361_minutos_no() {
+        assert_eq!(tardanza(hora(14, 0), &[]).unwrap(), 360);
+        let excedida = tardanza(hora(14, 1), &[]);
+        assert_eq!(codigo(excedida), "tardanza_excede_6_horas");
+        match calculo(hora(14, 1), &[]) {
+            Err(ErrorApi::Validacion { mensaje, .. }) => {
+                assert_eq!(mensaje, "Más de 6 horas de retraso se registra como ausencia.")
+            }
+            otro => panic!("se esperaba error de validación, llegó {otro:?}"),
+        }
     }
 
     #[test]

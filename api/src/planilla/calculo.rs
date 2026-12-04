@@ -1,13 +1,13 @@
 //! Cálculo puro del recibo quincenal de un empleado: ingresos, descuentos, deducciones de ley y neto.
 //! Usa el patrón Estrategia de `deducciones` y redondea a 2 decimales cada línea (mitad lejos de cero).
 
-use chrono::NaiveDate;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use super::configuracion::ConfiguracionPlanilla;
 use super::deducciones::deducciones_de_ley;
-use super::quincena::{dias_de_rango_en_quincena, Quincena};
+use super::quincena::Quincena;
 use crate::error::ErrorApi;
 
 /// Ajuste por un registro tardío de una quincena ya cerrada: monto positivo = ingreso, negativo = descuento.
@@ -24,8 +24,10 @@ pub struct DatosQuincenaEmpleado {
     pub salario_mensual: Decimal,
     /// Horas de la jornada: 8 diurna, 7.5 mixta, 7 nocturna.
     pub horas_jornada: Decimal,
-    /// Rangos de vacaciones aprobadas (extremos incluidos); se cuenta solo la parte dentro de la quincena.
-    pub rangos_vacaciones: Vec<(NaiveDate, NaiveDate)>,
+    /// Días de la quincena que se pagan (menos que `dias_por_quincena` si ingresó a mitad de la quincena).
+    pub dias_pagables: Decimal,
+    /// Días laborables de vacaciones dentro de la quincena, ya contados con el horario vigente.
+    pub dias_vacaciones: Decimal,
     /// Monto de horas extra ya calculado por el módulo de horas extra.
     pub monto_horas_extra: Decimal,
     pub horas_extra: Decimal,
@@ -34,6 +36,14 @@ pub struct DatosQuincenaEmpleado {
     pub horas_permiso_sin_goce: Decimal,
     pub dias_permiso_sin_goce: Decimal,
     pub ajustes_quincena_anterior: Vec<AjusteQuincenaAnterior>,
+    pub bonos: Vec<BonoCalculo>,
+}
+
+/// Un bono de la quincena: concepto y monto (gravable para CSS y Seguro Educativo).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BonoCalculo {
+    pub concepto: String,
+    pub monto: Decimal,
 }
 
 /// Clase de línea del recibo.
@@ -45,14 +55,36 @@ pub enum TipoLinea {
     Deduccion,
 }
 
+/// Rubro de una línea, estable para agrupar y mostrar sin depender del texto del concepto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClaseLinea {
+    SalarioOrdinario,
+    Vacaciones,
+    HorasExtra,
+    Bonos,
+    Ajuste,
+    Ausencia,
+    Tardanza,
+    PermisoHoras,
+    PermisoDia,
+    Css,
+    SeguroEducativo,
+    Isr,
+    Decimo,
+}
+
 /// Una línea del recibo; `monto` siempre es positivo y ya está redondeado a 2 decimales.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineaRecibo {
     pub concepto: String,
     pub tipo: TipoLinea,
+    pub clase: ClaseLinea,
     /// Días, horas o minutos que originan la línea, si aplica.
     pub cantidad: Option<Decimal>,
     pub monto: Decimal,
+    /// Desglose opcional (bonos, quincenas del XIII mes).
+    pub detalle: Option<Value>,
 }
 
 /// Resultado del cálculo de la quincena de un empleado.
@@ -99,7 +131,13 @@ fn monto_por_horas(horas: Decimal, datos: &DatosQuincenaEmpleado, cfg: &Configur
 }
 
 /// Rechaza datos que harían un cálculo sin sentido (salario negativo, jornada no positiva, cantidades negativas).
-fn validar_datos(datos: &DatosQuincenaEmpleado) -> Result<(), ErrorApi> {
+fn validar_datos(datos: &DatosQuincenaEmpleado, cfg: &ConfiguracionPlanilla) -> Result<(), ErrorApi> {
+    if datos.dias_pagables > cfg.dias_por_quincena {
+        return Err(ErrorApi::Validacion {
+            codigo: "cantidad_invalida",
+            mensaje: "Los días pagables no pueden pasar de los días de la quincena.".into(),
+        });
+    }
     if datos.salario_mensual < Decimal::ZERO {
         return Err(ErrorApi::Validacion {
             codigo: "salario_invalido",
@@ -113,6 +151,8 @@ fn validar_datos(datos: &DatosQuincenaEmpleado) -> Result<(), ErrorApi> {
         });
     }
     let cantidades = [
+        datos.dias_pagables,
+        datos.dias_vacaciones,
         datos.monto_horas_extra,
         datos.horas_extra,
         datos.dias_ausencia_injustificada,
@@ -120,7 +160,7 @@ fn validar_datos(datos: &DatosQuincenaEmpleado) -> Result<(), ErrorApi> {
         datos.horas_permiso_sin_goce,
         datos.dias_permiso_sin_goce,
     ];
-    if cantidades.iter().any(|cantidad| *cantidad < Decimal::ZERO) {
+    if cantidades.iter().any(|cantidad| *cantidad < Decimal::ZERO) || datos.bonos.iter().any(|bono| bono.monto < Decimal::ZERO) {
         return Err(ErrorApi::Validacion {
             codigo: "cantidad_invalida",
             mensaje: "Las horas, días, minutos y montos de la quincena no pueden ser negativos.".into(),
@@ -130,9 +170,16 @@ fn validar_datos(datos: &DatosQuincenaEmpleado) -> Result<(), ErrorApi> {
 }
 
 /// Agrega la línea solo si su monto no es cero.
-fn agregar_si_no_es_cero(lineas: &mut Vec<LineaRecibo>, concepto: &str, tipo: TipoLinea, cantidad: Option<Decimal>, monto: Decimal) {
+fn agregar_si_no_es_cero(
+    lineas: &mut Vec<LineaRecibo>,
+    concepto: &str,
+    tipo: TipoLinea,
+    clase: ClaseLinea,
+    cantidad: Option<Decimal>,
+    monto: Decimal,
+) {
     if !monto.is_zero() {
-        lineas.push(LineaRecibo { concepto: concepto.to_string(), tipo, cantidad, monto });
+        lineas.push(LineaRecibo { concepto: concepto.to_string(), tipo, clase, cantidad, monto, detalle: None });
     }
 }
 
@@ -141,64 +188,87 @@ fn sumar_lineas(lineas: &[LineaRecibo], tipo: TipoLinea) -> Decimal {
     lineas.iter().filter(|linea| linea.tipo == tipo).map(|linea| linea.monto).sum()
 }
 
-/// Calcula el recibo de la quincena `q` para un empleado según las reglas de §6.6 del diseño.
+/// Calcula el recibo de la quincena `q` para un empleado según el diseño de la planilla (§4).
 pub fn calcular_recibo(
     q: Quincena,
     datos: &DatosQuincenaEmpleado,
     cfg: &ConfiguracionPlanilla,
 ) -> Result<ReciboCalculado, ErrorApi> {
-    validar_datos(datos)?;
+    use ClaseLinea as C;
+    use TipoLinea::{Descuento, Deduccion, Ingreso};
+    validar_datos(datos, cfg)?;
     let salario = datos.salario_mensual;
     let mut lineas = Vec::new();
 
-    // Ingresos. La quincena siempre vale `dias_por_quincena` días: el salario de la quincena se redondea una vez
-    // y las vacaciones se restan de él, así ordinario + vacaciones suma exactamente el salario de la quincena.
-    let dias_en_rangos: u32 =
-        datos.rangos_vacaciones.iter().map(|(desde, hasta)| dias_de_rango_en_quincena(*desde, *hasta, q)).sum();
-    let dias_vacaciones = Decimal::from(dias_en_rangos).min(cfg.dias_por_quincena);
-    let salario_quincena = redondear_monto(monto_por_dias(cfg.dias_por_quincena, salario, cfg));
+    // Ingresos. El salario de los días pagables se redondea una vez y las vacaciones se restan de él, así
+    // ordinario + vacaciones suma exactamente ese salario (y con la quincena completa, salario / 2).
+    let dias_vacaciones = datos.dias_vacaciones.min(datos.dias_pagables);
+    let salario_pagable = redondear_monto(monto_por_dias(datos.dias_pagables, salario, cfg));
     let vacaciones_pagadas = redondear_monto(monto_por_dias(dias_vacaciones, salario, cfg));
     lineas.push(LineaRecibo {
         concepto: "Salario ordinario".into(),
-        tipo: TipoLinea::Ingreso,
-        cantidad: Some(cfg.dias_por_quincena - dias_vacaciones),
-        monto: salario_quincena - vacaciones_pagadas,
+        tipo: Ingreso,
+        clase: C::SalarioOrdinario,
+        cantidad: Some(datos.dias_pagables - dias_vacaciones),
+        monto: salario_pagable - vacaciones_pagadas,
+        detalle: None,
     });
-    agregar_si_no_es_cero(&mut lineas, "Vacaciones pagadas", TipoLinea::Ingreso, Some(dias_vacaciones), vacaciones_pagadas);
+    agregar_si_no_es_cero(&mut lineas, "Vacaciones pagadas", Ingreso, C::Vacaciones, Some(dias_vacaciones), vacaciones_pagadas);
     agregar_si_no_es_cero(
         &mut lineas,
         "Horas extra",
-        TipoLinea::Ingreso,
+        Ingreso,
+        C::HorasExtra,
         Some(datos.horas_extra),
         redondear_monto(datos.monto_horas_extra),
     );
+    let total_bonos: Decimal = datos.bonos.iter().map(|bono| redondear_monto(bono.monto)).sum();
+    if !total_bonos.is_zero() {
+        let detalle: Vec<Value> = datos
+            .bonos
+            .iter()
+            .map(|bono| json!({ "concepto": bono.concepto, "monto": redondear_monto(bono.monto) }))
+            .collect();
+        lineas.push(LineaRecibo {
+            concepto: "Bonos".into(),
+            tipo: Ingreso,
+            clase: C::Bonos,
+            cantidad: None,
+            monto: total_bonos,
+            detalle: Some(Value::Array(detalle)),
+        });
+    }
 
     // Descuentos.
     agregar_si_no_es_cero(
         &mut lineas,
         "Ausencia injustificada",
-        TipoLinea::Descuento,
+        Descuento,
+        C::Ausencia,
         Some(datos.dias_ausencia_injustificada),
         redondear_monto(monto_por_dias(datos.dias_ausencia_injustificada, salario, cfg)),
     );
     agregar_si_no_es_cero(
         &mut lineas,
         "Tardanza injustificada",
-        TipoLinea::Descuento,
+        Descuento,
+        C::Tardanza,
         Some(datos.minutos_tardanza_injustificada),
         redondear_monto(monto_por_horas(datos.minutos_tardanza_injustificada / Decimal::from(60), datos, cfg)),
     );
     agregar_si_no_es_cero(
         &mut lineas,
         "Permiso sin goce (horas)",
-        TipoLinea::Descuento,
+        Descuento,
+        C::PermisoHoras,
         Some(datos.horas_permiso_sin_goce),
         redondear_monto(monto_por_horas(datos.horas_permiso_sin_goce, datos, cfg)),
     );
     agregar_si_no_es_cero(
         &mut lineas,
         "Permiso sin goce (días)",
-        TipoLinea::Descuento,
+        Descuento,
+        C::PermisoDia,
         Some(datos.dias_permiso_sin_goce),
         redondear_monto(monto_por_dias(datos.dias_permiso_sin_goce, salario, cfg)),
     );
@@ -206,24 +276,29 @@ pub fn calcular_recibo(
     // Ajustes por registros tardíos de quincenas ya cerradas.
     for ajuste in &datos.ajustes_quincena_anterior {
         let monto = redondear_monto(ajuste.monto);
-        let tipo = if monto > Decimal::ZERO { TipoLinea::Ingreso } else { TipoLinea::Descuento };
+        let tipo = if monto > Decimal::ZERO { Ingreso } else { Descuento };
         let concepto =
             format!("Ajuste de quincena anterior ({}): {}", ajuste.quincena_original.etiqueta(), ajuste.concepto);
-        agregar_si_no_es_cero(&mut lineas, &concepto, tipo, None, monto.abs());
+        agregar_si_no_es_cero(&mut lineas, &concepto, tipo, C::Ajuste, None, monto.abs());
     }
 
-    let total_ingresos = sumar_lineas(&lineas, TipoLinea::Ingreso);
-    let total_descuentos = sumar_lineas(&lineas, TipoLinea::Descuento);
+    let total_ingresos = sumar_lineas(&lineas, Ingreso);
+    let total_descuentos = sumar_lineas(&lineas, Descuento);
     let base_gravable = total_ingresos - total_descuentos;
 
-    // Deducciones de ley (Estrategia): cada una se redondea por separado.
+    // Deducciones de ley (Estrategia): cada una se redondea por separado; el ISR se prorratea por los días pagables.
     let mut montos_deducciones = Vec::new();
     for deduccion in deducciones_de_ley() {
-        let monto = redondear_monto(deduccion.calcular(base_gravable, salario, cfg));
-        agregar_si_no_es_cero(&mut lineas, deduccion.nombre(), TipoLinea::Deduccion, None, monto);
-        montos_deducciones.push(monto);
+        let mut monto = deduccion.calcular(base_gravable, salario, cfg);
+        if deduccion.se_prorratea() {
+            monto = monto * datos.dias_pagables / cfg.dias_por_quincena;
+        }
+        let monto = redondear_monto(monto);
+        agregar_si_no_es_cero(&mut lineas, deduccion.nombre(), Deduccion, deduccion.clase(), None, monto);
+        montos_deducciones.push((deduccion.clase(), monto));
     }
-    let (css, seguro_educativo, isr) = (montos_deducciones[0], montos_deducciones[1], montos_deducciones[2]);
+    let monto_de = |clase: C| montos_deducciones.iter().find(|(c, _)| *c == clase).map_or(Decimal::ZERO, |(_, monto)| *monto);
+    let (css, seguro_educativo, isr) = (monto_de(C::Css), monto_de(C::SeguroEducativo), monto_de(C::Isr));
 
     Ok(ReciboCalculado {
         quincena: q,
@@ -250,20 +325,22 @@ mod pruebas {
         Decimal::from_str(texto).unwrap()
     }
 
-    fn fecha(anio: i32, mes: u32, dia: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(anio, mes, dia).unwrap()
+    fn marzo() -> Quincena {
+        Quincena::nueva(2027, 3, MitadMes::Primera).unwrap()
     }
 
-    fn quincena(anio: i32, mes: u32, mitad: MitadMes) -> Quincena {
-        Quincena::nueva(anio, mes, mitad).unwrap()
+    /// Configuración de lunes a viernes: 22 días al mes, 11 por quincena.
+    fn cfg_cinco_dias() -> ConfiguracionPlanilla {
+        ConfiguracionPlanilla::default().con_dias_laborables(5)
     }
 
-    /// Empleado con salario 1300, jornada diurna de 8 h y sin novedades.
+    /// Empleado con salario 880, jornada diurna de 8 h, quincena completa (11 días) y sin novedades.
     fn datos_base() -> DatosQuincenaEmpleado {
         DatosQuincenaEmpleado {
-            salario_mensual: d("1300"),
+            salario_mensual: d("880"),
             horas_jornada: d("8"),
-            rangos_vacaciones: vec![],
+            dias_pagables: d("11"),
+            dias_vacaciones: Decimal::ZERO,
             monto_horas_extra: Decimal::ZERO,
             horas_extra: Decimal::ZERO,
             dias_ausencia_injustificada: Decimal::ZERO,
@@ -271,6 +348,7 @@ mod pruebas {
             horas_permiso_sin_goce: Decimal::ZERO,
             dias_permiso_sin_goce: Decimal::ZERO,
             ajustes_quincena_anterior: vec![],
+            bonos: vec![],
         }
     }
 
@@ -278,8 +356,8 @@ mod pruebas {
         recibo.lineas.iter().find(|l| l.concepto == concepto).unwrap_or_else(|| panic!("falta la línea {concepto}"))
     }
 
-    fn calcular(q: Quincena, datos: &DatosQuincenaEmpleado) -> ReciboCalculado {
-        calcular_recibo(q, datos, &ConfiguracionPlanilla::default()).unwrap()
+    fn calcular(datos: &DatosQuincenaEmpleado) -> ReciboCalculado {
+        calcular_recibo(marzo(), datos, &cfg_cinco_dias()).unwrap()
     }
 
     #[test]
@@ -297,244 +375,240 @@ mod pruebas {
         assert!(dia > d("43.3333333") && dia < d("43.3333334"));
         let hora = valor_hora(d("1300"), d("8"), &cfg);
         assert!(hora > d("5.4166666") && hora < d("5.4166667"));
-        // Jornada mixta (7.5 h) y nocturna (7 h): la hora vale más.
         assert_eq!(redondear_monto(valor_hora(d("1300"), d("7.5"), &cfg)), d("5.78"));
         assert_eq!(redondear_monto(valor_hora(d("1300"), d("7"), &cfg)), d("6.19"));
     }
 
     #[test]
-    fn caso_ancla_salario_1300_sin_novedades() {
-        // 650 de salario; CSS 63.375 → 63.38; SE 8.125 → 8.13; ISR 885/26 = 34.038… → 34.04.
-        // Neto = 650 − 63.38 − 8.13 − 34.04 = 544.45.
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos_base());
-        assert_eq!(linea(&recibo, "Salario ordinario").monto, d("650.00"));
-        assert_eq!(linea(&recibo, "Salario ordinario").cantidad, Some(d("15")));
-        assert_eq!(recibo.total_ingresos, d("650.00"));
-        assert_eq!(recibo.total_descuentos, d("0"));
-        assert_eq!(recibo.base_gravable, d("650.00"));
-        assert_eq!(recibo.css, d("63.38"));
-        assert_eq!(recibo.seguro_educativo, d("8.13"));
-        assert_eq!(recibo.isr, d("34.04"));
-        assert_eq!(recibo.neto, d("544.45"));
-        assert_eq!(redondear_monto(recibo.valor_dia), d("43.33"));
-        // Solo salario ordinario y las tres deducciones: las líneas en cero se omiten.
-        let conceptos: Vec<_> = recibo.lineas.iter().map(|l| l.concepto.as_str()).collect();
-        assert_eq!(conceptos, ["Salario ordinario", "CSS", "Seguro Educativo", "ISR"]);
-    }
-
-    #[test]
-    fn cinco_dias_de_vacaciones_parten_el_salario_de_la_quincena() {
-        // 5 × 43.333… = 216.666… → 216.67; ordinario = 650.00 − 216.67 = 433.33.
-        let mut datos = datos_base();
-        datos.rangos_vacaciones = vec![(fecha(2026, 11, 3), fecha(2026, 11, 7))];
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        let vacaciones = linea(&recibo, "Vacaciones pagadas");
+    fn quincena_completa_suma_medio_salario() {
+        let recibo = calcular(&datos_base());
         let ordinario = linea(&recibo, "Salario ordinario");
-        assert_eq!(vacaciones.monto, d("216.67"));
-        assert_eq!(vacaciones.cantidad, Some(d("5")));
-        assert_eq!(ordinario.monto, d("433.33"));
-        assert_eq!(ordinario.cantidad, Some(d("10")));
-        assert_eq!(recibo.total_ingresos, d("650.00"));
-        assert_eq!(recibo.neto, d("544.45"));
+        assert_eq!(ordinario.monto, d("440.00"));
+        assert_eq!(ordinario.cantidad, Some(d("11")));
+        assert_eq!(ordinario.clase, ClaseLinea::SalarioOrdinario);
+        assert!(recibo.lineas.iter().all(|l| l.clase != ClaseLinea::Vacaciones));
+        assert_eq!(recibo.total_ingresos, d("440.00"));
     }
 
     #[test]
-    fn vacaciones_que_cruzan_quincenas_solo_cuentan_su_parte() {
-        // 10–20 nov: 6 días en la primera quincena (10–15) y 5 en la segunda (16–20).
+    fn vacaciones_en_dias_laborables() {
         let mut datos = datos_base();
-        datos.rangos_vacaciones = vec![(fecha(2026, 11, 10), fecha(2026, 11, 20))];
-        let primera = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        let segunda = calcular(quincena(2026, 11, MitadMes::Segunda), &datos);
-        // 6 × 43.333… = 260.00; 5 × 43.333… = 216.67.
-        assert_eq!(linea(&primera, "Vacaciones pagadas").monto, d("260.00"));
-        assert_eq!(linea(&primera, "Salario ordinario").monto, d("390.00"));
-        assert_eq!(linea(&segunda, "Vacaciones pagadas").monto, d("216.67"));
-        assert_eq!(linea(&segunda, "Salario ordinario").monto, d("433.33"));
+        datos.dias_vacaciones = d("3");
+        let recibo = calcular(&datos);
+        let vacaciones = linea(&recibo, "Vacaciones pagadas");
+        assert_eq!(vacaciones.monto, d("120.00"));
+        assert_eq!(vacaciones.cantidad, Some(d("3")));
+        assert_eq!(vacaciones.clase, ClaseLinea::Vacaciones);
+        assert_eq!(linea(&recibo, "Salario ordinario").monto, d("320.00"));
+        assert_eq!(linea(&recibo, "Salario ordinario").cantidad, Some(d("8")));
+        assert_eq!(recibo.total_ingresos, d("440.00"));
     }
 
     #[test]
-    fn vacaciones_de_16_dias_en_quincena_de_16_dias_topan_en_15() {
-        // 16 dic 2026 – 4 ene 2027 (20 días); en la quincena 16–31 dic caen 16, tope 15.
+    fn vacaciones_topadas_en_los_dias_pagables() {
         let mut datos = datos_base();
-        datos.rangos_vacaciones = vec![(fecha(2026, 12, 16), fecha(2027, 1, 4))];
-        let recibo = calcular(quincena(2026, 12, MitadMes::Segunda), &datos);
-        assert_eq!(linea(&recibo, "Vacaciones pagadas").monto, d("650.00"));
-        assert_eq!(linea(&recibo, "Vacaciones pagadas").cantidad, Some(d("15")));
+        datos.dias_vacaciones = d("20");
+        let recibo = calcular(&datos);
+        assert_eq!(linea(&recibo, "Vacaciones pagadas").monto, d("440.00"));
+        assert_eq!(linea(&recibo, "Vacaciones pagadas").cantidad, Some(d("11")));
         assert_eq!(linea(&recibo, "Salario ordinario").monto, d("0.00"));
-        assert_eq!(linea(&recibo, "Salario ordinario").cantidad, Some(d("0")));
-        assert_eq!(recibo.total_ingresos, d("650.00"));
-        // En enero caen 4 días: 4 × 43.333… = 173.33.
-        let enero = calcular(quincena(2027, 1, MitadMes::Primera), &datos);
-        assert_eq!(linea(&enero, "Vacaciones pagadas").monto, d("173.33"));
-        assert_eq!(linea(&enero, "Salario ordinario").monto, d("476.67"));
+        // Con ingreso a mitad de quincena el tope son los días pagables (6).
+        datos.dias_pagables = d("6");
+        let recibo = calcular(&datos);
+        assert_eq!(linea(&recibo, "Vacaciones pagadas").monto, d("240.00"));
+        assert_eq!(recibo.total_ingresos, d("240.00"));
     }
 
     #[test]
-    fn varios_rangos_suman_y_respetan_el_tope() {
+    fn seis_dias_por_semana() {
+        let cfg = ConfiguracionPlanilla::default().con_dias_laborables(6);
         let mut datos = datos_base();
-        datos.rangos_vacaciones = vec![(fecha(2026, 11, 1), fecha(2026, 11, 10)), (fecha(2026, 11, 9), fecha(2026, 11, 15))];
-        // 10 + 7 = 17 días → tope 15.
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        assert_eq!(linea(&recibo, "Vacaciones pagadas").cantidad, Some(d("15")));
-        assert_eq!(linea(&recibo, "Salario ordinario").monto, d("0.00"));
+        datos.salario_mensual = d("1040");
+        datos.dias_pagables = d("13");
+        let recibo = calcular_recibo(marzo(), &datos, &cfg).unwrap();
+        assert_eq!(recibo.valor_dia, d("40"));
+        assert_eq!(linea(&recibo, "Salario ordinario").monto, d("520.00"));
     }
 
     #[test]
-    fn descuentos_de_ausencia_tardanza_y_permiso_por_horas() {
-        // valor_hora = 5.41666…; 1 día = 43.33; 30 min = 2.708… → 2.71; 2 h = 10.833… → 10.83.
-        // Descuentos = 56.87; base = 593.13; CSS 57.830175 → 57.83; SE 7.414125 → 7.41; ISR 34.04.
-        // Neto = 593.13 − 57.83 − 7.41 − 34.04 = 493.85.
+    fn ingreso_a_mitad_de_quincena() {
         let mut datos = datos_base();
-        datos.dias_ausencia_injustificada = d("1");
-        datos.minutos_tardanza_injustificada = d("30");
+        datos.dias_pagables = d("6");
+        let recibo = calcular(&datos);
+        assert_eq!(linea(&recibo, "Salario ordinario").monto, d("240.00"));
+        assert_eq!(linea(&recibo, "Salario ordinario").cantidad, Some(d("6")));
+    }
+
+    #[test]
+    fn ingreso_despues_del_fin_da_cero() {
+        let mut datos = datos_base();
+        datos.dias_pagables = Decimal::ZERO;
+        let recibo = calcular(&datos);
+        assert_eq!(recibo.total_ingresos, d("0"));
+        assert_eq!(recibo.isr, d("0"));
+        assert_eq!(recibo.neto, d("0"));
+    }
+
+    #[test]
+    fn ingreso_el_ultimo_dia() {
+        let mut datos = datos_base();
+        datos.dias_pagables = Decimal::ONE;
+        assert_eq!(linea(&calcular(&datos), "Salario ordinario").monto, d("40.00"));
+    }
+
+    #[test]
+    fn tardanza_y_permisos_con_valor_hora() {
+        let mut datos = datos_base();
+        datos.minutos_tardanza_injustificada = d("90");
         datos.horas_permiso_sin_goce = d("2");
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        assert_eq!(linea(&recibo, "Ausencia injustificada").monto, d("43.33"));
-        assert_eq!(linea(&recibo, "Tardanza injustificada").monto, d("2.71"));
-        assert_eq!(linea(&recibo, "Tardanza injustificada").cantidad, Some(d("30")));
-        assert_eq!(linea(&recibo, "Permiso sin goce (horas)").monto, d("10.83"));
-        assert!(recibo.lineas.iter().all(|l| l.concepto != "Permiso sin goce (días)"));
-        assert_eq!(recibo.total_descuentos, d("56.87"));
-        assert_eq!(recibo.base_gravable, d("593.13"));
-        assert_eq!(recibo.css, d("57.83"));
-        assert_eq!(recibo.seguro_educativo, d("7.41"));
-        assert_eq!(recibo.isr, d("34.04"));
-        assert_eq!(recibo.neto, d("493.85"));
+        datos.dias_permiso_sin_goce = d("1");
+        let recibo = calcular(&datos);
+        assert_eq!(linea(&recibo, "Tardanza injustificada").monto, d("7.50"));
+        assert_eq!(linea(&recibo, "Tardanza injustificada").cantidad, Some(d("90")));
+        assert_eq!(linea(&recibo, "Tardanza injustificada").clase, ClaseLinea::Tardanza);
+        assert_eq!(linea(&recibo, "Permiso sin goce (horas)").monto, d("10.00"));
+        assert_eq!(linea(&recibo, "Permiso sin goce (horas)").clase, ClaseLinea::PermisoHoras);
+        assert_eq!(linea(&recibo, "Permiso sin goce (días)").monto, d("40.00"));
+        assert_eq!(linea(&recibo, "Permiso sin goce (días)").clase, ClaseLinea::PermisoDia);
+        assert_eq!(recibo.total_descuentos, d("57.50"));
     }
 
     #[test]
-    fn permiso_sin_goce_por_horas_y_por_dias_van_en_lineas_separadas() {
-        // 2 h = 10.83; 2 días = 86.666… → 86.67.
+    fn ausencia_injustificada() {
         let mut datos = datos_base();
-        datos.horas_permiso_sin_goce = d("2");
-        datos.dias_permiso_sin_goce = d("2");
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        assert_eq!(linea(&recibo, "Permiso sin goce (horas)").monto, d("10.83"));
-        assert_eq!(linea(&recibo, "Permiso sin goce (días)").monto, d("86.67"));
-        assert_eq!(recibo.total_descuentos, d("97.50"));
+        datos.dias_ausencia_injustificada = d("2");
+        let recibo = calcular(&datos);
+        assert_eq!(linea(&recibo, "Ausencia injustificada").monto, d("80.00"));
+        assert_eq!(linea(&recibo, "Ausencia injustificada").clase, ClaseLinea::Ausencia);
     }
 
     #[test]
-    fn horas_extra_suman_a_ingresos_y_a_la_base() {
-        // Base = 692.50; CSS 67.51875 → 67.52; SE 8.65625 → 8.66; ISR 34.04 (se proyecta solo con el salario).
-        // Neto = 692.50 − 67.52 − 8.66 − 34.04 = 582.28.
+    fn deducciones_de_ley_sobre_la_base() {
+        let recibo = calcular(&datos_base());
+        assert_eq!(recibo.base_gravable, d("440.00"));
+        assert_eq!(recibo.css, d("42.90"));
+        assert_eq!(recibo.seguro_educativo, d("5.50"));
+        assert_eq!(recibo.isr, d("2.54"));
+        assert_eq!(recibo.neto, d("389.06"));
+        let clases: Vec<_> = recibo.lineas.iter().map(|l| l.clase).collect();
+        assert_eq!(clases, [ClaseLinea::SalarioOrdinario, ClaseLinea::Css, ClaseLinea::SeguroEducativo, ClaseLinea::Isr]);
+    }
+
+    #[test]
+    fn isr_prorrateado() {
+        let mut datos = datos_base();
+        datos.dias_pagables = d("6");
+        // 2.5384… × 6 / 11 = 1.3846… → 1.38
+        assert_eq!(calcular(&datos).isr, d("1.38"));
+    }
+
+    #[test]
+    fn bonos_gravables_sin_tocar_isr() {
+        let mut datos = datos_base();
+        datos.bonos = vec![BonoCalculo { concepto: "Puntualidad".into(), monto: d("50") }];
+        let recibo = calcular(&datos);
+        let bonos = linea(&recibo, "Bonos");
+        assert_eq!(bonos.monto, d("50.00"));
+        assert_eq!(bonos.tipo, TipoLinea::Ingreso);
+        assert_eq!(bonos.clase, ClaseLinea::Bonos);
+        let detalle = bonos.detalle.as_ref().unwrap();
+        assert_eq!(detalle[0]["concepto"], "Puntualidad");
+        assert_eq!(detalle.as_array().unwrap().len(), 1);
+        assert_eq!(recibo.base_gravable, d("490.00"));
+        assert_eq!(recibo.css, d("47.78"));
+        assert_eq!(recibo.seguro_educativo, d("6.13"));
+        assert_eq!(recibo.isr, d("2.54"));
+    }
+
+    #[test]
+    fn horas_extra_suman_a_ingresos() {
         let mut datos = datos_base();
         datos.monto_horas_extra = d("42.50");
         datos.horas_extra = d("6");
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
+        let recibo = calcular(&datos);
         let extra = linea(&recibo, "Horas extra");
-        assert_eq!(extra.monto, d("42.50"));
-        assert_eq!(extra.tipo, TipoLinea::Ingreso);
-        assert_eq!(extra.cantidad, Some(d("6")));
-        assert_eq!(recibo.total_ingresos, d("692.50"));
-        assert_eq!(recibo.base_gravable, d("692.50"));
-        assert_eq!(recibo.css, d("67.52"));
-        assert_eq!(recibo.seguro_educativo, d("8.66"));
-        assert_eq!(recibo.isr, d("34.04"));
-        assert_eq!(recibo.neto, d("582.28"));
+        assert_eq!((extra.monto, extra.clase, extra.cantidad), (d("42.50"), ClaseLinea::HorasExtra, Some(d("6"))));
+        assert_eq!(recibo.total_ingresos, d("482.50"));
     }
 
     #[test]
-    fn ajuste_negativo_de_quincena_anterior_es_descuento() {
-        // Base = 650 − 43.33 = 606.67; CSS 59.150325 → 59.15; SE 7.583375 → 7.58; ISR 34.04.
-        // Neto = 606.67 − 59.15 − 7.58 − 34.04 = 505.90.
+    fn ajuste_positivo_y_negativo() {
         let mut datos = datos_base();
-        datos.ajustes_quincena_anterior = vec![AjusteQuincenaAnterior {
-            quincena_original: quincena(2026, 11, MitadMes::Primera),
-            concepto: "Ausencia injustificada".into(),
-            monto: d("-43.33"),
-        }];
-        let recibo = calcular(quincena(2026, 11, MitadMes::Segunda), &datos);
-        let ajuste = linea(&recibo, "Ajuste de quincena anterior (1–15 nov 2026): Ausencia injustificada");
-        assert_eq!(ajuste.tipo, TipoLinea::Descuento);
-        assert_eq!(ajuste.monto, d("43.33"));
-        assert_eq!(ajuste.cantidad, None);
-        assert_eq!(recibo.total_descuentos, d("43.33"));
-        assert_eq!(recibo.base_gravable, d("606.67"));
-        assert_eq!(recibo.css, d("59.15"));
-        assert_eq!(recibo.seguro_educativo, d("7.58"));
-        assert_eq!(recibo.neto, d("505.90"));
-    }
-
-    #[test]
-    fn ajuste_positivo_es_ingreso_y_ajuste_cero_se_omite() {
-        let mut datos = datos_base();
+        let original = Quincena::nueva(2027, 2, MitadMes::Segunda).unwrap();
         datos.ajustes_quincena_anterior = vec![
-            AjusteQuincenaAnterior {
-                quincena_original: quincena(2026, 10, MitadMes::Segunda),
-                concepto: "Horas extra".into(),
-                monto: d("20"),
-            },
-            AjusteQuincenaAnterior {
-                quincena_original: quincena(2026, 10, MitadMes::Segunda),
-                concepto: "Nada".into(),
-                monto: Decimal::ZERO,
-            },
+            AjusteQuincenaAnterior { quincena_original: original, concepto: "Horas extra".into(), monto: d("20") },
+            AjusteQuincenaAnterior { quincena_original: original, concepto: "Ausencia injustificada".into(), monto: d("-40") },
+            AjusteQuincenaAnterior { quincena_original: original, concepto: "Nada".into(), monto: Decimal::ZERO },
         ];
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
-        let ajuste = linea(&recibo, "Ajuste de quincena anterior (16–31 oct 2026): Horas extra");
-        assert_eq!(ajuste.tipo, TipoLinea::Ingreso);
-        assert_eq!(ajuste.monto, d("20.00"));
-        assert_eq!(recibo.total_ingresos, d("670.00"));
+        let recibo = calcular(&datos);
+        let positivo = linea(&recibo, "Ajuste de quincena anterior (16–28 feb 2027): Horas extra");
+        assert_eq!((positivo.tipo, positivo.clase, positivo.monto), (TipoLinea::Ingreso, ClaseLinea::Ajuste, d("20.00")));
+        let negativo = linea(&recibo, "Ajuste de quincena anterior (16–28 feb 2027): Ausencia injustificada");
+        assert_eq!((negativo.tipo, negativo.clase, negativo.monto), (TipoLinea::Descuento, ClaseLinea::Ajuste, d("40.00")));
         assert!(recibo.lineas.iter().all(|l| !l.concepto.ends_with("Nada")));
+        assert_eq!(recibo.base_gravable, d("420.00"));
     }
 
     #[test]
     fn otra_configuracion_cambia_el_resultado() {
-        // CSS 10 % sobre 650 = 65.00; neto = 650 − 65 − 8.13 − 34.04 = 542.83.
-        let cfg = ConfiguracionPlanilla { porcentaje_css: d("0.10"), ..ConfiguracionPlanilla::default() };
-        let recibo = calcular_recibo(quincena(2026, 11, MitadMes::Primera), &datos_base(), &cfg).unwrap();
-        assert_eq!(recibo.css, d("65.00"));
-        assert_eq!(recibo.neto, d("542.83"));
+        let cfg = ConfiguracionPlanilla { porcentaje_css: d("0.10"), ..cfg_cinco_dias() };
+        let recibo = calcular_recibo(marzo(), &datos_base(), &cfg).unwrap();
+        assert_eq!(recibo.css, d("44.00"));
     }
 
     #[test]
     fn salario_bajo_no_tiene_linea_de_isr() {
-        // 800/2 = 400; CSS 39.00; SE 5.00; ISR 0 (10 400 anual) → neto 356.00.
         let mut datos = datos_base();
         datos.salario_mensual = d("800");
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos);
+        let recibo = calcular(&datos);
         assert_eq!(recibo.isr, d("0"));
-        assert!(recibo.lineas.iter().all(|l| l.concepto != "ISR"));
-        assert_eq!(recibo.neto, d("356.00"));
+        assert!(recibo.lineas.iter().all(|l| l.clase != ClaseLinea::Isr));
+    }
+
+    fn codigo(resultado: Result<ReciboCalculado, ErrorApi>) -> &'static str {
+        match resultado {
+            Err(ErrorApi::Validacion { codigo, .. }) => codigo,
+            otro => panic!("se esperaba un error de validación, llegó {otro:?}"),
+        }
     }
 
     #[test]
-    fn salario_negativo_es_invalido() {
+    fn dias_pagables_fuera_de_rango_se_rechazan() {
+        let cfg = cfg_cinco_dias();
+        let mut datos = datos_base();
+        datos.dias_pagables = d("12");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+        let mut datos = datos_base();
+        datos.dias_pagables = d("-1");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+        let mut datos = datos_base();
+        datos.dias_vacaciones = d("-1");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+    }
+
+    #[test]
+    fn datos_invalidos_se_rechazan() {
+        let cfg = cfg_cinco_dias();
         let mut datos = datos_base();
         datos.salario_mensual = d("-1");
-        match calcular_recibo(quincena(2026, 11, MitadMes::Primera), &datos, &ConfiguracionPlanilla::default()) {
-            Err(ErrorApi::Validacion { codigo, .. }) => assert_eq!(codigo, "salario_invalido"),
-            otro => panic!("se esperaba salario_invalido, llegó {otro:?}"),
-        }
-    }
-
-    #[test]
-    fn jornada_cero_es_invalida() {
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "salario_invalido");
         let mut datos = datos_base();
         datos.horas_jornada = Decimal::ZERO;
-        match calcular_recibo(quincena(2026, 11, MitadMes::Primera), &datos, &ConfiguracionPlanilla::default()) {
-            Err(ErrorApi::Validacion { codigo, .. }) => assert_eq!(codigo, "jornada_invalida"),
-            otro => panic!("se esperaba jornada_invalida, llegó {otro:?}"),
-        }
-    }
-
-    #[test]
-    fn cantidad_negativa_es_invalida() {
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "jornada_invalida");
         let mut datos = datos_base();
         datos.minutos_tardanza_injustificada = d("-5");
-        match calcular_recibo(quincena(2026, 11, MitadMes::Primera), &datos, &ConfiguracionPlanilla::default()) {
-            Err(ErrorApi::Validacion { codigo, .. }) => assert_eq!(codigo, "cantidad_invalida"),
-            otro => panic!("se esperaba cantidad_invalida, llegó {otro:?}"),
-        }
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+        let mut datos = datos_base();
+        datos.bonos = vec![BonoCalculo { concepto: "x".into(), monto: d("-1") }];
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
     }
 
     #[test]
-    fn recibo_se_serializa_con_tipos_en_snake_case() {
-        let recibo = calcular(quincena(2026, 11, MitadMes::Primera), &datos_base());
-        let json = serde_json::to_value(&recibo).unwrap();
+    fn recibo_se_serializa_con_tipos_y_clases_en_snake_case() {
+        let json = serde_json::to_value(calcular(&datos_base())).unwrap();
         assert_eq!(json["quincena"]["mitad"], "primera");
         assert_eq!(json["lineas"][0]["tipo"], "ingreso");
-        assert_eq!(json["lineas"][1]["tipo"], "deduccion");
+        assert_eq!(json["lineas"][0]["clase"], "salario_ordinario");
+        assert_eq!(json["lineas"][1]["clase"], "css");
     }
 }
