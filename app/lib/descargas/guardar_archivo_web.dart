@@ -1,5 +1,6 @@
 // Patrón Adaptador (importación condicional) sobre `package:web`: crea un Blob, un enlace con `download` y lo pulsa.
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -22,6 +23,7 @@ class _GuardarArchivoWeb implements GuardarArchivo {
     web.document.body!.append(enlace);
     enlace.click();
     enlace.remove();
-    web.URL.revokeObjectURL(direccion);
+    // Safari y Firefox leen el Blob después del clic: se libera con retraso para no abortar la descarga.
+    Timer(const Duration(seconds: 30), () => web.URL.revokeObjectURL(direccion));
   }
 }

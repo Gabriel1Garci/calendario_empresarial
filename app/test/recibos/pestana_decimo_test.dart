@@ -75,7 +75,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Descargar CSV'));
     await tester.pumpAndSettle();
-    expect(descargas.guardados.single.nombre, 'planilla-2026-08-16.csv');
+    expect(descargas.guardados.single.nombre, 'planilla-xiii-2026-08-16.csv');
     expect(utf8.decode(descargas.guardados.single.bytes), contains('XIII mes'));
 
     await tester.tap(find.widgetWithText(FilledButton, 'Cerrar partida'));

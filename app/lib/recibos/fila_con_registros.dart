@@ -33,8 +33,14 @@ class FilaConRegistros extends StatelessWidget {
             children: [
               Expanded(child: Text(fila.concepto)),
               const SizedBox(width: 8),
-              if (fila.cantidad != null) Text('×${fila.cantidad}  '),
-              Text(dinero(fila.monto)),
+              // Wrap: con la cantidad en 2 decimales ("×11.00") la fila cabe en pantallas angostas bajando el monto.
+              Flexible(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  children: [if (fila.cantidad != null) Text('×${fila.cantidad}'), Text(dinero(fila.monto))],
+                ),
+              ),
             ],
           ),
           if (fila.nota != null) Text(fila.nota!, style: tema.textTheme.bodySmall),

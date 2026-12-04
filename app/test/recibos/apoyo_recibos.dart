@@ -62,9 +62,9 @@ Map<String, Object?> reciboCerradoJson() => {
   },
   'salario_mensual': '880.00',
   'tipo_jornada': 'diurna',
-  'dias_pagables': '11',
+  'dias_pagables': '11.00',
   'lineas': [
-    _linea('salario_ordinario', 'ingreso', 'Salario ordinario', '320.00', cantidad: '11'),
+    _linea('salario_ordinario', 'ingreso', 'Salario ordinario', '320.00', cantidad: '11.00'),
     _linea(
       'horas_extra',
       'ingreso',
@@ -139,7 +139,7 @@ Map<String, Object?> reciboDecimoJson({String estado = 'cerrada'}) {
     },
     'salario_mensual': '800.00',
     'tipo_jornada': 'diurna',
-    'dias_pagables': '120',
+    'dias_pagables': '120.00',
     'lineas': [
       _linea('decimo', 'ingreso', 'XIII mes', '266.67', cantidad: '3200.00', detalle: quincenas),
       _linea('css', 'deduccion', 'Seguro social', '19.33'),

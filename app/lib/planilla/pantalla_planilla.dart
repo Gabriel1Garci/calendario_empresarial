@@ -18,6 +18,7 @@ import 'detalle_recibo_rrhh.dart';
 import 'dialogo_cerrar_planilla.dart';
 import 'planilla_actual.dart';
 import 'pestana_decimo.dart';
+import 'periodo_por_defecto.dart';
 import 'piezas_planilla.dart';
 import 'planilla_api.dart';
 
@@ -95,10 +96,12 @@ class _CuerpoQuincenas extends ConsumerStatefulWidget {
 }
 
 class _EstadoCuerpoQuincenas extends ConsumerState<_CuerpoQuincenas> {
+  // Se propone la última quincena ya terminada, no la que está en curso.
   final _hoy = DateTime.now();
-  late int _anio = _hoy.year;
-  late int _mes = _hoy.month;
-  String _mitad = 'primera';
+  late final _propuesto = ultimaQuincenaTerminada(_hoy);
+  late int _anio = _propuesto.anio;
+  late int _mes = _propuesto.mes;
+  late String _mitad = _propuesto.mitad;
   String? _error;
   bool _ocupado = false;
 
