@@ -131,7 +131,13 @@ fn monto_por_horas(horas: Decimal, datos: &DatosQuincenaEmpleado, cfg: &Configur
 }
 
 /// Rechaza datos que harían un cálculo sin sentido (salario negativo, jornada no positiva, cantidades negativas).
-fn validar_datos(datos: &DatosQuincenaEmpleado) -> Result<(), ErrorApi> {
+fn validar_datos(datos: &DatosQuincenaEmpleado, cfg: &ConfiguracionPlanilla) -> Result<(), ErrorApi> {
+    if datos.dias_pagables > cfg.dias_por_quincena {
+        return Err(ErrorApi::Validacion {
+            codigo: "cantidad_invalida",
+            mensaje: "Los días pagables no pueden pasar de los días de la quincena.".into(),
+        });
+    }
     if datos.salario_mensual < Decimal::ZERO {
         return Err(ErrorApi::Validacion {
             codigo: "salario_invalido",
@@ -190,7 +196,7 @@ pub fn calcular_recibo(
 ) -> Result<ReciboCalculado, ErrorApi> {
     use ClaseLinea as C;
     use TipoLinea::{Descuento, Deduccion, Ingreso};
-    validar_datos(datos)?;
+    validar_datos(datos, cfg)?;
     let salario = datos.salario_mensual;
     let mut lineas = Vec::new();
 
@@ -281,18 +287,18 @@ pub fn calcular_recibo(
     let base_gravable = total_ingresos - total_descuentos;
 
     // Deducciones de ley (Estrategia): cada una se redondea por separado; el ISR se prorratea por los días pagables.
-    let clases = [C::Css, C::SeguroEducativo, C::Isr];
     let mut montos_deducciones = Vec::new();
-    for (deduccion, clase) in deducciones_de_ley().iter().zip(clases) {
+    for deduccion in deducciones_de_ley() {
         let mut monto = deduccion.calcular(base_gravable, salario, cfg);
-        if clase == C::Isr {
+        if deduccion.se_prorratea() {
             monto = monto * datos.dias_pagables / cfg.dias_por_quincena;
         }
         let monto = redondear_monto(monto);
-        agregar_si_no_es_cero(&mut lineas, deduccion.nombre(), Deduccion, clase, None, monto);
-        montos_deducciones.push(monto);
+        agregar_si_no_es_cero(&mut lineas, deduccion.nombre(), Deduccion, deduccion.clase(), None, monto);
+        montos_deducciones.push((deduccion.clase(), monto));
     }
-    let (css, seguro_educativo, isr) = (montos_deducciones[0], montos_deducciones[1], montos_deducciones[2]);
+    let monto_de = |clase: C| montos_deducciones.iter().find(|(c, _)| *c == clase).map_or(Decimal::ZERO, |(_, monto)| *monto);
+    let (css, seguro_educativo, isr) = (monto_de(C::Css), monto_de(C::SeguroEducativo), monto_de(C::Isr));
 
     Ok(ReciboCalculado {
         quincena: q,
@@ -564,6 +570,20 @@ mod pruebas {
             Err(ErrorApi::Validacion { codigo, .. }) => codigo,
             otro => panic!("se esperaba un error de validación, llegó {otro:?}"),
         }
+    }
+
+    #[test]
+    fn dias_pagables_fuera_de_rango_se_rechazan() {
+        let cfg = cfg_cinco_dias();
+        let mut datos = datos_base();
+        datos.dias_pagables = d("12");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+        let mut datos = datos_base();
+        datos.dias_pagables = d("-1");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
+        let mut datos = datos_base();
+        datos.dias_vacaciones = d("-1");
+        assert_eq!(codigo(calcular_recibo(marzo(), &datos, &cfg)), "cantidad_invalida");
     }
 
     #[test]

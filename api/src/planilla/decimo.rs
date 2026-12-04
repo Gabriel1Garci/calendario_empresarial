@@ -83,7 +83,7 @@ fn porcentaje_de(monto: Decimal, porcentaje: Decimal) -> Decimal {
 /// Calcula el XIII mes de una partida: total devengado / 12, con CSS, Seguro Educativo e ISR a los porcentajes `_decimo`.
 pub fn calcular_decimo(partida: Partida, devengados: &[DevengadoQuincena], cfg: &ConfiguracionPlanilla) -> ReciboCalculado {
     let total_devengado: Decimal = devengados.iter().map(|devengado| devengado.monto).sum();
-    let monto = redondear_monto(total_devengado / Decimal::from(12));
+    let monto = redondear_monto(total_devengado / Decimal::from(12)).max(Decimal::ZERO);
     let detalle: Vec<Value> = devengados
         .iter()
         .map(|d| json!({ "quincena": d.quincena.etiqueta(), "monto": d.monto, "estimado": d.estimado }))
@@ -196,6 +196,17 @@ mod pruebas {
         assert_eq!(recibo.isr, d("0"));
         assert_eq!(recibo.neto, d("272.06"));
         assert_eq!(recibo.lineas.len(), 2);
+    }
+
+    #[test]
+    fn decimo_negativo_se_topa_en_cero() {
+        let negativo = vec![DevengadoQuincena {
+            quincena: Partida::nueva(2026, 3).unwrap().quincenas()[0],
+            monto: d("-100"),
+            estimado: false,
+        }];
+        let recibo = calcular_decimo(Partida::nueva(2026, 3).unwrap(), &negativo, &ConfiguracionPlanilla::default());
+        assert_eq!((recibo.total_ingresos, recibo.css, recibo.neto), (d("0"), d("0"), d("0")));
     }
 
     #[test]

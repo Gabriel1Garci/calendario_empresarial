@@ -82,7 +82,7 @@ impl ConfiguracionPlanilla {
                     Some(hasta) => hasta > tramo.desde && !es_ultimo && tabla[i + 1].desde == hasta,
                     None => es_ultimo,
                 };
-                cierre_valido && tramo.base >= Decimal::ZERO && tramo.porcentaje >= Decimal::ZERO
+                cierre_valido && tramo.base >= Decimal::ZERO && (Decimal::ZERO..=Decimal::ONE).contains(&tramo.porcentaje)
             });
         if !ordenada {
             return Err(invalida("La tabla de ISR debe estar ordenada, sin huecos y con el último tramo sin límite."));
@@ -92,7 +92,8 @@ impl ConfiguracionPlanilla {
 }
 
 impl Default for ConfiguracionPlanilla {
-    /// Valores del diseño §6.6: 30 días/mes, 15 días/quincena, CSS 9.75 %, SE 1.25 %, ISR con 13 meses / 26 quincenas.
+    /// Valores del diseño §6.6: CSS 9.75 %, SE 1.25 %, ISR con 13 meses / 26 quincenas. Los 30 días/mes y 15 días/quincena
+    /// son solo un valor de partida: `con_dias_laborables` los reemplaza según el horario de cada persona.
     fn default() -> Self {
         ConfiguracionPlanilla {
             dias_por_mes: Decimal::from(30),
@@ -182,6 +183,12 @@ mod pruebas {
         assert!(con(|c| c.tabla_isr[1].desde = Decimal::from(12_000)), "hueco entre tramos");
         assert!(con(|c| c.tabla_isr.swap(0, 1)), "desordenada");
         assert!(con(|c| c.tabla_isr.clear()));
+        assert!(con(|c| c.porcentaje_seguro_educativo = Decimal::from(2)));
+        assert!(con(|c| c.tabla_isr[1].porcentaje = Decimal::from(15)), "porcentaje de tramo mayor que 1");
+        assert!(con(|c| c.dias_por_mes = Decimal::ZERO));
+        assert!(con(|c| c.dias_por_quincena = Decimal::ZERO));
+        assert!(con(|c| c.meses_proyeccion_isr = Decimal::ZERO));
+        assert!(con(|c| c.quincenas_por_anio = Decimal::ZERO));
         assert!(con(|c| c.tabla_isr[2].hasta = Some(Decimal::from(90_000))), "el último debe quedar abierto");
     }
 

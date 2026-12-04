@@ -104,8 +104,13 @@ mod pruebas {
 
     #[test]
     fn feriado_entre_semana_cuenta_como_pagable() {
-        // Los feriados no se restan: no hay forma de pasarlos a la función, el 3 de marzo sigue siendo laborable.
-        assert_eq!(dias_laborables_entre(fecha(2027, 3, 3), fecha(2027, 3, 3), &lunes_a_viernes()), 1);
+        // El martes 2026-11-03 es feriado en Panamá. La función no recibe feriados (no se restan), así que la
+        // quincena 1–15 nov 2026 cuenta sus 10 días de lunes a viernes, incluido ese martes.
+        let horarios = lunes_a_viernes();
+        assert_eq!(dias_laborables_entre(fecha(2026, 11, 3), fecha(2026, 11, 3), &horarios), 1);
+        let noviembre = Quincena::nueva(2026, 11, MitadMes::Primera).unwrap();
+        assert_eq!(dias_laborables_entre(noviembre.inicio(), noviembre.fin(), &horarios), 10);
+        assert_eq!(dias_pagables(noviembre, Some(fecha(2026, 11, 3)), &horarios, Decimal::from(11)), Decimal::from(9));
     }
 
     #[test]
