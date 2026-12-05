@@ -79,7 +79,7 @@ pub async fn consultar(estado: &EstadoApp, rol_actor: Rol, consulta: ConsultaAud
     let (filtros, pagina, por_pagina) = preparar_filtros(consulta, rol_actor)?;
     let total = repo::contar_eventos(&estado.pool, &filtros).await?;
     let total_paginas = if total == 0 { 1 } else { total.div_ceil(por_pagina) };
-    let filas = repo::listar_eventos(&estado.pool, &filtros, por_pagina, (pagina - 1) * por_pagina).await?;
+    let filas = repo::listar_eventos(&estado.pool, &filtros, por_pagina, (pagina - 1).saturating_mul(por_pagina)).await?;
     let eventos = filas.into_iter().map(armar_evento).collect::<Result<Vec<_>, _>>()?;
     Ok(PaginaAuditoria { eventos, pagina, por_pagina, total, total_paginas })
 }

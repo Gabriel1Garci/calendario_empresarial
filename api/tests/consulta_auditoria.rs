@@ -338,3 +338,12 @@ async fn rrhh_ve_el_login_fallido_de_un_correo_inexistente(pool: MySqlPool) {
     assert_eq!(cuerpo["total"], 1);
     assert!(cuerpo["eventos"][0]["actor"].is_null());
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn pagina_enorme_da_lista_vacia_sin_fallar(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "rrhh@e.com", Rol::Rrhh, None).await;
+    let (estado, _, cuerpo) = pedir(&app, "GET", "/api/auditoria?pagina=922337203685477581", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert!(ids(&cuerpo).is_empty());
+}

@@ -50,7 +50,11 @@ fn agregar_filtros(consulta: &mut QueryBuilder<'_, sqlx::MySql>, filtros: &Filtr
         // un correo inexistente) y `NOT (... OR NULL)` descartaría ese evento. El id se convierte a texto con la misma
         // colación de la columna para no depender de la colación de la conexión.
         consulta.push(
-            " AND NOT (COALESCE(actor.rol = 'admin', FALSE) OR COALESCE(representada.rol = 'admin', FALSE)              OR (a.entidad = 'usuario' AND EXISTS (SELECT 1 FROM usuarios admin_usuario WHERE admin_usuario.rol = 'admin'              AND a.entidad_id = CONVERT(admin_usuario.id, CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci)))",
+            " AND NOT (COALESCE(actor.rol = 'admin', FALSE) \
+             OR COALESCE(representada.rol = 'admin', FALSE) \
+             OR (a.entidad = 'usuario' AND EXISTS (SELECT 1 FROM usuarios admin_usuario \
+                 WHERE admin_usuario.rol = 'admin' \
+                 AND a.entidad_id = CONVERT(admin_usuario.id, CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci)))",
         );
     }
 }
