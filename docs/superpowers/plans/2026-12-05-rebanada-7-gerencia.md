@@ -58,8 +58,8 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
   - `horas_de_franjas(franjas: u32) -> Decimal` (× 0.5); `mas_de_dos_dias(enviada_en: NaiveDateTime, ahora_utc: NaiveDateTime) -> bool` (> 48 h); `dias_esperando(enviada_en, ahora_utc) -> i64` (días completos).
   - `ordenar_ranking(filas: &mut [FilaRanking])` con el orden del contrato.
 
-- [ ] **Step 1: Pruebas puras** en `gerencia/reglas.rs`: `rango_de_febrero_y_bisiesto` (2026-02 → 01..28; 2028-02 → 01..29), `periodo_por_defecto_y_errores` (ninguno → mes de `hoy`; solo `anio` → 400; mes 0 y 13 → 400; año 1999 → 400), `horas_de_franjas` (3 → `1.50`), `mas_de_dos_dias_en_el_borde` (justo 48 h → false; 48 h + 1 s → true), `dias_esperando_cuenta_dias_completos` (71 h → 2), `orden_del_ranking` (más ausencias primero; empate → tardanzas, minutos, permisos y nombre).
-- [ ] **Step 2: Pruebas de integración** en `api/tests/gerencia.rs` (registros decididos insertados directo, como `tests/comun/planilla.rs`; "hoy" = `hoy_en_panama()`; período de prueba 2026-10):
+- [x] **Step 1: Pruebas puras** en `gerencia/reglas.rs`: `rango_de_febrero_y_bisiesto` (2026-02 → 01..28; 2028-02 → 01..29), `periodo_por_defecto_y_errores` (ninguno → mes de `hoy`; solo `anio` → 400; mes 0 y 13 → 400; año 1999 → 400), `horas_de_franjas` (3 → `1.50`), `mas_de_dos_dias_en_el_borde` (justo 48 h → false; 48 h + 1 s → true), `dias_esperando_cuenta_dias_completos` (71 h → 2), `orden_del_ranking` (más ausencias primero; empate → tardanzas, minutos, permisos y nombre).
+- [x] **Step 2: Pruebas de integración** en `api/tests/gerencia.rs` (registros decididos insertados directo, como `tests/comun/planilla.rs`; "hoy" = `hoy_en_panama()`; período de prueba 2026-10):
   - `solo_gerencia_y_rrhh` (colaborador, supervisor, admin → 403; sin sesión → 401).
   - `fuera_hoy_por_departamento` (vacaciones aprobadas que incluyen hoy, permiso de día aprobado hoy y ausencia validada hoy salen en su departamento; ausencia `registrada`, tardanza de hoy y solicitud pendiente no salen; departamento sin nadie fuera no sale).
   - `panel_no_muestra_motivos` (permiso de tipo "Cita médica" hoy y ausencia con motivo: el cuerpo de la respuesta, como texto, no contiene `tipo_permiso`, `motivo` ni "Cita médica").
@@ -71,9 +71,9 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
   - `filtro_por_departamento` (cada sección se limita al departamento pedido según la regla del contrato).
   - `periodo_invalido_y_departamento_inexistente` (mes 13 → 400 `periodo_invalido`; `departamento_id` 999999 → 404 `departamento_no_existe`).
   - `panel_vacio` (sin registros → listas vacías, `total` 0, 200).
-- [ ] **Step 3: Ver que fallan. Step 4: Implementar.** Una consulta agregada por sección (sin N+1); el filtro de departamento va en el SQL.
-- [ ] **Step 5:** `cargo test` completo y clippy sin avisos.
-- [ ] **Step 6: Commit** — `feat(api): panel de Gerencia de solo lectura`.
+- [x] **Step 3: Ver que fallan. Step 4: Implementar.** Una consulta agregada por sección (sin N+1); el filtro de departamento va en el SQL.
+- [x] **Step 5:** `cargo test` completo y clippy sin avisos.
+- [x] **Step 6: Commit** — `feat(api): panel de Gerencia de solo lectura`.
 
 ### Task 2: API — consulta de auditoría
 
@@ -83,8 +83,8 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
 - Consumes: el mismo `exigir_rol`; la validación de paginación de usuarios (`usuarios::servicio`, errores `pagina_invalida`/`por_pagina_invalido`): reutilizarla si es pública o volverla pública, no copiarla.
 - Produces: `GET /api/auditoria` y `GET /api/auditoria/personas` exactamente como §2 del contrato. `auditoria::catalogo` (puro): `enum Categoria { Sesion, Usuarios, Organizacion, Solicitudes, Incidencias, HorasExtra, Saldo, Planilla, Otros }` con `codigo()` y `desde_codigo(&str) -> Result<Categoria, ErrorApi>` (400 `tipo_invalido`; `otros` no se acepta), `categoria_de(accion: &str) -> Categoria`, `texto_de(accion: &str) -> String`, `acciones_de(c: Categoria) -> &'static [&'static str]` (para `accion IN (...)` en el SQL). Las firmas de escritura de `auditoria` (`registrar`, `registrar_cambios`, `registrar_creacion`, `diferencias`) **no cambian**.
 
-- [ ] **Step 1: Pruebas puras** en `catalogo.rs`: `cada_accion_conocida_tiene_categoria_y_texto` (las 45 acciones de la tabla del contrato, con su categoría y texto exactos), `accion_desconocida_va_a_otros`, `tipo_desde_codigo` (`solicitudes` ok; `otros` y `xyz` → 400 `tipo_invalido`), `acciones_de_es_inversa_de_categoria_de`.
-- [ ] **Step 2: Pruebas de integración** en `api/tests/consulta_auditoria.rs` (eventos insertados directo con `creado_en` fijo; la tabla solo admite INSERT):
+- [x] **Step 1: Pruebas puras** en `catalogo.rs`: `cada_accion_conocida_tiene_categoria_y_texto` (las 45 acciones de la tabla del contrato, con su categoría y texto exactos), `accion_desconocida_va_a_otros`, `tipo_desde_codigo` (`solicitudes` ok; `otros` y `xyz` → 400 `tipo_invalido`), `acciones_de_es_inversa_de_categoria_de`.
+- [x] **Step 2: Pruebas de integración** en `api/tests/consulta_auditoria.rs` (eventos insertados directo con `creado_en` fijo; la tabla solo admite INSERT):
   - `solo_rrhh_y_admin` (colaborador, supervisor, gerencia → 403; sin sesión → 401).
   - `reciente_primero_y_paginado` (25 eventos, `por_pagina=10&pagina=3` → 5 eventos, `total` 25, `total_paginas` 3).
   - `filtra_por_persona` (hecho por, a nombre de y sobre su usuario salen; un evento de otra persona no).
@@ -95,9 +95,9 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
   - `evento_con_formato_del_contrato` (`fecha_hora` termina en `Z`; `actor` con `rol`; `actor` null cuando `usuario_id` es NULL; `accion_texto` y `categoria` correctos; `valor_anterior`/`valor_nuevo` tal cual).
   - `personas_para_el_filtro` (RRHH sin admins, Admin con todos; incluye inactivos; orden apellido, nombre).
   - `consultar_no_agrega_eventos` (el conteo de `auditoria` no cambia tras consultar).
-- [ ] **Step 3: Ver que fallan. Step 4: Implementar.** Convertir `desde`/`hasta` a UTC (`desde` 00:00 Panamá = 05:00 UTC; `hasta` exclusivo = día siguiente 05:00 UTC). El filtro "no Admin" va en el SQL (subconsulta sobre `usuarios.rol = 'admin'`), no después de paginar.
-- [ ] **Step 5:** `cargo test` completo y clippy sin avisos.
-- [ ] **Step 6: Commit** — `feat(api): consulta de auditoría con filtros para RRHH y Admin`.
+- [x] **Step 3: Ver que fallan. Step 4: Implementar.** Convertir `desde`/`hasta` a UTC (`desde` 00:00 Panamá = 05:00 UTC; `hasta` exclusivo = día siguiente 05:00 UTC). El filtro "no Admin" va en el SQL (subconsulta sobre `usuarios.rol = 'admin'`), no después de paginar.
+- [x] **Step 5:** `cargo test` completo y clippy sin avisos.
+- [x] **Step 6: Commit** — `feat(api): consulta de auditoría con filtros para RRHH y Admin`.
 
 ### Task 3: Web — Panel de Gerencia y menú Reportes
 
@@ -107,10 +107,10 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
 - Consumes: §1 y §3 del contrato; `cliente_api.dart` (`get`, `ErrorApi`); `tema/error_con_reintento`, `tema/tabla_desplazable`; patrón de grupo desplegable de `barra_superior.dart` (como *Planilla*).
 - Produces: `roles.dart`: `rolesConPanelGerencia = {'gerencia', 'rrhh'}`, `rolesConAuditoria = {'rrhh', 'admin'}`. Grupo **Reportes** en `barra_superior.dart` con *Panel de Gerencia* (`/gerencia`) — T4 le agrega *Auditoría* (`/auditoria`). Ruta `/gerencia` en `rolesPorRuta`. `GerenciaApi.panel({int? anio, int? mes, int? departamentoId}) -> Future<PanelGerencia>`.
 
-- [ ] **Step 1: Pruebas** (`MockClient`): `muestra tarjetas y las cinco secciones con los textos del contrato`; `cambiar Departamento, Año o Mes vuelve a pedir con esos parámetros`; `textos de secciones vacías`; `Gerencia ve Reportes con solo Panel de Gerencia; RRHH ve Panel; colaborador y supervisor no ven Reportes`; `/gerencia redirige si el rol no tiene acceso`; `error con reintento`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar** con el estilo del "Centro de Reportes" de Stitch (fila de 4 tarjetas, fila de filtros, secciones en tarjetas; tablas con `tabla_desplazable`). En pantallas angostas, las tarjetas pasan a 2 × 2.
-- [ ] **Step 4:** `flutter test` y `flutter analyze` limpios.
-- [ ] **Step 5: Commit** — `feat(app): panel de Gerencia y menú Reportes`.
+- [x] **Step 1: Pruebas** (`MockClient`): `muestra tarjetas y las cinco secciones con los textos del contrato`; `cambiar Departamento, Año o Mes vuelve a pedir con esos parámetros`; `textos de secciones vacías`; `Gerencia ve Reportes con solo Panel de Gerencia; RRHH ve Panel; colaborador y supervisor no ven Reportes`; `/gerencia redirige si el rol no tiene acceso`; `error con reintento`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar** con el estilo del "Centro de Reportes" de Stitch (fila de 4 tarjetas, fila de filtros, secciones en tarjetas; tablas con `tabla_desplazable`). En pantallas angostas, las tarjetas pasan a 2 × 2.
+- [x] **Step 4:** `flutter test` y `flutter analyze` limpios.
+- [x] **Step 5: Commit** — `feat(app): panel de Gerencia y menú Reportes`.
 
 ### Task 4: Web — Auditoría
 
@@ -120,23 +120,23 @@ QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts, QA/ayudas/{entorno,pantalla
 - Consumes: §2 y §3 del contrato; `rolesConAuditoria` y el grupo Reportes de T3; el campo de fecha del formulario de ausencias (`app/lib/incidencias/`); `feriados_api.dart` (`fechaParaApi`, `fechaParaPersonas`).
 - Produces: ruta `/auditoria`; entrada *Auditoría* en Reportes; `AuditoriaApi.eventos({int pagina, int? personaId, DateTime? desde, DateTime? hasta, String? tipo}) -> Future<PaginaAuditoria>`, `AuditoriaApi.personas() -> Future<List<PersonaAuditoria>>`.
 
-- [ ] **Step 1: Pruebas** (`MockClient`): `tabla con columnas del contrato y hora de Panamá` (`2026-12-05T14:22:10.123Z` → `05/12/2026 09:22`); `actor null se muestra Sistema`; `Ver abre el diálogo con Antes y Después por clave` (clave solo en uno de los dos → el otro vacío); `sin valores no hay botón Ver`; `cambiar un filtro pide con sus parámetros y vuelve a la página 1`; `Limpiar filtros`; `Anterior/Siguiente y Página X de Y`; `vacío`; `Admin ve Reportes con solo Auditoría; RRHH ve ambas`.
-- [ ] **Step 2: Ver que fallan. Step 3: Implementar** (tabla de "Seguridad y Logs" de Stitch, sin tarjetas de métricas). Los valores JSON se muestran como texto plano (objetos anidados con `jsonEncode`).
-- [ ] **Step 4:** `flutter test` y `flutter analyze` limpios.
-- [ ] **Step 5: Commit** — `feat(app): consulta de auditoría con filtros`.
+- [x] **Step 1: Pruebas** (`MockClient`): `tabla con columnas del contrato y hora de Panamá` (`2026-12-05T14:22:10.123Z` → `05/12/2026 09:22`); `actor null se muestra Sistema`; `Ver abre el diálogo con Antes y Después por clave` (clave solo en uno de los dos → el otro vacío); `sin valores no hay botón Ver`; `cambiar un filtro pide con sus parámetros y vuelve a la página 1`; `Limpiar filtros`; `Anterior/Siguiente y Página X de Y`; `vacío`; `Admin ve Reportes con solo Auditoría; RRHH ve ambas`.
+- [x] **Step 2: Ver que fallan. Step 3: Implementar** (tabla de "Seguridad y Logs" de Stitch, sin tarjetas de métricas). Los valores JSON se muestran como texto plano (objetos anidados con `jsonEncode`).
+- [x] **Step 4:** `flutter test` y `flutter analyze` limpios.
+- [x] **Step 5: Commit** — `feat(app): consulta de auditoría con filtros`.
 
 ### Task 5: QA — recorridos 11 y 12
 
 **Files:** Create `QA/pruebas/{11-panel-gerencia,12-auditoria}.spec.ts`; Modify `QA/ayudas/{entorno,pantallas}.ts` (personas `personasGerencia` nuevas, Page Objects del panel y de la auditoría).
 
-- [ ] **Step 1: 11-panel-gerencia** — el Admin crea un departamento, una gerencia, una RRHH y dos colaboradores; se siembran (API o `ayudas/registros-pasados.ts`) vacaciones aprobadas que incluyen hoy, un permiso de día aprobado hoy de un tipo con nombre propio, una ausencia validada hoy y registros del mes pasado. Gerencia abre **Reportes → Panel de Gerencia**: ve a cada persona en *Vacaciones*/*Permisos*/*Ausencias*, **no** ve el nombre del tipo de permiso, ve el ranking del mes pasado al elegir ese mes, y el filtro *Departamento* limita las secciones. RRHH también entra. Un colaborador no ve *Reportes* y `/gerencia` no le abre; `GET /api/gerencia/panel` con su sesión → 403.
-- [ ] **Step 2: 12-auditoria** — RRHH abre **Reportes → Auditoría**, filtra por *Persona* (un colaborador con una solicitud) y por *Tipo* = *Solicitudes*, abre **Ver** y ve *Antes*/*Después*; con *Tipo* = *Sesión* no aparece ningún evento del Admin. El Admin entra a Auditoría y sí ve su inicio de sesión. Gerencia no ve *Auditoría*; `GET /api/auditoria` con su sesión → 403. No hay botones de editar ni borrar en la tabla.
-- [ ] **Step 3:** cuando T1–T4 estén unidas a la rama, correr `.\QA\correr.ps1` completo (01–12) y que pase.
-- [ ] **Step 4: Commit** — `test(qa): recorridos del panel de Gerencia y de la auditoría`.
+- [x] **Step 1: 11-panel-gerencia** — el Admin crea un departamento, una gerencia, una RRHH y dos colaboradores; se siembran (API o `ayudas/registros-pasados.ts`) vacaciones aprobadas que incluyen hoy, un permiso de día aprobado hoy de un tipo con nombre propio, una ausencia validada hoy y registros del mes pasado. Gerencia abre **Reportes → Panel de Gerencia**: ve a cada persona en *Vacaciones*/*Permisos*/*Ausencias*, **no** ve el nombre del tipo de permiso, ve el ranking del mes pasado al elegir ese mes, y el filtro *Departamento* limita las secciones. RRHH también entra. Un colaborador no ve *Reportes* y `/gerencia` no le abre; `GET /api/gerencia/panel` con su sesión → 403.
+- [x] **Step 2: 12-auditoria** — RRHH abre **Reportes → Auditoría**, filtra por *Persona* (un colaborador con una solicitud) y por *Tipo* = *Solicitudes*, abre **Ver** y ve *Antes*/*Después*; con *Tipo* = *Sesión* no aparece ningún evento del Admin. El Admin entra a Auditoría y sí ve su inicio de sesión. Gerencia no ve *Auditoría*; `GET /api/auditoria` con su sesión → 403. No hay botones de editar ni borrar en la tabla.
+- [x] **Step 3:** cuando T1–T4 estén unidas a la rama, correr `.\QA\correr.ps1` completo (01–12) y que pase.
+- [x] **Step 4: Commit** — `test(qa): recorridos del panel de Gerencia y de la auditoría`.
 
 ### Task 6: Cierre (orquestador)
 
-- [ ] Unir `rebanada-7-web` y `rebanada-7-qa` a `rebanada-7-gerencia`; `cargo test`, clippy, `flutter test`, `flutter analyze` y QA 01–12 en verde.
-- [ ] Revisión final de la rama (Opus) y su ronda de arreglos.
-- [ ] Diseño §8 y §6.8: de *Propuesta* a *Decidido* con las decisiones de Gabriel; README (pantallas y roles); `MEMORY.md`; casillas de este plan y de la issue #8.
-- [ ] PR `rebanada-7-gerencia` → `main` con **"Closes #8"**, sin fusionar.
+- [x] Unir `rebanada-7-web` y `rebanada-7-qa` a `rebanada-7-gerencia`; `cargo test`, clippy, `flutter test`, `flutter analyze` y QA 01–12 en verde.
+- [x] Revisión final de la rama (Opus) y su ronda de arreglos.
+- [x] Diseño §8 y §6.8: de *Propuesta* a *Decidido* con las decisiones de Gabriel; README (pantallas y roles); `MEMORY.md`; casillas de este plan y de la issue #8.
+- [x] PR `rebanada-7-gerencia` → `main` con **"Closes #8"**, sin fusionar.
