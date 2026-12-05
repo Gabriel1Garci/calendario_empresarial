@@ -5,6 +5,7 @@
 #   .\QA\correr.ps1 -Ver        # navegador visible y lento para mirar el flujo
 #   .\QA\correr.ps1 -Interfaz   # modo interfaz de Playwright
 #   .\QA\correr.ps1 -Conservar  # no apaga la pila de QA al terminar
+#   .\QA\correr.ps1 -Pruebas 11-panel,12-auditoria   # solo esas pruebas
 #
 # SEGURIDAD: usa el proyecto de Docker "gestio-qa" (puertos 8081 y 3307, volúmenes propios) y
 # NUNCA lee ni toca el .env ni los datos reales. Las contraseñas se generan al azar en cada corrida.
@@ -12,7 +13,8 @@
 param(
     [switch]$Ver,
     [switch]$Interfaz,
-    [switch]$Conservar
+    [switch]$Conservar,
+    [string[]]$Pruebas = @()   # solo esas pruebas, por nombre de archivo (ej. -Pruebas 11-panel,12-auditoria)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +91,7 @@ try {
         $argumentos = @('exec', 'playwright', 'test')
         if ($Ver) { $argumentos += '--headed' }
         if ($Interfaz) { $argumentos += '--ui' }
+        if ($Pruebas.Count -gt 0) { $argumentos += $Pruebas }
         corepack pnpm@12.23.0 @argumentos
         $codigoSalida = $LASTEXITCODE
     } finally { Pop-Location }
