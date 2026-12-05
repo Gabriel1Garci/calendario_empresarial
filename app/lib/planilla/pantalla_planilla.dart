@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../calendario/fechas_calendario.dart';
 import '../descargas/guardar_archivo.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/error_con_reintento.dart';
@@ -21,21 +22,6 @@ import 'pestana_decimo.dart';
 import 'periodo_por_defecto.dart';
 import 'piezas_planilla.dart';
 import 'planilla_api.dart';
-
-const _nombresDeMes = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-];
 
 /// Pantalla Planilla de RRHH, con las pestañas Quincenas y XIII mes.
 class PantallaPlanilla extends StatelessWidget {
@@ -173,7 +159,7 @@ class _EstadoCuerpoQuincenas extends ConsumerState<_CuerpoQuincenas> {
             isExpanded: true,
             initialValue: _mes,
             decoration: const InputDecoration(labelText: 'Mes'),
-            items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(_nombresDeMes[m - 1]))],
+            items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(nombresDeMes[m - 1]))],
             onChanged: (valor) => setState(() => _mes = valor ?? _mes),
           ),
         ),

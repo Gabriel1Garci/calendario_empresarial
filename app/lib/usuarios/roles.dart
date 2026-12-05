@@ -71,3 +71,9 @@ const rolesQueVenTodaLaEmpresa = {'rrhh', 'gerencia'};
 
 /// Roles que generan, revisan y cierran la planilla.
 const rolesConPlanilla = {'rrhh'};
+
+/// Roles que ven el Panel de Gerencia (menú Reportes).
+const rolesConPanelGerencia = {'gerencia', 'rrhh'};
+
+/// Roles que consultan la auditoría (menú Reportes). A RRHH la API le oculta los eventos del Admin.
+const rolesConAuditoria = {'rrhh', 'admin'};

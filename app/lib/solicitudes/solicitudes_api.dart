@@ -139,11 +139,7 @@ class Solicitud {
   );
 
   /// Fecha de envío en hora de Panamá (UTC−5 fijo, sin horario de verano) como "DD/MM/AAAA HH:MM".
-  String get textoDeEnvio {
-    final panama = enviadaEn.subtract(const Duration(hours: 5));
-    final hora = '${panama.hour.toString().padLeft(2, '0')}:${panama.minute.toString().padLeft(2, '0')}';
-    return '${fechaParaPersonas(panama)} $hora';
-  }
+  String get textoDeEnvio => fechaHoraPanama(enviadaEn);
 
   /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM".
   String get textoDeFechas {
