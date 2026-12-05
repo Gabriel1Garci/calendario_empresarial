@@ -321,3 +321,20 @@ async fn consultar_no_agrega_eventos(pool: MySqlPool) {
     }
     assert_eq!(contar_eventos(&pool).await, antes);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rrhh_ve_el_login_fallido_de_un_correo_inexistente(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@e.com", Rol::Rrhh, None).await;
+    persona_con_sesion(&pool, &app, "admin@e.com", Rol::Admin, None).await; // con un Admin presente
+    let fallido = insertar(
+        &pool,
+        Evento { accion: "login_fallido", entidad: "usuario", creado_en: "2026-11-10 10:00:00.000", ..Default::default() },
+    )
+    .await;
+    let (estado, _, cuerpo) = pedir(&app, "GET", "/api/auditoria?tipo=sesion&hasta=2026-11-30", Some(&cookie_rrhh), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(ids(&cuerpo), vec![fallido]);
+    assert_eq!(cuerpo["total"], 1);
+    assert!(cuerpo["eventos"][0]["actor"].is_null());
+}
