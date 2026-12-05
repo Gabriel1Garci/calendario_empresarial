@@ -7,13 +7,14 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  models: read
 
 jobs:
   revisar-pr:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -21,13 +22,12 @@ jobs:
         id: git_check
         run: |
           git fetch origin ${{ github.base_ref }}
-          # Intentar fusión en memoria sin modificar archivos para detectar conflictos reales
-          if ! git merge-tree $(git merge-base HEAD origin/${{ github.base_ref }}) HEAD origin/${{ github.base_ref }} | grep -q "<<<<<<<"; then
+          BASE_COMMIT=$(git merge-base HEAD origin/${{ github.base_ref }})
+          if ! git merge-tree "$BASE_COMMIT" HEAD origin/${{ github.base_ref }} | grep -q "<<<<<<<"; then
             echo "CONFLICTOS=Sin conflictos de fusión detectados." >> $GITHUB_ENV
           else
             echo "CONFLICTOS=¡ALERTA! Hay conflictos de fusión con ${{ github.base_ref }}." >> $GITHUB_ENV
           fi
-          # Extraer diff limpio (limitado para no saturar el contexto)
           git diff origin/${{ github.base_ref }}...HEAD -- ':!package-lock.json' ':!composer.lock' | head -c 6000 > pr_diff.txt
 
       - name: Ejecutar Agente (Límite 200 tokens)
@@ -36,14 +36,14 @@ jobs:
         run: |
           DIFF_CONTENT=$(cat pr_diff.txt)
           
-          RESPONSE=$(curl -s -X POST "https://models.inference.ai.azure.com/chat/completions" \
+          RESPONSE=$(curl -sS -X POST "https://models.github.ai/inference/chat/completions" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -d "$(jq -n \
               --arg sys "Eres un revisor de código y conflictos de Git. Límite estricto: 200 tokens. Sin saludos. Responde SOLO: **Estado:** [APROBADO/CON RIESGO] | **Conflictos:** [detalle] | **Errores:** [archivo:línea - fallo] | **Acción:** [qué cambiar]." \
               --arg usr "Estado Git: $CONFLICTOS. Revisa este diff: $DIFF_CONTENT" \
               '{
-                model: "gpt-4o-mini",
+                model: "openai/gpt-4o-mini",
                 max_tokens: 200,
                 temperature: 0.1,
                 messages: [
@@ -52,8 +52,7 @@ jobs:
                 ]
               }')")
 
-          REVIEW=$(echo "$RESPONSE" | jq -r '.choices[0].message.content')
+          REVIEW=$(echo "$RESPONSE" | jq -r '.choices[0].message.content // .error.message // "Error sin respuesta de API"')
           
-          # Publicar comentario en el Pull Request
-          gh pr comment ${{ github.event.pull_request.number }} --body "###  Diagnóstico Pre-Merge 
+          gh pr comment ${{ github.event.pull_request.number }} --body "### 🤖 Diagnóstico Pre-Merge (200 tokens)
           $REVIEW"
