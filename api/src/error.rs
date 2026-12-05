@@ -22,6 +22,8 @@ pub enum ErrorApi {
     DebeCambiarContrasena,
     #[error("no encontrado")]
     NoEncontrado,
+    #[error("no encontrado: {mensaje}")]
+    NoEncontradoCon { codigo: &'static str, mensaje: String },
     #[error("método no permitido")]
     MetodoNoPermitido,
     #[error("conflicto: {mensaje}")]
@@ -65,6 +67,7 @@ impl ErrorApi {
                 "Debes cambiar tu contraseña antes de continuar.".into(),
             ),
             ErrorApi::NoEncontrado => (StatusCode::NOT_FOUND, "no_encontrado", "No se encontró lo que busca.".into()),
+            ErrorApi::NoEncontradoCon { codigo, mensaje } => (StatusCode::NOT_FOUND, codigo, mensaje.clone()),
             ErrorApi::MetodoNoPermitido => {
                 (StatusCode::METHOD_NOT_ALLOWED, "metodo_no_permitido", "Método no permitido.".into())
             }
