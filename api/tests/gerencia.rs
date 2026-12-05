@@ -520,6 +520,14 @@ async fn filtro_por_departamento(pool: MySqlPool) {
     assert_eq!(saldos(&panel["saldos"]["negativos"]), [("Dani Prueba".to_string(), "-3.00".to_string())]);
     assert_eq!(panel["pendientes"]["total"], 1);
     assert_eq!(panel["pendientes"]["antiguas"][0]["persona"]["nombre_completo"], "Ana Prueba");
+    // RRHH, de Soporte, está de vacaciones hoy: al pedir el panel como RRHH filtrando Ventas, Soporte no aparece.
+    insertar_solicitud_de_dias(&pool, empresa.rrhh_id, empresa.soporte, "vacaciones", "aprobada", &[hoy]).await;
+    let ruta = format!("/api/gerencia/panel?departamento_id={}", empresa.ventas);
+    let (estado, _, como_rrhh) = pedir(&empresa.app, "GET", &ruta, Some(&empresa.cookie_rrhh), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    let fuera = como_rrhh["fuera_hoy"].as_array().unwrap();
+    assert_eq!(fuera.len(), 1, "solo Ventas: {fuera:?}");
+    assert_eq!(fuera[0]["departamento"]["nombre"], "Ventas");
     // La lista de departamentos del filtro no se recorta (los dos de la prueba y Recursos Humanos, que ya viene de fábrica).
     assert_eq!(panel["departamentos"].as_array().unwrap().len(), 3);
 }

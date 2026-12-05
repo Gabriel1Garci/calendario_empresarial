@@ -36,7 +36,7 @@ pub fn validar_periodo(anio: Option<i32>, mes: Option<u32>, hoy: NaiveDate) -> R
 }
 
 /// Horas de un permiso por horas: cada franja dura media hora.
-pub fn horas_de_franjas(franjas: u32) -> Decimal {
+pub fn horas_de_franjas(franjas: i64) -> Decimal {
     Decimal::from(franjas) / Decimal::from(2)
 }
 
@@ -60,7 +60,7 @@ pub fn dias_esperando(enviada_en: NaiveDateTime, ahora_utc: NaiveDateTime) -> i6
 pub fn ordenar_ranking(filas: &mut [FilaRanking]) {
     filas.sort_by(|a, b| {
         let ausencias = |fila: &FilaRanking| fila.ausencias_justificadas + fila.ausencias_injustificadas;
-        // Un día de permiso vale dos franjas de media hora para comparar en enteros.
+        // Solo un escalado: se multiplican los días por 2 para sumarlos a las franjas y comparar en enteros.
         let permisos = |fila: &FilaRanking| fila.dias_permiso * 2 + fila.franjas_permiso;
         ausencias(b)
             .cmp(&ausencias(a))

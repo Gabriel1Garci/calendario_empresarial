@@ -40,8 +40,12 @@ pub async fn panel(estado: &EstadoApp, actor: &Usuario, consulta: ConsultaPanel)
     let (desde, hasta) = rango_del_mes(anio, mes);
     let departamento_id = consulta.departamento_id;
 
-    let mut conexion = estado.pool.acquire().await?;
-    let departamentos = repo_departamentos::listar(&mut *conexion).await?;
+    // Primero la lista de departamentos y su validación; la conexión se suelta antes de llamar al calendario,
+    // que toma la suya (así un panel nunca retiene dos conexiones del pool a la vez).
+    let departamentos = {
+        let mut conexion = estado.pool.acquire().await?;
+        repo_departamentos::listar(&mut *conexion).await?
+    };
     let filtro = match departamento_id {
         Some(id) => Some(departamentos.iter().find(|departamento| departamento.id == id).ok_or_else(departamento_no_existe)?),
         None => None,
@@ -49,6 +53,7 @@ pub async fn panel(estado: &EstadoApp, actor: &Usuario, consulta: ConsultaPanel)
     let nombre_del_filtro = filtro.map(|departamento| departamento.nombre.as_str());
 
     let fuera_hoy = fuera_hoy(estado, actor, hoy, departamento_id).await?;
+    let mut conexion = estado.pool.acquire().await?;
     let ranking = ranking(&mut conexion, desde, hasta, departamento_id).await?;
     let horas_extra = horas_extra(&mut conexion, desde, hasta, nombre_del_filtro).await?;
     let saldos = saldos(&mut conexion, departamento_id).await?;
@@ -89,7 +94,10 @@ async fn fuera_hoy(
 ) -> Result<Vec<FueraHoyDeDepartamento>, ErrorApi> {
     let del_dia = calendario(estado, actor, ConsultaCalendario { desde: hoy, hasta: hoy, departamento_id }).await?;
     let mut por_departamento: HashMap<u64, FueraHoyDeDepartamento> = HashMap::new();
-    for evento in del_dia.eventos {
+    // El calendario siempre agrega los eventos propios de quien consulta (RRHH puede estar fuera hoy): con filtro se
+    // descartan los de otros departamentos.
+    let eventos = del_dia.eventos.into_iter().filter(|evento| departamento_id.is_none_or(|id| evento.departamento.id == id));
+    for evento in eventos {
         let grupo = por_departamento.entry(evento.departamento.id).or_insert_with(|| FueraHoyDeDepartamento {
             departamento: evento.departamento.clone(),
             vacaciones: Vec::new(),
@@ -135,7 +143,7 @@ async fn ranking(
             tardanzas: fila.tardanzas,
             minutos_tardanza: fila.minutos_tardanza,
             dias_permiso: a_texto(Decimal::from(fila.dias_permiso)),
-            horas_permiso: a_texto(horas_de_franjas(u32::try_from(fila.franjas_permiso).unwrap_or(0))),
+            horas_permiso: a_texto(horas_de_franjas(fila.franjas_permiso)),
         })
         .collect())
 }
