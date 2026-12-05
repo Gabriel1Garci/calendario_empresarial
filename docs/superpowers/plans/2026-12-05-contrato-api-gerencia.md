@@ -30,7 +30,7 @@ Errores: 400 `periodo_invalido` (mes fuera de 1–12, año fuera de 2000–2100,
     "dias_permiso": "1.00", "horas_permiso": "3.50"
   }],
   "horas_extra": [{ "departamento": "Operaciones", "horas": "12.50", "monto_pagado": "180.25" }],
-  "saldos": {
+  "saldos": {                                     // departamento: null si la persona no tiene
     "mas_de_30": [{ "persona": PersonaResumen, "departamento": DepartamentoResumen, "disponibles": "34.50" }],
     "negativos": [{ "persona": PersonaResumen, "departamento": DepartamentoResumen, "disponibles": "-2.00" }]
   },
@@ -106,3 +106,7 @@ Una `accion` que no esté en la tabla sale con `categoria: "otros"` y `accion_te
   - Tabla: columnas **Fecha y hora** (Panamá, `05/12/2026 09:22`), **Acción** (`accion_texto`), **Tipo**, **Quién** (nombre y rol, o *Sistema*), **A nombre de** (o vacío), **IP**, **Detalle** (botón **"Ver"** si hay valor anterior o nuevo).
   - Diálogo de detalle (`AlertDialog`): título = `accion_texto`; una fila por clave con **"Antes"** y **"Después"**; botón **"Cerrar"**.
   - Paginación: botones **"Anterior"** y **"Siguiente"** y el texto **"Página X de Y"**. Vacío: *No hay eventos con estos filtros.*
+
+### Precisiones (2026-12-05, tarea 1)
+- En `saldos.mas_de_30` y `saldos.negativos`, `departamento` puede ser `null` (persona sin departamento), como en `ranking`. La web muestra *Sin departamento*.
+- Un `ajuste` sin orígenes no suma en `horas_extra` (todo ajuste tardío trae sus orígenes).
