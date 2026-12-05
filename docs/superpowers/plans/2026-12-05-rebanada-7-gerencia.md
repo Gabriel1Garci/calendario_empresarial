@@ -18,7 +18,7 @@
 - **RRHH no ve al Admin** en la auditoría (ni en `total`, ni en `/api/auditoria/personas`); el Admin lo ve todo.
 - Todo número decimal sale como texto con 2 decimales (`rust_decimal`, nunca `f64`); en Dart se muestra tal como llega.
 - Esquinas rectas; widgets de `package:material_ui/material_ui.dart`; `dart format -l 120`; nada exclusivo del navegador.
-- **Líneas en paralelo** (decisión de Gabriel, rebanada 6): API (T1→T2) en el árbol principal, rama `rebanada-7-gerencia`; Web (T3→T4) en `../calendario_empresarial-web`, rama `rebanada-7-web`; QA (T5) en `../calendario_empresarial-qa`, rama `rebanada-7-qa`. Cada línea toca solo su carpeta (`api/`, `app/`, `QA/`); el plan, el contrato, el README y la issue los toca solo el orquestador. Un commit por tarea; **Sonnet programa y prueba; Opus revisa el diff antes del push**.
+- **Líneas en paralelo** (decisión de Gabriel, rebanada 6): API (T1→T2) en el árbol principal, rama `rebanada-7-gerencia`; Web (T3→T4) en `../calendario_empresarial-web`, rama `rebanada-7-web`; QA (T5) en `../calendario_empresarial-qa7`, rama `rebanada-7-qa`. Cada línea toca solo su carpeta (`api/`, `app/`, `QA/`); el plan, el contrato, el README y la issue los toca solo el orquestador. Un commit por tarea; **Sonnet programa y prueba; Opus revisa el diff antes del push**.
 
 ## Review Focus
 
