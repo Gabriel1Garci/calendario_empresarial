@@ -9,6 +9,7 @@ import '../feriados/feriados_api.dart' show fechaHoraPanama, fechaParaPersonas;
 import '../navegacion/barra_superior.dart';
 import '../tema/campo_aislado.dart';
 import '../tema/error_con_reintento.dart';
+import '../tema/filtro_desplegable.dart';
 import '../tema/tabla_desplazable.dart';
 import '../usuarios/roles.dart';
 import 'auditoria_api.dart';
@@ -152,16 +153,19 @@ class _FiltrosAuditoria extends ConsumerWidget {
     // Se observa la consulta para redibujar los filtros cuando cambian.
     ref.watch(consultaAuditoriaProvider);
     final notificador = ref.read(consultaAuditoriaProvider.notifier);
-    final personas = ref.watch(personasAuditoriaProvider).value ?? const <PersonaAuditoria>[];
-    return Wrap(
+    final cargaDePersonas = ref.watch(personasAuditoriaProvider);
+    final personas = cargaDePersonas.value ?? const <PersonaAuditoria>[];
+    // El desplegable exige que el valor esté en la lista; si la persona elegida no está (lista vacía o recargada), queda en "todas".
+    final personaMostrada = personas.any((p) => p.id == notificador.personaId) ? notificador.personaId : null;
+    final filtros = Wrap(
       spacing: 12,
       runSpacing: 12,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _Filtro<int?>(
+        FiltroDesplegable<int?>(
           ancho: 260,
           etiqueta: 'Persona',
-          valor: notificador.personaId,
+          valor: personaMostrada,
           opciones: [
             const DropdownMenuItem<int?>(value: null, child: Text('Todas las personas')),
             for (final p in personas)
@@ -172,7 +176,7 @@ class _FiltrosAuditoria extends ConsumerWidget {
           ],
           alCambiar: notificador.elegirPersona,
         ),
-        _Filtro<String?>(
+        FiltroDesplegable<String?>(
           ancho: 240,
           etiqueta: 'Tipo',
           valor: notificador.tipo,
@@ -200,46 +204,20 @@ class _FiltrosAuditoria extends ConsumerWidget {
         ),
       ],
     );
+    if (!cargaDePersonas.hasError) return filtros;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        filtros,
+        const SizedBox(height: 4),
+        Text('No se pudo cargar la lista de personas.', style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
   }
 }
 
-/// Desplegable con etiqueta; en un `Semantics` para que se encuentre por su nombre.
-class _Filtro<T> extends StatelessWidget {
-  final double ancho;
-  final String etiqueta;
-  final T valor;
-  final List<DropdownMenuItem<T>> opciones;
-  final void Function(T?) alCambiar;
-
-  const _Filtro({
-    required this.ancho,
-    required this.etiqueta,
-    required this.valor,
-    required this.opciones,
-    required this.alCambiar,
-  });
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: etiqueta,
-    container: true,
-    child: SizedBox(
-      width: ancho,
-      child: DropdownButtonFormField<T>(
-        // La clave con el valor y la cantidad de opciones reconstruye el campo al limpiar o al llegar la lista.
-        key: ValueKey('$etiqueta-$valor-${opciones.length}'),
-        initialValue: valor,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: etiqueta, isDense: true),
-        items: opciones,
-        onChanged: alCambiar,
-      ),
-    ),
-  );
-}
-
 /// Campo de fecha de solo lectura que abre el selector de fechas, como en el formulario de ausencias.
-class _CampoDia extends StatelessWidget {
+class _CampoDia extends StatefulWidget {
   final String etiqueta;
   final DateTime? valor;
 
@@ -251,31 +229,50 @@ class _CampoDia extends StatelessWidget {
   const _CampoDia({required this.etiqueta, required this.valor, required this.alElegir, this.primero, this.ultimo});
 
   @override
-  Widget build(BuildContext context) {
+  State<_CampoDia> createState() => _EstadoCampoDia();
+}
+
+class _EstadoCampoDia extends State<_CampoDia> {
+  late final TextEditingController _texto = TextEditingController(text: _textoDe(widget.valor));
+
+  static String _textoDe(DateTime? dia) => dia == null ? '' : fechaParaPersonas(dia);
+
+  @override
+  void didUpdateWidget(_CampoDia anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.valor != widget.valor) _texto.text = _textoDe(widget.valor);
+  }
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    super.dispose();
+  }
+
+  Future<void> _elegir() async {
     final hoy = DateTime.now();
     final tope = DateTime(hoy.year, hoy.month, hoy.day);
-    final minimo = primero ?? _primerDiaPosible;
-    final maximo = ultimo ?? tope;
-    return SizedBox(
-      width: 180,
-      child: CampoAislado(
-        // Con otra clave el campo se recrea y muestra el texto nuevo (al limpiar o al elegir).
-        key: ValueKey('$etiqueta-$valor'),
-        etiqueta: etiqueta,
-        controlador: TextEditingController(text: valor == null ? '' : fechaParaPersonas(valor!)),
-        soloLectura: true,
-        icono: const Icon(Icons.calendar_today),
-        alTocar: () async {
-          final inicial = valor ?? (maximo.isBefore(tope) ? maximo : tope);
-          final elegida = await showDatePicker(
-            context: context,
-            initialDate: inicial.isBefore(minimo) ? minimo : inicial,
-            firstDate: minimo,
-            lastDate: maximo.isBefore(minimo) ? minimo : maximo,
-          );
-          if (elegida != null) await alElegir(elegida);
-        },
-      ),
+    final minimo = widget.primero ?? _primerDiaPosible;
+    final maximo = widget.ultimo ?? tope;
+    final inicial = widget.valor ?? (maximo.isBefore(tope) ? maximo : tope);
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: inicial.isBefore(minimo) ? minimo : inicial,
+      firstDate: minimo,
+      lastDate: maximo.isBefore(minimo) ? minimo : maximo,
     );
+    if (elegida != null) await widget.alElegir(elegida);
   }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 180,
+    child: CampoAislado(
+      etiqueta: widget.etiqueta,
+      controlador: _texto,
+      soloLectura: true,
+      icono: const Icon(Icons.calendar_today),
+      alTocar: _elegir,
+    ),
+  );
 }

@@ -8,6 +8,7 @@ import '../api/cliente_api.dart';
 import '../calendario/fechas_calendario.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/error_con_reintento.dart';
+import '../tema/filtro_desplegable.dart';
 import 'panel_gerencia.dart';
 import 'panel_gerencia_estado.dart';
 import 'secciones_panel.dart';
@@ -149,7 +150,7 @@ class _FilaDeFiltros extends ConsumerWidget {
       spacing: 12,
       runSpacing: 12,
       children: [
-        _Filtro<int?>(
+        FiltroDesplegable<int?>(
           ancho: 260,
           etiqueta: 'Departamento',
           valor: notificador.departamentoId,
@@ -163,14 +164,14 @@ class _FilaDeFiltros extends ConsumerWidget {
           ],
           alCambiar: notificador.elegirDepartamento,
         ),
-        _Filtro<int>(
+        FiltroDesplegable<int>(
           ancho: 140,
           etiqueta: 'Año',
           valor: datos.periodo.anio,
           opciones: [for (final a in anios) DropdownMenuItem(value: a, child: Text('$a'))],
           alCambiar: (a) => notificador.elegirAnio(a!),
         ),
-        _Filtro<int>(
+        FiltroDesplegable<int>(
           ancho: 180,
           etiqueta: 'Mes',
           valor: datos.periodo.mes,
@@ -180,39 +181,4 @@ class _FilaDeFiltros extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Desplegable con etiqueta; en un `Semantics` para que se encuentre por su nombre.
-class _Filtro<T> extends StatelessWidget {
-  final double ancho;
-  final String etiqueta;
-  final T valor;
-  final List<DropdownMenuItem<T>> opciones;
-  final void Function(T?) alCambiar;
-
-  const _Filtro({
-    required this.ancho,
-    required this.etiqueta,
-    required this.valor,
-    required this.opciones,
-    required this.alCambiar,
-  });
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: etiqueta,
-    container: true,
-    child: SizedBox(
-      width: ancho,
-      child: DropdownButtonFormField<T>(
-        // La clave con el valor hace que el campo se reconstruya cuando el valor llega de la API.
-        key: ValueKey('$etiqueta-$valor'),
-        initialValue: valor,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: etiqueta, isDense: true),
-        items: opciones,
-        onChanged: alCambiar,
-      ),
-    ),
-  );
 }

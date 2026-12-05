@@ -59,6 +59,7 @@ Future<ProviderContainer> abrirAuditoriaComo(
   WidgetTester tester,
   String rol, {
   http.Response Function(http.Request peticion)? alEventos,
+  http.Response Function(http.Request peticion)? alPersonas,
   List<http.Request>? peticiones,
   Size tamano = const Size(1280, 1600),
   bool irAAuditoria = true,
@@ -73,7 +74,7 @@ Future<ProviderContainer> abrirAuditoriaComo(
     peticiones?.add(peticion);
     final ruta = peticion.url.path;
     if (ruta == '/api/auth/yo') return http.Response(sesionJson(rol), 200, headers: cabecerasJson);
-    if (ruta == '/api/auditoria/personas') return respuestaJson(personasJson);
+    if (ruta == '/api/auditoria/personas') return (alPersonas ?? (_) => respuestaJson(personasJson))(peticion);
     if (ruta == '/api/auditoria') {
       return (alEventos ?? (_) => respuestaJson(paginaJson([eventoJson()])))(peticion);
     }

@@ -90,6 +90,18 @@ void main() {
     }
     expect(find.text('<b>hola</b>'), findsOneWidget); // texto plano, no marcado
 
+    // Una clave que está en un solo lado deja vacía la celda del otro.
+    List<String> celdas(String clave) {
+      final fila = tester
+          .widget<Table>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Table)))
+          .children
+          .firstWhere((f) => ((f.children.first as Padding).child as Text).data == clave);
+      return [for (final c in fila.children) ((c as Padding).child as Text).data!];
+    }
+
+    expect(celdas('solo_antes'), ['solo_antes', '7', '']);
+    expect(celdas('solo_despues'), ['solo_despues', '', '{"a":1}']);
+
     // Cuatro claves, tres columnas, más el encabezado.
     final tabla = tester.widget<Table>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Table)));
     expect(tabla.children.length, 5);
@@ -198,6 +210,13 @@ void main() {
     await abrirAuditoriaComo(tester, 'rrhh', alEventos: (_) => respuestaJson(paginaJson([], totalPaginas: 0)));
     expect(find.text('No hay eventos con estos filtros.'), findsOneWidget);
     expect(find.text('Siguiente'), findsNothing);
+  });
+
+  testWidgets('si falla la lista de personas el filtro sigue y se avisa', (tester) async {
+    await abrirAuditoriaComo(tester, 'rrhh', alPersonas: (_) => respuestaJson({'error': 'x', 'mensaje': 'm'}, 500));
+    expect(find.text('No se pudo cargar la lista de personas.'), findsOneWidget);
+    expect(find.text('Todas las personas'), findsOneWidget);
+    expect(find.text('Solicitud aprobada'), findsOneWidget);
   });
 
   testWidgets('un error de la API se muestra con Reintentar', (tester) async {
