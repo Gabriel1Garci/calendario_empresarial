@@ -114,6 +114,7 @@ No hace falta instalar Rust: se usa dentro de Docker.
        docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"
 
    `flutter build web` sigue funcionando fuera de Docker (paso 5).
+   Docker Compose exige las variables de `.env` aunque este servicio no use la base: en un worktree sin `.env`, antepón `MARIADB_ROOT_PASSWORD=x MARIADB_PASSWORD=x` (Git Bash).
 
 ## Recorrido manual
 
