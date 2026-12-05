@@ -104,3 +104,29 @@ export function rangoDeVacaciones(diasCalendario: number, desdeDias: number): { 
     inicio = diaLaborableDespuesDe(inicio);
   }
 }
+
+/** Hoy en Panamá (UTC−5, la hora que usa la API) como "AAAA-MM-DD"; puede diferir del día local si la prueba corre en otra zona. */
+export function hoyEnPanama(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Panama', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** "AAAA-MM-DD" más `dias` (puede ser negativo). */
+export function sumarDiasATexto(fecha: string, dias: number): string {
+  const resultado = new Date(`${fecha}T12:00:00Z`);
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado.toISOString().slice(0, 10);
+}
+
+/** El mes anterior al de hoy (Panamá): año, número de mes (1–12) y su nombre como lo muestra el desplegable ("Noviembre"). */
+export function mesPasadoDePanama(): { anio: number; mes: number; nombre: string } {
+  const [anioHoy, mesHoy] = hoyEnPanama().split('-').map(Number);
+  const anio = mesHoy === 1 ? anioHoy - 1 : anioHoy;
+  const mes = mesHoy === 1 ? 12 : mesHoy - 1;
+  const nombre = nombresDeMes[mes - 1];
+  return { anio, mes, nombre: `${nombre[0].toUpperCase()}${nombre.slice(1)}` };
+}
+
+/** Un día (1–28, existe en todos los meses) de ese mes como "AAAA-MM-DD". */
+export function diaDeMes(periodo: { anio: number; mes: number }, dia: number): string {
+  return `${periodo.anio}-${String(periodo.mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}

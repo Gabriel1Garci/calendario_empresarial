@@ -101,3 +101,76 @@ export function sembrarDepartamentoConFormula(cedula: string): void {
       `UPDATE usuarios SET departamento_id = @dep_formula, salario_mensual = COALESCE(salario_mensual, 600) WHERE cedula = '${ced}' AND activo = TRUE;`,
   );
 }
+
+// ---- Hechos para el panel de Gerencia (recorrido 11): fechas de hoy y del mes pasado ----
+
+/** Todos los días (también fines de semana) de `desde` a `hasta`, como "AAAA-MM-DD". */
+function todosLosDiasEntre(desde: string, hasta: string): string[] {
+  const dias: string[] = [];
+  for (let dia = new Date(`${desde}T12:00:00Z`); dia <= new Date(`${hasta}T12:00:00Z`); dia.setUTCDate(dia.getUTCDate() + 1)) {
+    dias.push(dia.toISOString().slice(0, 10));
+  }
+  return dias;
+}
+
+/**
+ * Vacaciones aprobadas que ocupan cupo TODOS los días del rango (también fines de semana), para que "fuera hoy" salga
+ * aunque la prueba corra un sábado o un feriado; las reales solo ocupan días laborables.
+ */
+export function sembrarVacacionesQueOcupanTodosLosDias(cedula: string, desde: string, hasta: string): void {
+  const ced = cedulaSegura(cedula);
+  const cupos = todosLosDiasEntre(fechaSegura(desde), fechaSegura(hasta))
+    .map((dia) => `INSERT INTO cupos_solicitud (solicitud_id, fecha) VALUES (@solicitud, '${dia}');`)
+    .join(' ');
+  consultarBase(
+    `INSERT INTO solicitudes (solicitante_id, departamento_id, tipo, fecha_inicio, fecha_fin, estado, con_goce, enviada_en, creado_en, actualizado_en) ` +
+      `SELECT id, departamento_id, 'vacaciones', '${desde}', '${hasta}', 'aprobada', TRUE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM usuarios WHERE cedula = '${ced}'; ` +
+      `SET @solicitud = LAST_INSERT_ID(); ${cupos}`,
+  );
+}
+
+/** El nombre de un tipo de permiso sembrado: solo letras ASCII, números y espacios. */
+function nombreDeTipoSeguro(nombre: string): string {
+  if (!/^[A-Za-z0-9 ]+$/.test(nombre)) throw new Error('Nombre de tipo de permiso no válido para sembrar datos.');
+  return nombre;
+}
+
+/** Permiso de día completo aprobado (con un cupo de día completo) de un tipo con nombre propio; el tipo se crea si no existe. */
+export function sembrarPermisoDeDiaAprobado(cedula: string, dia: string, nombreDelTipo: string): void {
+  const ced = cedulaSegura(cedula);
+  const fecha = fechaSegura(dia);
+  const tipo = nombreDeTipoSeguro(nombreDelTipo);
+  consultarBase(
+    `INSERT IGNORE INTO tipos_permiso (nombre, con_goce_por_defecto, activo, creado_en, actualizado_en) VALUES ('${tipo}', TRUE, TRUE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)); ` +
+      `INSERT INTO solicitudes (solicitante_id, departamento_id, tipo, tipo_permiso_id, fecha_inicio, fecha_fin, estado, con_goce, enviada_en, creado_en, actualizado_en) ` +
+      `SELECT u.id, u.departamento_id, 'permiso_dia', t.id, '${fecha}', '${fecha}', 'aprobada', TRUE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) ` +
+      `FROM usuarios u JOIN tipos_permiso t ON t.nombre = '${tipo}' WHERE u.cedula = '${ced}'; ` +
+      `SET @solicitud = LAST_INSERT_ID(); INSERT INTO cupos_solicitud (solicitud_id, fecha, franja_inicio) VALUES (@solicitud, '${fecha}', NULL);`,
+  );
+}
+
+/** Ausencia de un día ya decidida por RRHH (`justificada` o `injustificada`). */
+export function sembrarAusenciaDecidida(cedula: string, dia: string, estado: 'justificada' | 'injustificada'): void {
+  const ced = cedulaSegura(cedula);
+  const fecha = fechaSegura(dia);
+  consultarBase(
+    `INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, estado, registrada_por, decidida_por, creado_en, actualizado_en) ` +
+      `SELECT id, departamento_id, 'ausencia', '${fecha}', '${fecha}', '${estado}', id, id, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM usuarios WHERE cedula = '${ced}'; ` +
+      `SET @incidencia = LAST_INSERT_ID(); ` +
+      `INSERT INTO dias_incidencia (incidencia_id, persona_id, fecha) SELECT @incidencia, id, '${fecha}' FROM usuarios WHERE cedula = '${ced}';`,
+  );
+}
+
+/** Tardanza ya decidida como injustificada: llegó `minutos` (1–59) después de las 08:00. */
+export function sembrarTardanzaDecidida(cedula: string, dia: string, minutos: number): void {
+  const ced = cedulaSegura(cedula);
+  const fecha = fechaSegura(dia);
+  if (!Number.isInteger(minutos) || minutos < 1 || minutos > 59) throw new Error('Minutos de tardanza no válidos para sembrar datos.');
+  const llegada = `08:${String(minutos).padStart(2, '0')}:00`;
+  consultarBase(
+    `INSERT INTO incidencias (persona_id, departamento_id, tipo, fecha_inicio, fecha_fin, hora_inicio, hora_llegada, minutos, estado, registrada_por, decidida_por, creado_en, actualizado_en) ` +
+      `SELECT id, departamento_id, 'tardanza', '${fecha}', '${fecha}', '08:00:00', '${llegada}', ${minutos}, 'injustificada', id, id, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM usuarios WHERE cedula = '${ced}'; ` +
+      `SET @incidencia = LAST_INSERT_ID(); ` +
+      `INSERT INTO dias_incidencia (incidencia_id, persona_id, fecha) SELECT @incidencia, id, '${fecha}' FROM usuarios WHERE cedula = '${ced}';`,
+  );
+}

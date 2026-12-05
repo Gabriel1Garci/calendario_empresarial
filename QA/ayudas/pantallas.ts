@@ -79,6 +79,18 @@ export class PantallaInicio {
   /** Pantallas que el menú agrupa bajo el desplegable "Planilla". */
   static readonly entradasDePlanilla = ['Planilla quincenal', 'Mis recibos'];
 
+  /** Pantallas que el menú agrupa bajo el desplegable "Reportes". */
+  static readonly entradasDeReportes = ['Panel de Gerencia', 'Auditoría'];
+
+  /** Abre el desplegable "Reportes", exige las entradas `presentes` y que no estén las `ausentes`, y lo cierra. */
+  async esperarEntradasDeReportes(presentes: string[], ausentes: string[]) {
+    await this.menu('Reportes').click();
+    for (const entrada of presentes) await expect(this.pagina.getByRole('menuitem', { name: entrada, exact: true })).toBeVisible();
+    for (const entrada of ausentes) await expect(this.pagina.getByRole('menuitem', { name: entrada, exact: true })).toHaveCount(0);
+    await this.pagina.keyboard.press('Escape');
+    await expect(this.pagina.getByRole('menuitem', { name: presentes[0], exact: true })).toHaveCount(0);
+  }
+
   /** Abre una pantalla por el menú real; Departamentos, Feriados y Catálogos se eligen dentro de "Organización", Ausencias y tardanzas y Horas extra dentro de "Registros", y Planilla quincenal y Mis recibos dentro de "Planilla". */
   async irA(nombre: string) {
     const grupo = PantallaInicio.entradasDeOrganizacion.includes(nombre)
@@ -87,7 +99,9 @@ export class PantallaInicio {
         ? 'Registros'
         : PantallaInicio.entradasDePlanilla.includes(nombre)
           ? 'Planilla'
-          : null;
+          : PantallaInicio.entradasDeReportes.includes(nombre)
+            ? 'Reportes'
+            : null;
     if (grupo) {
       await this.menu(grupo).click();
       await this.pagina.getByRole('menuitem', { name: nombre, exact: true }).click();
@@ -204,10 +218,10 @@ export class PantallaUsuarios {
 }
 
 /** Abre el desplegable con esa etiqueta y elige la opción (un `menuitem`, igual que el Rol del formulario de usuarios). */
-async function elegirEnDesplegable(pagina: Page, dentroDe: Locator, etiqueta: string, opcion: string) {
+export async function elegirEnDesplegable(pagina: Page, dentroDe: Locator, etiqueta: string, opcion: string, exacta = true) {
   await dentroDe.getByRole('button', { name: new RegExp(etiqueta) }).click();
   // Las listas largas (horas) solo construyen las opciones visibles: se rueda el menú hasta que aparezca la pedida.
-  const elemento = pagina.getByRole('menuitem', { name: opcion, exact: true });
+  const elemento = pagina.getByRole('menuitem', { name: opcion, exact: exacta });
   const viewport = pagina.viewportSize() ?? { width: 1280, height: 800 };
   await pagina.mouse.move(viewport.width / 2, viewport.height / 2);
   for (const sentido of [400, -400]) {
@@ -1082,5 +1096,137 @@ export class PantallaMisRecibos {
     const espera = this.pagina.waitForEvent('download');
     await this.pagina.getByRole('button', { name: 'Descargar PDF', exact: true }).click();
     return espera;
+  }
+}
+
+/** Busca el texto moviendo la pantalla (Flutter solo publica lo que está cerca de la ventana); devuelve si lo vio en algún momento. */
+async function buscarRecorriendo(pagina: Page, localizador: Locator): Promise<boolean> {
+  if ((await localizador.count()) > 0) return true;
+  const viewport = pagina.viewportSize() ?? { width: 1280, height: 800 };
+  await pagina.mouse.move(viewport.width / 2, viewport.height / 2);
+  for (const sentido of [600, -600]) {
+    for (let intento = 0; intento < (sentido > 0 ? 15 : 30); intento++) {
+      await pagina.mouse.wheel(0, sentido);
+      await pagina.waitForTimeout(100);
+      if ((await localizador.count()) > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Pantalla "Panel de Gerencia" (menú Reportes; Gerencia y RRHH). Solo usa los textos fijos del contrato (§3). */
+export class PantallaPanelGerencia {
+  constructor(private readonly pagina: Page) {}
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Panel de Gerencia');
+    await this.esperarTarjetas();
+  }
+
+  async esperarTarjetas() {
+    for (const tarjeta of ['Fuera hoy', 'Solicitudes pendientes', 'Saldo mayor a 30 días', 'Saldo negativo']) await this.esperarTexto(tarjeta);
+  }
+
+  async esperarSecciones() {
+    for (const seccion of ['Ranking por persona', 'Horas extra por departamento', 'Saldos de vacaciones', 'Solicitudes con más de 2 días']) await this.esperarTexto(seccion);
+  }
+
+  private textoSinPrimero(contenido: string | RegExp) {
+    return this.pagina.getByText(contenido).or(this.pagina.getByLabel(contenido));
+  }
+
+  /** Espera que el texto exista en alguna parte del panel (lo busca desplazando la pantalla). */
+  async esperarTexto(contenido: string | RegExp) {
+    expect(await buscarRecorriendo(this.pagina, this.textoSinPrimero(contenido)), `no se encontró "${contenido}" en el panel`).toBe(true);
+    await expect(texto(this.pagina, contenido)).toBeVisible();
+  }
+
+  /** El texto no aparece en ninguna parte del panel (se recorre toda la pantalla; antes hay que esperar algo que sí deba estar). */
+  async esperarSinTexto(contenido: string | RegExp) {
+    expect(await buscarRecorriendo(this.pagina, this.textoSinPrimero(contenido)), `"${contenido}" no debía aparecer en el panel`).toBe(false);
+  }
+
+  /** Fila del ranking de esa persona (cualquier fila de tabla que la nombre). */
+  filaDelRanking(persona: string) {
+    return this.pagina.getByRole('row').filter({ hasText: persona });
+  }
+
+  async elegirDepartamento(opcion: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Departamento', opcion);
+  }
+
+  async elegirPeriodo(periodo: { anio: number; mes: number; nombre: string }) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Año', String(periodo.anio));
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Mes', periodo.nombre);
+  }
+}
+
+/** Pantalla "Auditoría" (menú Reportes; RRHH y Admin): filtros, tabla de eventos y diálogo de detalle. */
+export class PantallaAuditoria {
+  constructor(private readonly pagina: Page) {}
+
+  private get dialogo() {
+    return this.pagina.getByRole('alertdialog').or(this.pagina.getByRole('dialog')).first();
+  }
+
+  async abrirDesdeMenu() {
+    await new PantallaInicio(this.pagina).irA('Auditoría');
+    await expect(this.pagina.getByRole('button', { name: /Persona/ })).toBeVisible();
+    await expect(this.pagina.getByRole('button', { name: /Tipo/ })).toBeVisible();
+    await expect(this.pagina.getByRole('button', { name: 'Limpiar filtros', exact: true })).toBeVisible();
+  }
+
+  /** Elige a la persona por su nombre completo (la opción puede traer también su rol, por eso no se exige igualdad exacta). */
+  async filtrarPorPersona(nombreCompleto: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Persona', nombreCompleto, false);
+  }
+
+  /** Elige una categoría ("Solicitudes", "Sesión"...) o "Todos los tipos". */
+  async filtrarPorTipo(tipo: string) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Tipo', tipo);
+  }
+
+  async limpiarFiltros() {
+    await this.pagina.getByRole('button', { name: 'Limpiar filtros', exact: true }).click();
+  }
+
+  /** Filas de la tabla que contienen todos esos fragmentos. */
+  filas(...fragmentos: (string | RegExp)[]) {
+    let filas = this.pagina.getByRole('row');
+    for (const fragmento of fragmentos) filas = filas.filter({ hasText: fragmento });
+    return filas;
+  }
+
+  async esperarFila(...fragmentos: (string | RegExp)[]) {
+    await expect(this.filas(...fragmentos).first()).toBeVisible();
+  }
+
+  async esperarSinFila(...fragmentos: (string | RegExp)[]) {
+    await expect(this.filas(...fragmentos)).toHaveCount(0);
+  }
+
+  async esperarTexto(contenido: string | RegExp) {
+    await expect(texto(this.pagina, contenido)).toBeVisible();
+  }
+
+  /** Abre "Ver" de la fila y exige el título del diálogo (la acción) con las columnas "Antes" y "Después". */
+  async verDetalle(accionTexto: string, ...fragmentos: (string | RegExp)[]) {
+    await this.filas(accionTexto, ...fragmentos).first().getByRole('button', { name: 'Ver', exact: true }).click();
+    await expect(this.dialogo).toBeVisible();
+    await expect(this.dialogo.getByText(accionTexto).or(this.dialogo.getByLabel(accionTexto)).first()).toBeVisible();
+    await expect(this.dialogo.getByText('Antes').or(this.dialogo.getByLabel('Antes')).first()).toBeVisible();
+    await expect(this.dialogo.getByText('Después').or(this.dialogo.getByLabel('Después')).first()).toBeVisible();
+  }
+
+  async cerrarDetalle() {
+    await this.dialogo.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  /** Una tabla de solo lectura: ningún botón para editar, borrar o modificar eventos. */
+  async esperarSoloLectura() {
+    for (const accion of ['Editar', 'Eliminar', 'Borrar', 'Modificar']) {
+      await expect(this.pagina.getByRole('button', { name: accion })).toHaveCount(0);
+    }
   }
 }
