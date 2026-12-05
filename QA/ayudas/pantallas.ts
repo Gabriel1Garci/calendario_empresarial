@@ -1131,19 +1131,49 @@ export class PantallaPanelGerencia {
     for (const seccion of ['Ranking por persona', 'Horas extra por departamento', 'Saldos de vacaciones', 'Solicitudes con más de 2 días']) await this.esperarTexto(seccion);
   }
 
-  private textoSinPrimero(contenido: string | RegExp) {
+  /** Todas las coincidencias del texto (a diferencia de `texto()`, que devuelve solo la primera). */
+  private localizadorDeTexto(contenido: string | RegExp) {
     return this.pagina.getByText(contenido).or(this.pagina.getByLabel(contenido));
   }
 
   /** Espera que el texto exista en alguna parte del panel (lo busca desplazando la pantalla). */
   async esperarTexto(contenido: string | RegExp) {
-    expect(await buscarRecorriendo(this.pagina, this.textoSinPrimero(contenido)), `no se encontró "${contenido}" en el panel`).toBe(true);
+    expect(await buscarRecorriendo(this.pagina, this.localizadorDeTexto(contenido)), `no se encontró "${contenido}" en el panel`).toBe(true);
     await expect(texto(this.pagina, contenido)).toBeVisible();
   }
 
   /** El texto no aparece en ninguna parte del panel (se recorre toda la pantalla; antes hay que esperar algo que sí deba estar). */
   async esperarSinTexto(contenido: string | RegExp) {
-    expect(await buscarRecorriendo(this.pagina, this.textoSinPrimero(contenido)), `"${contenido}" no debía aparecer en el panel`).toBe(false);
+    // Con reintentos: justo después de cambiar un filtro todavía puede verse la vista anterior.
+    await expect
+      .poll(() => buscarRecorriendo(this.pagina, this.localizadorDeTexto(contenido)), { message: `"${contenido}" no debía aparecer en el panel`, timeout: 20_000 })
+      .toBe(false);
+  }
+
+  /**
+   * La persona está en la lista `etiqueta` ("Vacaciones", "Permisos" o "Ausencias") del departamento dado, dentro de la sección "Fuera hoy".
+   * Flutter publica la sección como UN solo texto con una línea por dato ("Fuera hoy", "Panel Alfa", "Vacaciones", "Alicia Arias",
+   * "Permisos", ...); se lee ese texto y se recorre línea por línea, así cada nombre queda atado a su etiqueta y a su departamento.
+   */
+  async esperarEnListaDeFueraHoy(departamento: string, etiqueta: 'Vacaciones' | 'Permisos' | 'Ausencias', persona: string) {
+    const secciones = this.pagina.getByText(/^Fuera hoy\s+\S/).or(this.pagina.getByLabel(/^Fuera hoy\s+\S/));
+    await expect
+      .poll(
+        async () => {
+          if (!(await buscarRecorriendo(this.pagina, secciones))) return false;
+          for (const seccion of await secciones.all()) {
+            const lineas = ((await seccion.textContent()) ?? (await seccion.getAttribute('aria-label')) ?? '').split('\n').map((l) => l.trim());
+            let departamentoActual = '';
+            for (let i = 0; i < lineas.length - 1; i++) {
+              if (lineas[i] === 'Vacaciones' && i > 0) departamentoActual = lineas[i - 1];
+              if (lineas[i] === etiqueta && departamentoActual === departamento && lineas[i + 1].split(', ').includes(persona)) return true;
+            }
+          }
+          return false;
+        },
+        { message: `"${persona}" no está en "${etiqueta}" de ${departamento} en Fuera hoy`, timeout: 20_000 },
+      )
+      .toBe(true);
   }
 
   /** Fila del ranking de esa persona (cualquier fila de tabla que la nombre). */
@@ -1151,13 +1181,32 @@ export class PantallaPanelGerencia {
     return this.pagina.getByRole('row').filter({ hasText: persona });
   }
 
+  /** Los filtros están arriba: tras recorrer el panel se vuelve al inicio (Flutter no hace scroll solo hacia un botón fuera de la ventana). */
+  private async volverArriba() {
+    const viewport = this.pagina.viewportSize() ?? { width: 1280, height: 800 };
+    await this.pagina.mouse.move(viewport.width / 2, viewport.height / 2);
+    for (let paso = 0; paso < 30; paso++) await this.pagina.mouse.wheel(0, -600);
+    await this.pagina.waitForTimeout(200);
+  }
+
+  /** Elige el departamento y espera la respuesta del panel que lo trae (así no se mira la vista anterior). */
   async elegirDepartamento(opcion: string) {
+    const todos = opcion === 'Todos los departamentos';
+    await this.volverArriba();
+    const respuesta = this.pagina.waitForResponse((r) => r.url().includes('/api/gerencia/panel') && r.url().includes('departamento_id=') !== todos);
     await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Departamento', opcion);
+    await respuesta;
   }
 
   async elegirPeriodo(periodo: { anio: number; mes: number; nombre: string }) {
+    await this.volverArriba();
+    // La respuesta que importa es la del período completo (año y mes elegidos).
+    const respuesta = this.pagina.waitForResponse(
+      (r) => r.url().includes('/api/gerencia/panel') && r.url().includes(`anio=${periodo.anio}`) && r.url().includes(`mes=${periodo.mes}`),
+    );
     await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Año', String(periodo.anio));
     await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), 'Mes', periodo.nombre);
+    await respuesta;
   }
 }
 

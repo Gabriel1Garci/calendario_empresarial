@@ -101,8 +101,10 @@ test.describe('Panel de Gerencia: quién está fuera hoy, ranking del mes, filtr
 
     const panel = new PantallaPanelGerencia(pagina('gerencia'));
     await panel.abrirDesdeMenu();
-    for (const quien of ['alicia', 'bruno', 'dina'] as const) await panel.esperarTexto(nombreCompleto(quien));
-    for (const etiqueta of ['Vacaciones', 'Permisos', 'Ausencias']) await panel.esperarTexto(etiqueta);
+    // Cada persona en su lista y su departamento dentro de la sección "Fuera hoy".
+    await panel.esperarEnListaDeFueraHoy(departamentos.alfa, 'Vacaciones', nombreCompleto('alicia'));
+    await panel.esperarEnListaDeFueraHoy(departamentos.beta, 'Permisos', nombreCompleto('bruno'));
+    await panel.esperarEnListaDeFueraHoy(departamentos.alfa, 'Ausencias', nombreCompleto('dina'));
     await panel.esperarTexto(departamentos.alfa);
     await panel.esperarTexto(departamentos.beta);
     await panel.esperarSecciones();
