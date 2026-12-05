@@ -3,6 +3,12 @@
 
 use serde_json::{Map, Value};
 
+pub mod catalogo;
+pub mod modelo;
+pub mod repo;
+pub mod rutas;
+pub mod servicio;
+
 use crate::error::ErrorApi;
 
 /// Datos de un evento a auditar. `usuario_id` en `None` significa sistema o login fallido de un correo inexistente.

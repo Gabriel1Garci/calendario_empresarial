@@ -4,6 +4,7 @@ use axum::routing::get;
 use axum::{middleware, Json, Router};
 
 use crate::auth::middleware::csrf;
+use crate::auditoria::rutas as rutas_auditoria;
 use crate::auth::rutas;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
@@ -37,6 +38,7 @@ pub fn construir_app(estado: EstadoApp) -> Router {
         .merge(rutas_planilla::rutas())
         .merge(rutas_recibos::rutas())
         .merge(rutas_gerencia::rutas())
+        .merge(rutas_auditoria::rutas())
         .fallback(ruta_no_encontrada)
         .method_not_allowed_fallback(metodo_no_permitido)
         .layer(middleware::from_fn(csrf))
