@@ -55,6 +55,13 @@ Menú **Planilla**: *Planilla quincenal* (solo RRHH) y *Mis recibos* (colaborado
 - **Parámetros de planilla:** nueva sección en *Catálogos* (RRHH) con CSS, seguro educativo, tabla de ISR, XIII mes y datos de la empresa.
 - **Tardanza máxima de 6 horas:** un retraso mayor se registra como ausencia.
 
+## Panel de Gerencia y auditoría (Rebanada 7)
+
+Menú **Reportes**: *Panel de Gerencia* (Gerencia y RRHH) y *Auditoría* (RRHH y Admin). Las dos pantallas son de solo lectura.
+
+- **Panel de Gerencia:** filtros de departamento, año y mes. Muestra quién está **fuera hoy** por departamento (vacaciones, permisos y ausencias, sin el tipo de permiso ni el motivo), el **ranking por persona** del mes (días de ausencia justificada e injustificada, tardanzas y sus minutos, días y horas de permiso), las **horas extra por departamento** pagadas en quincenas cerradas, los **saldos** de más de 30 días y negativos, y las **solicitudes pendientes** con las que llevan más de 2 días (48 horas) sin respuesta. El mes solo cambia el ranking y las horas extra; lo demás es el estado de hoy.
+- **Auditoría:** tabla de eventos, del más reciente al más antiguo, con filtros por persona (lo que hizo, lo hecho a su nombre o sobre su usuario), tipo (sesión, usuarios, organización, solicitudes, ausencias y tardanzas, horas extra, saldo, planilla) y fechas en hora de Panamá. *Ver* muestra el valor anterior y el nuevo. Nadie puede editarla ni borrarla. **RRHH no ve los eventos del Admin**; el Admin lo ve todo.
+
 ## Tecnologías
 
 - **API:** Rust (Axum + SQLx), todo el backend corre en Docker.
@@ -102,9 +109,11 @@ No hace falta instalar Rust: se usa dentro de Docker.
        docker compose up -d --build
 
 7. Abrir http://localhost:8080
-8. Pruebas de Flutter (desde la raíz del repositorio):
+8. Pruebas y análisis de Flutter, dentro de Docker (desde el 2026-12-05 Smart App Control de Windows bloquea `flutter_tester.exe`; la primera vez construye la imagen `gestio-flutter:3.50.1`):
 
-       Push-Location app; flutter test; Pop-Location
+       docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"
+
+   `flutter build web` sigue funcionando fuera de Docker (paso 5).
 
 ## Recorrido manual
 
@@ -121,9 +130,7 @@ comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves 
 8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
 9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin solo puede hacerlo con RRHH).
 10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.
-11. La auditoría muestra todas esas acciones (pide la contraseña de root):
-
-       docker compose exec mariadb mariadb -uroot -p gestion -e "SELECT accion, usuario_id, ip FROM auditoria ORDER BY id"
+11. La auditoría muestra todas esas acciones: el Admin entra a *Reportes* → *Auditoría* y filtra por la persona o por el tipo *Usuarios* o *Sesión*.
 
 ## Pruebas de punta a punta
 
