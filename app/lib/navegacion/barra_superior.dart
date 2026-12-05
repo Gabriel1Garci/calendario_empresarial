@@ -55,11 +55,20 @@ const _entradaMisRecibos = EntradaMenu('Mis recibos', '/recibos');
 /// Pantallas que se agrupan bajo "Planilla".
 const entradasDePlanilla = [_entradaPlanillaQuincenal, _entradaMisRecibos];
 
+/// Nombre del menú desplegable de los reportes de dirección (panel de Gerencia y, después, la auditoría).
+const etiquetaMenuReportes = 'Reportes';
+
+const _entradaPanelGerencia = EntradaMenu('Panel de Gerencia', '/gerencia');
+
+/// Pantallas que se agrupan bajo "Reportes". Agregar una pantalla de reportes es una línea más aquí y en `entradasMenu`.
+const entradasDeReportes = [_entradaPanelGerencia];
+
 /// Los desplegables de la barra ancha, en el orden en que aparecen.
 const gruposDeMenu = [
   GrupoMenu(etiquetaMenuOrganizacion, entradasDeOrganizacion),
   GrupoMenu(etiquetaMenuRegistros, entradasDeRegistros),
   GrupoMenu(etiquetaMenuPlanilla, entradasDePlanilla),
+  GrupoMenu(etiquetaMenuReportes, entradasDeReportes),
 ];
 
 /// Opciones planas que ve cada rol (el menú angosto las lista todas). Las rebanadas siguientes agregan aquí sus entradas.
@@ -74,6 +83,7 @@ List<EntradaMenu> entradasMenu(String rol) => [
   if (rolesQueAprueban.contains(rol)) const EntradaMenu('Aprobaciones', '/aprobaciones'),
   if (rolesConPlanilla.contains(rol)) _entradaPlanillaQuincenal,
   if (rolesQueSolicitan.contains(rol)) _entradaMisRecibos,
+  if (rolesConPanelGerencia.contains(rol)) _entradaPanelGerencia,
 ];
 
 /// Lo que se ve en la barra ancha: botones directos y, en lugar de las pantallas agrupadas, un desplegable por grupo
