@@ -2,9 +2,20 @@
 // Las fechas van siempre sin hora y los días se suman con `DateTime(a, m, d + n)`, nunca con `Duration`,
 // porque un cambio de horario podría correr el día.
 
-const _meses = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+/// Nombres de los meses con inicial mayúscula (enero = posición 0); los usan el calendario, la planilla y el panel de Gerencia.
+const nombresDeMes = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
 ];
 
 const _mesesCortos = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -36,7 +47,7 @@ DateTime mesSiguiente(DateTime fecha) => DateTime(fecha.year, fecha.month + 1, 1
 DateTime mesAnterior(DateTime fecha) => DateTime(fecha.year, fecha.month - 1, 1);
 
 /// Título del mes, como *Marzo 2027*.
-String tituloDeMes(DateTime mes) => '${_meses[mes.month - 1]} ${mes.year}';
+String tituloDeMes(DateTime mes) => '${nombresDeMes[mes.month - 1]} ${mes.year}';
 
 /// Título de la semana: *7 – 13 mar 2027*, *28 feb – 6 mar 2027* o *27 dic 2026 – 2 ene 2027*.
 String tituloDeSemana(DateTime dia) {

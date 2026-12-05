@@ -86,6 +86,6 @@ void main() {
       expect(lista.indexOf('Calendario'), lista.indexOf('Inicio') + 1, reason: rol);
     }
     expect(etiquetas('admin'), isNot(contains('Calendario')));
-    expect(entradasMenu('gerencia').map((e) => e.ruta), ['/', '/calendario']);
+    expect(entradasMenu('gerencia').map((e) => e.ruta), ['/', '/calendario', '/gerencia']);
   });
 }

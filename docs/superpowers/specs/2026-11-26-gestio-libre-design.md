@@ -269,7 +269,7 @@ Quincenas: **1–15** y **16–fin de mes**.
 - Se registra **todo movimiento de toda persona**: inicio de sesión (exitoso o fallido), creación y cambio de usuarios, cada cambio de estado de cada registro, ajustes de saldo, cambios de configuración (límites, horario, feriados, catálogos, recargos) y generación y cierre de planilla.
 - Cada registro guarda: quién, a nombre de quién (si RRHH registra por otro), qué acción, sobre qué registro, cuándo, desde qué IP, valor anterior y valor nuevo.
 - **Solo se agregan registros.** No hay pantalla ni endpoint para editar o borrar. El usuario de base de datos de la API no tiene permiso de `UPDATE` ni `DELETE` sobre la tabla de auditoría. [Propuesta]
-- RRHH y Admin pueden **consultar** la auditoría con filtros por persona, fecha y tipo. [Propuesta]
+- RRHH y Admin pueden **consultar** la auditoría con filtros por persona, fecha y tipo. **RRHH no ve los eventos del Admin** (los que hizo, los hechos a su nombre ni los cambios a su usuario); el Admin lo ve todo. [Decidido por Gabriel, 2026-12-05; detalle en el [contrato de la rebanada 7](../plans/2026-12-05-contrato-api-gerencia.md)]
 
 ## 7. Pantallas (web)
 
@@ -291,7 +291,7 @@ Referencia visual: las pantallas de **escritorio** de Stitch y su sistema de dis
 | Empleados: datos laborales y ajustes de saldo | RRHH | (nueva) |
 | Planilla quincenal: generar, revisar, cerrar | RRHH | Pre-nómina Quincenal – Web (sin ACH ni CSV) |
 | Mis recibos (ver y descargar PDF) | Colaborador, Supervisor, RRHH | Recibo Digital de Pago (sin QR ni MITRADEL) |
-| Panel de Gerencia | Gerencia | (nueva: indicadores de §8) |
+| Panel de Gerencia | Gerencia, RRHH | Centro de Reportes (estilo: tarjetas, filtros, tablas) |
 | Usuarios (crear, editar, desactivar, desbloquear; contraseña temporal según rol) | Admin; RRHH, sin ver al Admin ni manejar el rol RRHH | (nueva; mismo estilo) |
 | Auditoría (consulta con filtros) | RRHH, Admin | Seguridad y Logs (solo la tabla de eventos) |
 
@@ -304,14 +304,15 @@ Reglas del calendario [Decidido por Gabriel, 2026-11-29]:
 - **Admin** no tiene calendario: no pide ni aprueba días.
 - **Ausencias, tardanzas y horas extra:** aparecen cuando RRHH las validó o confirmó. Los compañeros ven *Ausencia*, sin motivo ni decisión; las tardanzas y horas extra solo las ven la propia persona, su supervisor asignado, RRHH y Gerencia. [Decidido por Gabriel, 2026-11-29]
 
-## 8. Panel de Gerencia [Propuesta]
+## 8. Panel de Gerencia [Decidido]
 
-Solo lectura, con filtro por departamento y período (mes y año):
+Lo ven **Gerencia y RRHH** [Decidido por Gabriel, 2026-12-05]. Solo lectura, con filtro por departamento y período (mes y año); el período solo mueve el ranking y las horas extra, lo demás es el estado de hoy:
 - **Hoy:** personas fuera por departamento, separadas en vacaciones, permisos, ausencias.
 - **Ranking por persona:** ausencias (justificadas e injustificadas), tardanzas (cantidad y minutos) y horas de permiso. Ordenado de mayor a menor, para detectar "quién lleva muchas ausencias".
 - **Horas extra** por departamento (horas y monto pagado en quincenas cerradas).
 - **Saldos:** personas con más de 30 días acumulados y personas con saldo negativo.
 - **Solicitudes pendientes** y cuántas llevan más de 2 días sin respuesta.
+- Reglas de cálculo (ausencias en días, solo registros decididos, "más de 2 días" = más de 48 horas, horas extra por el departamento guardado en el recibo; las horas de ajustes tardíos no suman, su monto sí) en el [contrato de la rebanada 7](../plans/2026-12-05-contrato-api-gerencia.md).
 
 ## 9. Autenticación y seguridad
 

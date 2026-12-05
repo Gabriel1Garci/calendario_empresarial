@@ -204,3 +204,32 @@ export const personasPlanilla = {
 
 /** Departamento que crea el recorrido 10. */
 export const departamentoPlanilla = 'Finanzas';
+
+/** Personas del recorrido del panel de Gerencia (11): solo existen en la base de QA. */
+export const personasGerencia = {
+  rrhh: personaDelCalendario('Renata', 'Ríos', 'Renata', '8-171-2001', 'renata.rios'),
+  gerencia: personaDelCalendario('Gustavo', 'Gaitán', 'Gustavo', '8-171-2002', 'gustavo.gaitan'),
+  /** Departamento Panel Alfa: tiene vacaciones aprobadas que incluyen hoy y, el mes pasado, una ausencia y una tardanza. */
+  alicia: personaDelCalendario('Alicia', 'Arias', 'Alicia', '8-171-2003', 'alicia.arias'),
+  /** Departamento Panel Beta: permiso de día aprobado hoy (de un tipo con nombre propio) y otro el mes pasado. */
+  bruno: personaDelCalendario('Bruno', 'Bravo', 'Bruno', '8-171-2004', 'bruno.bravo'),
+  /** Departamento Panel Alfa: ausencia validada por RRHH hoy. */
+  dina: personaDelCalendario('Dina', 'Delgado', 'Dina', '8-171-2005', 'dina.delgado'),
+};
+
+/** Departamentos que crea el recorrido 11. */
+export const departamentosGerencia = { alfa: 'Panel Alfa', beta: 'Panel Beta' };
+
+/** Tipo de permiso con nombre propio que se siembra para probar que Gerencia nunca lo ve (sin tildes: viaja por la línea de comandos). */
+export const tipoDePermisoReservado = 'Permiso Panel Reservado';
+
+/** Personas del recorrido de la auditoría (12): solo existen en la base de QA. */
+export const personasAuditoria = {
+  rrhh: personaDelCalendario('Valeria', 'Vega', 'Valeria', '8-181-2001', 'valeria.vega'),
+  gerencia: personaDelCalendario('Hugo', 'Hurtado', 'Hugo', '8-181-2002', 'hugo.hurtado'),
+  /** Pide unas vacaciones y las cancela: deja eventos de solicitud con valor anterior y nuevo. */
+  cora: personaDelCalendario('Cora', 'Campos', 'Cora', '8-181-2003', 'cora.campos'),
+};
+
+/** Departamento que crea el recorrido 12. */
+export const departamentoAuditoria = 'Archivo Central';

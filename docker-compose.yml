@@ -66,7 +66,25 @@ services:
       mariadb:
         condition: service_healthy
 
+  # Herramienta para probar y analizar la app Flutter dentro de Docker: en Windows, Smart App Control
+  # bloquea flutter_tester.exe. No arranca con "docker compose up". Uso:
+  #   docker compose run --rm flutter sh -c "flutter test && flutter analyze"
+  # .dart_tool y build van en volúmenes propios para no mezclar rutas de Linux con las de Windows.
+  flutter:
+    build: ./infra/flutter
+    image: gestio-flutter:3.50.1
+    profiles: ["herramientas"]
+    working_dir: /app
+    volumes:
+      - ./app:/app
+      - flutter_dart_tool:/app/.dart_tool
+      - flutter_build:/app/build
+      - flutter_pub_cache:/root/.pub-cache
+
 volumes:
   datos_mariadb:
   cargo_target:
   cargo_registro:
+  flutter_dart_tool:
+  flutter_build:
+  flutter_pub_cache:
