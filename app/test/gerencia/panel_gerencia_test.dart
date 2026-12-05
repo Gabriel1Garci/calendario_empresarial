@@ -63,12 +63,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('un departamento nulo se muestra como Sin departamento en ranking y saldos', (tester) async {
+    await abrirPanelComo(tester, 'gerencia');
+
+    // Ranking: "Sin Depto" no tiene departamento. Saldos: "Fito Sin" tampoco.
+    expect(find.text('Sin departamento'), findsOneWidget);
+    expect(find.text('Fito Sin · Sin departamento'), findsOneWidget);
+  });
+
   testWidgets('las tarjetas cuentan personas únicas de Fuera hoy', (tester) async {
     await abrirPanelComo(tester, 'rrhh');
 
     // Ana, Beto y Carla: 3 personas fuera; 1 con más de 30; 2 con saldo negativo.
     final numeros = [for (final t in tester.widgetList<Text>(find.byKey(const Key('numero_tarjeta')))) t.data];
-    expect(numeros, ['3', '5', '1', '2']);
+    expect(numeros, ['3', '5', '1', '3']);
   });
 
   testWidgets('cambiar Departamento, Año o Mes vuelve a pedir con esos parámetros', (tester) async {

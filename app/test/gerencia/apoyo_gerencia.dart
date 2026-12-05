@@ -61,6 +61,7 @@ Map<String, Object?> panelJson({int anio = 2026, int mes = 11}) => {
     'negativos': [
       {'persona': persona(2, 'Beto Ruiz'), 'departamento': departamento(3, 'Operaciones'), 'disponibles': '-2.00'},
       {'persona': persona(5, 'Eva Gil'), 'departamento': departamento(4, 'Ventas'), 'disponibles': '-1.00'},
+      {'persona': persona(6, 'Fito Sin'), 'departamento': null, 'disponibles': '-0.50'},
     ],
   },
   'pendientes': {

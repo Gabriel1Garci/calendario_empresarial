@@ -3,6 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../feriados/feriados_api.dart' show fechaHoraPanama;
 import '../planilla/planilla_api.dart' show PersonaResumen, dinero;
 import '../tema/tabla_desplazable.dart';
 import 'panel_gerencia.dart';
@@ -16,14 +17,6 @@ const _tiposDeSolicitud = {
 };
 
 const _estadosPendientes = {'pendiente_supervisor': 'Pendiente supervisor', 'pendiente_rrhh': 'Pendiente RRHH'};
-
-String _dosCifras(int n) => n.toString().padLeft(2, '0');
-
-/// "05/12/2026 09:22": la hora UTC que envía la API, en hora de Panamá (UTC-5, sin horario de verano).
-String fechaHoraPanama(DateTime utc) {
-  final panama = utc.toUtc().subtract(const Duration(hours: 5));
-  return '${_dosCifras(panama.day)}/${_dosCifras(panama.month)}/${panama.year} ${_dosCifras(panama.hour)}:${_dosCifras(panama.minute)}';
-}
 
 /// Tarjeta con título y contenido, base de cada sección.
 class _SeccionTarjeta extends StatelessWidget {
@@ -136,7 +129,7 @@ class SeccionRanking extends StatelessWidget {
               for (final f in filas)
                 [
                   f.persona.nombreCompleto,
-                  f.departamento?.nombre ?? '—',
+                  f.departamento?.nombre ?? _sinDepartamento,
                   '${f.ausenciasJustificadas}',
                   '${f.ausenciasInjustificadas}',
                   '${f.tardanzas}',
@@ -163,8 +156,7 @@ class SeccionHorasExtra extends StatelessWidget {
         : _TablaDeSeccion(
             columnas: const ['Departamento', 'Horas', 'Monto pagado'],
             filas: [
-              for (final f in filas)
-                [f.departamento.isEmpty ? _sinDepartamento : f.departamento, f.horas, dinero(f.montoPagado)],
+              for (final f in filas) [f.departamento, f.horas, dinero(f.montoPagado)],
             ],
           ),
   );
@@ -233,7 +225,7 @@ class _ListaDeSaldos extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text('${s.persona.nombreCompleto} · ${s.departamento?.nombre ?? '—'}')),
+                Expanded(child: Text('${s.persona.nombreCompleto} · ${s.departamento?.nombre ?? _sinDepartamento}')),
                 const SizedBox(width: 12),
                 Text(s.disponibles, style: Theme.of(context).textTheme.labelLarge),
               ],
@@ -260,7 +252,7 @@ class SeccionSolicitudesAntiguas extends StatelessWidget {
               for (final s in solicitudes)
                 [
                   s.persona.nombreCompleto,
-                  s.departamento?.nombre ?? '—',
+                  s.departamento?.nombre ?? _sinDepartamento,
                   _tiposDeSolicitud[s.tipo] ?? s.tipo,
                   _estadosPendientes[s.estado] ?? s.estado,
                   fechaHoraPanama(s.enviadaEn),

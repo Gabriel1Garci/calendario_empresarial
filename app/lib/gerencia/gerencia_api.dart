@@ -6,6 +6,7 @@ import '../api/cliente_api.dart';
 import '../auth/sesion.dart';
 import 'panel_gerencia.dart';
 
+/// Cliente del panel de Gerencia (`/api/gerencia/panel`).
 class GerenciaApi {
   final ClienteApi _api;
 

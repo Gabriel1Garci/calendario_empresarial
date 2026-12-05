@@ -5,26 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../calendario/fechas_calendario.dart';
 import '../navegacion/barra_superior.dart';
 import '../tema/error_con_reintento.dart';
 import 'panel_gerencia.dart';
 import 'panel_gerencia_estado.dart';
 import 'secciones_panel.dart';
-
-const _nombresDeMes = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-];
 
 /// Por debajo de este ancho las tarjetas de números van de dos en dos.
 const _anchoParaCuatroTarjetas = 800.0;
@@ -188,7 +174,7 @@ class _FilaDeFiltros extends ConsumerWidget {
           ancho: 180,
           etiqueta: 'Mes',
           valor: datos.periodo.mes,
-          opciones: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(_nombresDeMes[m - 1]))],
+          opciones: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(nombresDeMes[m - 1]))],
           alCambiar: (m) => notificador.elegirMes(m!),
         ),
       ],

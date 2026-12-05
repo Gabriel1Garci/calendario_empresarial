@@ -40,6 +40,13 @@ String fechaParaApi(DateTime fecha) =>
 String fechaParaPersonas(DateTime fecha) =>
     '${fecha.day.toString().padLeft(2, '0')}/${fecha.month.toString().padLeft(2, '0')}/${fecha.year.toString().padLeft(4, '0')}';
 
+/// "DD/MM/AAAA HH:MM" en hora de Panamá (UTC−5 fijo, sin horario de verano) de un momento que la API envía en UTC.
+String fechaHoraPanama(DateTime momentoUtc) {
+  final panama = momentoUtc.toUtc().subtract(const Duration(hours: 5));
+  final hora = '${panama.hour.toString().padLeft(2, '0')}:${panama.minute.toString().padLeft(2, '0')}';
+  return '${fechaParaPersonas(panama)} $hora';
+}
+
 class FeriadosApi {
   final ClienteApi _api;
 
