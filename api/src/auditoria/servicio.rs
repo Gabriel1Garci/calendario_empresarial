@@ -46,16 +46,19 @@ fn preparar_filtros(consulta: ConsultaAuditoria, rol_actor: Rol) -> Result<(Filt
 }
 
 /// Convierte una fila de la base en el evento del contrato (texto y categoría salen del catálogo).
-fn armar_evento(fila: FilaEvento) -> EventoAuditado {
+fn armar_evento(fila: FilaEvento) -> Result<EventoAuditado, ErrorApi> {
     let actor = match (fila.actor_id, fila.actor_nombre, fila.actor_rol) {
-        (Some(id), Some(nombre_completo), Some(rol)) => Rol::try_from(rol).ok().map(|rol| PersonaConRol { id, nombre_completo, rol }),
+        (Some(id), Some(nombre_completo), Some(rol)) => {
+            let rol = Rol::try_from(rol).map_err(|error| ErrorApi::Interno(anyhow::anyhow!(error)))?;
+            Some(PersonaConRol { id, nombre_completo, rol })
+        }
         _ => None,
     };
     let en_nombre_de = match (fila.en_nombre_de_id, fila.en_nombre_de_nombre) {
         (Some(id), Some(nombre_completo)) => Some(PersonaResumen { id, nombre_completo }),
         _ => None,
     };
-    EventoAuditado {
+    Ok(EventoAuditado {
         id: fila.id,
         fecha_hora: fila.creado_en.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
         accion_texto: catalogo::texto_de(&fila.accion),
@@ -68,7 +71,7 @@ fn armar_evento(fila: FilaEvento) -> EventoAuditado {
         ip: fila.ip,
         valor_anterior: fila.valor_anterior,
         valor_nuevo: fila.valor_nuevo,
-    }
+    })
 }
 
 /// Consulta una página de eventos con los filtros pedidos; a RRHH no se le muestra ni se le cuenta lo del Admin.
@@ -77,7 +80,8 @@ pub async fn consultar(estado: &EstadoApp, rol_actor: Rol, consulta: ConsultaAud
     let total = repo::contar_eventos(&estado.pool, &filtros).await?;
     let total_paginas = if total == 0 { 1 } else { total.div_ceil(por_pagina) };
     let filas = repo::listar_eventos(&estado.pool, &filtros, por_pagina, (pagina - 1) * por_pagina).await?;
-    Ok(PaginaAuditoria { eventos: filas.into_iter().map(armar_evento).collect(), pagina, por_pagina, total, total_paginas })
+    let eventos = filas.into_iter().map(armar_evento).collect::<Result<Vec<_>, _>>()?;
+    Ok(PaginaAuditoria { eventos, pagina, por_pagina, total, total_paginas })
 }
 
 /// Personas para el filtro "Persona"; a RRHH no se le incluye a los Admin.
