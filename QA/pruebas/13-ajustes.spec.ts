@@ -99,10 +99,13 @@ test.describe('Ajustes: contraseña del Admin, feriados por rango y recurrentes,
     await new PantallaInicio(pagina('admin')).irA('Usuarios');
     const usuarios = new PantallaUsuarios(pagina('admin'));
     await usuarios.esperarVisible();
+    await usuarios.desplazarHastaFila(personas.supervisor.correo);
     await usuarios.esperarEstado(personas.supervisor.correo, 'Supervisor');
     await usuarios.esperarContrasenaTemporalSinDesbordar(personas.supervisor.correo);
-    await usuarios.esperarContrasenaTemporalSinDesbordar(personas.colaboradora.correo);
     await usuarios.asignarContrasenaTemporal(personas.supervisor.correo, personas.supervisor.contrasenaTemporal);
+    // La colaboradora (Uribe) viene después de Tapia en la lista paginada por apellido.
+    await usuarios.desplazarHastaFila(personas.colaboradora.correo);
+    await usuarios.esperarContrasenaTemporalSinDesbordar(personas.colaboradora.correo);
   });
 
   test('el supervisor entra con la temporal y debe cambiarla', async () => {
@@ -138,20 +141,20 @@ test.describe('Ajustes: contraseña del Admin, feriados por rango y recurrentes,
   test('un feriado "Se repite cada año" aparece en el año siguiente con "Cada año" y no en el anterior', async () => {
     const feriados = new PantallaFeriados(pagina('rrhh'));
     await feriados.agregar(nombreRecurrente, { desde: diaRecurrente, recurrente: true });
-    await feriados.esperarEnFila(nombreRecurrente, `11/03/${anio}`);
-    await feriados.esperarEnFila(nombreRecurrente, 'Cada año');
+    await feriados.esperarFilaAccesible(nombreRecurrente, `11/03/${anio}`, 'Agregado por RRHH');
+    await feriados.esperarCadaAnio(nombreRecurrente);
 
     await feriados.cambiarAnio(anio, anio + 1);
-    await feriados.esperarEnFila(nombreRecurrente, `11/03/${anio + 1}`);
-    await feriados.esperarEnFila(nombreRecurrente, 'Cada año');
+    await feriados.esperarFilaAccesible(nombreRecurrente, `11/03/${anio + 1}`);
+    await feriados.esperarCadaAnio(nombreRecurrente);
     // Los precargados también se repiten: ya no hay copias por año, pero se proyectan.
-    await feriados.esperarEnFila('Navidad', `25/12/${anio + 1}`);
-    await feriados.esperarEnFila('Navidad', 'Cada año');
+    await feriados.esperarFilaAccesible('Navidad', `25/12/${anio + 1}`);
+    await feriados.esperarCadaAnio('Navidad');
     // El de tres días no se repite.
-    await expect(feriados.fila(nombreDeFeria)).toHaveCount(0);
+    await expect(feriados.filaAccesible(nombreDeFeria)).toHaveCount(0);
 
     await feriados.cambiarAnio(anio + 1, anio - 1);
-    await expect(feriados.fila(nombreRecurrente)).toHaveCount(0);
+    await expect(feriados.filaAccesible(nombreRecurrente)).toHaveCount(0);
   });
 
   test('la colaboradora pide un permiso por horas de tres días y ve el rango y las horas', async () => {
@@ -178,6 +181,8 @@ test.describe('Ajustes: contraseña del Admin, feriados por rango y recurrentes,
   });
 
   test('la colaboradora ve su permiso aprobado', async () => {
+    // La lista se cargó antes de la aprobación: se recarga la ventana.
+    await pagina('colaboradora').reload();
     const solicitudes = new PantallaMisSolicitudes(pagina('colaboradora'));
     await solicitudes.abrirDesdeMenu();
     await solicitudes.esperarEstado('Permiso por horas', textoDelPermiso, 'Aprobada');

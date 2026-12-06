@@ -130,6 +130,15 @@ export class PantallaUsuarios {
     await this.pagina.getByRole('button', { name: 'Guardar' }).click();
   }
 
+  /** La tabla está paginada (20 por página, por apellido): se pasa de página con "Siguiente" hasta que aparezca la fila. */
+  async desplazarHastaFila(correo: string) {
+    const siguiente = this.pagina.getByRole('button', { name: 'Siguiente', exact: true });
+    for (let intento = 0; intento < 20 && (await this.fila(correo).count()) === 0 && (await siguiente.isEnabled()); intento++) {
+      await siguiente.click();
+      await this.pagina.waitForTimeout(500);
+    }
+  }
+
   /** Fila de la tabla del usuario con ese correo. */
   fila(correo: string) {
     return this.pagina.getByRole('row').filter({ hasText: correo });
@@ -384,6 +393,25 @@ export class PantallaFeriados {
     await expect(this.fila(nombre)).toContainText(contenido);
   }
 
+  /**
+   * Fila por su nombre accesible (la fecha y todas las celdas). Las filas de feriados que se repiten cada año llevan una etiqueta
+   * "Cada año" que Flutter publica como casilla: la celda del nombre deja de tener texto propio y `fila` (por texto) no la encuentra.
+   */
+  filaAccesible(nombre: string, ...fragmentos: string[]) {
+    const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[]\]/g, '\$&');
+    const todos = [nombre, ...fragmentos].map((texto) => `(?=.*${escapar(texto)})`).join('');
+    return this.pagina.getByRole('row', { name: new RegExp(`^${todos}`) });
+  }
+
+  async esperarFilaAccesible(nombre: string, ...fragmentos: string[]) {
+    await expect(this.filaAccesible(nombre, ...fragmentos)).toBeVisible();
+  }
+
+  /** La fila lleva la etiqueta "Cada año" (publicada como casilla). */
+  async esperarCadaAnio(nombre: string) {
+    await expect(this.filaAccesible(nombre).getByRole('checkbox', { name: 'Cada año' })).toBeVisible();
+  }
+
   async desactivar(nombre: string) {
     await this.fila(nombre).getByRole('button', { name: 'Desactivar' }).click();
   }
@@ -428,6 +456,16 @@ class SelectorDeFecha {
     return this.pagina.getByRole('button', { name: new RegExp(`^${fecha.getDate()}, .*${mes}.*${fecha.getFullYear()}`) });
   }
 
+  /** true si el mes visible es posterior al de `fecha` (hay que retroceder), false si es anterior; null si no se pudo leer. */
+  private async mesVisibleEsPosteriorA(fecha: Date): Promise<boolean | null> {
+    const nombre = await this.pagina.getByRole('button', { name: /^\d+, \w+, \w+ \d+, \d{4}/ }).first().evaluate((e) => e.getAttribute('aria-label') ?? e.textContent, undefined, { timeout: 1500 }).catch(() => null);
+    const partes = nombre?.match(/, (\w+) \d+, (\d{4})/);
+    if (!partes) return null;
+    const mesVisible = SelectorDeFecha.meses.indexOf(partes[1]);
+    if (mesVisible < 0) return null;
+    return Number(partes[2]) * 12 + mesVisible > fecha.getFullYear() * 12 + fecha.getMonth();
+  }
+
   /** Avanza ("Mes siguiente") o retrocede ("Mes anterior", si la fecha es pasada) hasta que algún día de ese mes sea visible. */
   private async irAlMes(fecha: Date) {
     const mes = SelectorDeFecha.meses[fecha.getMonth()];
@@ -436,7 +474,8 @@ class SelectorDeFecha {
       // Se espera un momento a que el calendario termine de pintar el mes antes de decidir si hay que avanzar.
       const yaEstaEnElMes = await algunDiaDelMes.waitFor({ timeout: 1500 }).then(() => true, () => false);
       if (yaEstaEnElMes) return;
-      const esPasada = fecha.getTime() < Date.now();
+      // El sentido sale del mes que muestra el calendario (un selector puede abrir en un mes distinto del de hoy).
+      const esPasada = await this.mesVisibleEsPosteriorA(fecha) ?? fecha.getTime() < Date.now();
       await this.pagina.getByRole('button', { name: esPasada ? /Mes anterior|Previous month/ : /Mes siguiente|Next month/ }).click();
     }
     throw new Error(`El calendario no llegó al mes de ${fecha.toDateString()}.`);

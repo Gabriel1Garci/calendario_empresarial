@@ -143,7 +143,9 @@ test.describe('Organización: departamentos, feriados y catálogos con RRHH', ()
     await new PantallaInicio(paginaRrhh).irA('Feriados');
     const feriados = new PantallaFeriados(paginaRrhh);
     await feriados.esperarVisible();
-    await feriados.esperarEnFila('Navidad', 'Precargado');
+    // Los precargados se repiten cada año: su fila lleva la casilla "Cada año", así que se busca por nombre accesible.
+    await feriados.esperarFilaAccesible('Navidad', 'Precargado');
+    await feriados.esperarCadaAnio('Navidad');
 
     await feriados.agregar('Carnaval', { desde: new Date(new Date().getFullYear(), 1, 16, 12) });
     await feriados.esperarEnFila('Carnaval', 'Agregado por RRHH');
