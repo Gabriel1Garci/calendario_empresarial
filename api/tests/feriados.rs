@@ -86,7 +86,7 @@ async fn fecha_repetida_al_crear_o_editar_da_409(pool: MySqlPool) {
     .await;
     assert_eq!(estado, StatusCode::CONFLICT);
     assert_eq!(json["error"], "feriado_duplicado");
-    assert_eq!(json["mensaje"], "Ya hay un feriado el 25-12-2026.");
+    assert_eq!(json["mensaje"], "Ya hay un feriado el 25/12/2026.");
     let (_, _, carnaval) = pedir(
         &app,
         "POST",
@@ -192,8 +192,33 @@ async fn rango_con_un_dia_ocupado_no_crea_ninguno(pool: MySqlPool) {
     .await;
     assert_eq!(estado, StatusCode::CONFLICT);
     assert_eq!(json["error"], "feriado_duplicado");
-    assert_eq!(json["mensaje"], "Ya hay un feriado el 16-02-2027.");
+    assert_eq!(json["mensaje"], "Ya hay un feriado el 16/02/2027.");
     assert_eq!(total_de_feriados(&pool).await, antes);
+}
+
+#[sqlx::test]
+async fn recurrente_nuevo_nombra_la_fecha_del_feriado_existente(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let rrhh = sesion_de(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (estado, _, _) = pedir(
+        &app,
+        "POST",
+        "/api/feriados",
+        Some(&rrhh),
+        Some(json!({"fecha": "2027-02-16", "nombre": "Un día"})),
+    )
+    .await;
+    assert_eq!(estado, StatusCode::CREATED);
+    let (estado, _, json) = pedir(
+        &app,
+        "POST",
+        "/api/feriados",
+        Some(&rrhh),
+        Some(json!({"fecha": "2026-02-16", "nombre": "Cada año", "recurrente": true})),
+    )
+    .await;
+    assert_eq!(estado, StatusCode::CONFLICT);
+    assert_eq!(json["mensaje"], "Ya hay un feriado el 16/02/2027.");
 }
 
 #[sqlx::test]

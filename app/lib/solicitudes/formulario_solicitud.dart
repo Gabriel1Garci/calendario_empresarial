@@ -265,9 +265,10 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
       'La franja de las ${entrada.value.join(', ')} del ${fechaParaPersonas(entrada.key)} ya no está disponible en tu departamento.',
   ].join(' ');
 
-  /// Primer día lleno del rango elegido, o `null` si ninguno lo está.
+  /// Primer día lleno del rango elegido, o `null` si ninguno lo está. El permiso por horas no usa el cupo de día
+  /// (solo el de franjas, que se avisa aparte), así que nunca lo bloquea un día lleno.
   DateTime? _primerDiaLleno() {
-    if (_disponibilidad == null || _fechaInicio == null) return null;
+    if (_porHoras || _disponibilidad == null || _fechaInicio == null) return null;
     for (var dia = _fechaInicio!; !dia.isAfter(_ultimoDia!); dia = DateTime(dia.year, dia.month, dia.day + 1)) {
       if (_disponibilidad!.dia(dia)?.lleno ?? false) return dia;
     }

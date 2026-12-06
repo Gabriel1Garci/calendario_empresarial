@@ -25,7 +25,7 @@
 - `GET /api/feriados?anio=A` → lista del año A. Un recurrente aparece en todo año ≥ al año de su fecha guardada, con `fecha` **proyectada** al año A (mismo `id`). Orden por fecha.
 - `POST /api/feriados` (RRHH) body `{"fecha", "fecha_fin"?: "AAAA-MM-DD", "nombre", "recurrente"?: bool (false)}` → **201 con un arreglo** de los feriados creados (uno por día de `fecha` a `fecha_fin`; sin `fecha_fin`, un solo día). Todo o nada.
 - `PUT /api/feriados/{id}` (RRHH) body `{"fecha", "nombre", "activo", "recurrente"}` → Feriado. Si queda recurrente, se guarda el **año original** con el día y mes de `fecha`; si no, se guarda `fecha` tal cual.
-- Errores: 409 `feriado_duplicado` con mensaje `Ya hay un feriado el DD-MM-AAAA.` (la primera fecha que choca); 400 `rango_invalido` (`Hasta` antes de `Desde` o más de 31 días) con mensaje `El rango debe ir de Desde a Hasta y ser de 31 días como máximo.`; 400 `recurrente_29_febrero` con mensaje `Un feriado del 29 de febrero no puede repetirse cada año.`
+- Errores: 409 `feriado_duplicado` con mensaje `Ya hay un feriado el DD/MM/AAAA.` (la fecha del feriado existente que choca); 400 `rango_invalido` (`Hasta` antes de `Desde` o más de 31 días) con mensaje `El rango debe ir de Desde a Hasta y ser de 31 días como máximo.`; 400 `recurrente_29_febrero` con mensaje `Un feriado del 29 de febrero no puede repetirse cada año.`
 - Choque: dos feriados (activos o no) chocan si alguna fecha en que ocurre uno es una fecha en que ocurre el otro (recurrente = mismo día y mes desde su año en adelante).
 
 **Solicitud `permiso_horas`:** acepta `fecha_fin` ≥ `fecha_inicio`; mismo límite de rango que `permiso_dia`; `hora_inicio`/`hora_fin` iguales para cada día laboral del rango. Sin cambios de forma en el JSON de respuesta.
