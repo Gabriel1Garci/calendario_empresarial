@@ -41,14 +41,15 @@ bool puedeGestionarUsuario(
   _ => false,
 };
 
-/// Espejo de la regla de la API (spec 3): RRHH asigna a colaborador, supervisor y gerencia; el Admin solo a RRHH.
+/// Espejo de la regla de la API (diseño de ajustes 2026-12-05): RRHH asigna a colaborador, supervisor y gerencia;
+/// el Admin a cualquiera menos a otro Admin.
 /// La API es quien manda; esto solo decide en qué filas se muestra el botón.
 bool puedeAsignarContrasenaTemporal(String rolActor, String rolObjetivo) {
   switch (rolActor) {
     case 'rrhh':
       return _rolesQueManejaRrhh.contains(rolObjetivo);
     case 'admin':
-      return rolObjetivo == 'rrhh';
+      return rolObjetivo != 'admin';
     default:
       return false;
   }

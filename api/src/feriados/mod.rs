@@ -2,6 +2,7 @@
 //! expone el modelo, el SQL, el servicio y las rutas HTTP.
 
 pub mod modelo;
+pub mod reglas;
 pub mod repo;
 pub mod rutas;
 pub mod servicio;

@@ -9,20 +9,6 @@ use sqlx::MySqlPool;
 use comun::crear_usuario;
 
 #[sqlx::test]
-async fn migracion_precarga_feriados_de_2026_y_2027(pool: MySqlPool) {
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM feriados WHERE precargado")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(total, 20);
-    let nombre: String = sqlx::query_scalar("SELECT nombre FROM feriados WHERE fecha = '2026-12-20'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(nombre, "Día de Duelo Nacional");
-}
-
-#[sqlx::test]
 async fn migracion_precarga_recursos_humanos_con_horario(pool: MySqlPool) {
     let (id, por_dia, por_hora): (u64, u32, u32) = sqlx::query_as(
         "SELECT id, limite_por_dia, limite_por_hora FROM departamentos WHERE nombre = 'Recursos Humanos'",

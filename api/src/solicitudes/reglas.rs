@@ -309,11 +309,12 @@ pub struct SolicitudActiva {
     pub tipo: TipoSolicitud,
     pub fecha_inicio: NaiveDate,
     pub fecha_fin: NaiveDate,
-    pub franjas: Vec<NaiveTime>,
+    /// Franjas ocupadas, cada una con su día (un permiso por horas puede abarcar varios días).
+    pub franjas: Vec<(NaiveDate, NaiveTime)>,
 }
 
-/// Verdadero si `nueva` comparte algún día con una existente; la única excepción son dos permisos
-/// por horas del mismo día cuyas franjas no se cruzan.
+/// Verdadero si `nueva` comparte algún día con una existente; la única excepción son dos permisos por horas
+/// que no coinciden en ningún (día, franja): los de varios días pueden compartir franjas en días distintos.
 pub fn se_superpone(nueva: &SolicitudActiva, existentes: &[SolicitudActiva]) -> bool {
     existentes.iter().any(|existente| {
         let comparten_dia = nueva.fecha_inicio <= existente.fecha_fin && existente.fecha_inicio <= nueva.fecha_fin;
@@ -321,7 +322,7 @@ pub fn se_superpone(nueva: &SolicitudActiva, existentes: &[SolicitudActiva]) -> 
             return false;
         }
         let ambas_por_horas = nueva.tipo == TipoSolicitud::PermisoHoras && existente.tipo == TipoSolicitud::PermisoHoras;
-        !ambas_por_horas || nueva.franjas.iter().any(|franja| existente.franjas.contains(franja))
+        !ambas_por_horas || nueva.franjas.iter().any(|ocupada| existente.franjas.contains(ocupada))
     })
 }
 
@@ -455,7 +456,7 @@ mod pruebas {
             tipo,
             fecha_inicio: f(inicio),
             fecha_fin: f(fin),
-            franjas: franjas.iter().map(|franja| h(franja)).collect(),
+            franjas: franjas.iter().map(|franja| (f(inicio), h(franja))).collect(),
         }
     }
 
@@ -546,6 +547,49 @@ mod pruebas {
         let p1 = activa(TipoSolicitud::PermisoHoras, "2027-03-02", "2027-03-02", &["09:00", "09:30"]);
         assert!(se_superpone(&activa(TipoSolicitud::PermisoHoras, "2027-03-02", "2027-03-02", &["09:30", "10:00"]), std::slice::from_ref(&p1)));
         assert!(!se_superpone(&activa(TipoSolicitud::PermisoHoras, "2027-03-02", "2027-03-02", &["14:00"]), &[p1]));
+    }
+
+    #[test]
+    fn permisos_por_horas_de_varios_dias_se_comparan_por_dia_y_franja() {
+        let dia = |texto: &str, franja: &str| (f(texto), h(franja));
+        let lun_mar = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-01"),
+            fecha_fin: f("2027-03-02"),
+            franjas: vec![dia("2027-03-01", "09:00"), dia("2027-03-02", "09:00")],
+        };
+        let mie_jue = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-03"),
+            fecha_fin: f("2027-03-04"),
+            franjas: vec![dia("2027-03-03", "09:00"), dia("2027-03-04", "09:00")],
+        };
+        let mar_mie = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-02"),
+            fecha_fin: f("2027-03-03"),
+            franjas: vec![dia("2027-03-02", "09:00"), dia("2027-03-03", "09:00")],
+        };
+        assert!(!se_superpone(&mie_jue, std::slice::from_ref(&lun_mar)));
+        assert!(se_superpone(&mar_mie, &[lun_mar]));
+    }
+
+    #[test]
+    fn rangos_que_se_tocan_sin_compartir_dia_laboral_no_se_superponen() {
+        // Viernes a sábado (solo ocupa el viernes) contra sábado a lunes (solo ocupa el lunes), a la misma hora.
+        let viernes_sabado = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-05"),
+            fecha_fin: f("2027-03-06"),
+            franjas: vec![(f("2027-03-05"), h("09:00"))],
+        };
+        let sabado_lunes = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-06"),
+            fecha_fin: f("2027-03-08"),
+            franjas: vec![(f("2027-03-08"), h("09:00"))],
+        };
+        assert!(!se_superpone(&sabado_lunes, &[viernes_sabado]));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
-use crate::feriados::modelo::{DatosFeriado, Feriado};
+use crate::feriados::modelo::{DatosEdicionFeriado, DatosFeriado, Feriado};
 use crate::feriados::servicio;
 use crate::roles::Rol;
 
@@ -36,13 +36,13 @@ async fn listar(
     Ok(Json(servicio::listar(&estado, consulta.anio, es_rrhh).await?))
 }
 
-/// Crea un feriado (solo RRHH); responde 201.
+/// Crea uno o varios feriados (uno por día del rango; solo RRHH); responde 201 con los creados.
 async fn crear(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     CuerpoJson(datos): CuerpoJson<DatosFeriado>,
-) -> Result<(StatusCode, Json<Feriado>), ErrorApi> {
+) -> Result<(StatusCode, Json<Vec<Feriado>>), ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     let creado = servicio::crear(&estado, actual.usuario.id, ip_cliente(&cabeceras), datos).await?;
     Ok((StatusCode::CREATED, Json(creado)))
@@ -54,7 +54,7 @@ async fn editar(
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     RutaJson(id): RutaJson<u64>,
-    CuerpoJson(datos): CuerpoJson<DatosFeriado>,
+    CuerpoJson(datos): CuerpoJson<DatosEdicionFeriado>,
 ) -> Result<Json<Feriado>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     Ok(Json(servicio::editar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id, datos).await?))

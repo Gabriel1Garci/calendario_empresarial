@@ -113,7 +113,7 @@ pub async fn primera_unidad_llena_del_departamento(
 
 /// Comprueba que la persona no tenga una ausencia o tardanza que se cruce con la solicitud (409 `ausencia_registrada`),
 /// para no descontar dos veces: vacaciones, cualquier incidencia de todo el rango; permiso de día, de sus días de cupo;
-/// permiso por horas, una ausencia ese día o una tardanza cuyo tramo `[hora_inicio, llegada)` se cruce con sus horas.
+/// permiso por horas, de sus días de cupo, una ausencia ese día o una tardanza cuyo tramo `[hora_inicio, llegada)` se cruce con sus horas.
 /// El llamador ya bloqueó la fila de la persona (así la incidencia y la aprobación no pueden cruzarse).
 pub async fn verificar_sin_incidencias(
     conexion: &mut sqlx::MySqlConnection,
@@ -125,8 +125,11 @@ pub async fn verificar_sin_incidencias(
 ) -> Result<(), ErrorApi> {
     let dias: Vec<chrono::NaiveDate> = match tipo {
         TipoSolicitud::Vacaciones => fechas.0.iter_days().take_while(|dia| *dia <= fechas.1).collect(),
-        TipoSolicitud::PermisoDia => unidades.iter().map(|unidad| unidad.fecha).collect(),
-        TipoSolicitud::PermisoHoras => vec![fechas.0],
+        TipoSolicitud::PermisoDia | TipoSolicitud::PermisoHoras => {
+            let mut dias: Vec<_> = unidades.iter().map(|unidad| unidad.fecha).collect();
+            dias.dedup();
+            dias
+        }
     };
     let (Some(desde), Some(hasta)) = (dias.iter().min().copied(), dias.iter().max().copied()) else { return Ok(()) };
     let existentes = incidencias::repo::incidencias_de_persona_entre(conexion, persona_id, desde, hasta).await?;

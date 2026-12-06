@@ -13,7 +13,7 @@ use sqlx::MySqlPool;
 use comun::pedir;
 use comun::planilla::{
     Escenario, concepto, d, decimal, escenario, generar_quincena, insertar_ausencia_con_estado, insertar_horas_extra,
-    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_tardanza, insertar_vacaciones, leer, octubre,
+    insertar_permiso_de_dia, insertar_permiso_horas_sin_goce, insertar_permiso_horas_sin_goce_entre, insertar_tardanza, insertar_vacaciones, leer, octubre,
     pagar, recalcular, recibo_de,
 };
 use comun::solicitudes::{persona_con_sesion, ultimo_evento};
@@ -675,4 +675,36 @@ async fn tardio_permiso_con_goce_sin_efecto(pool: MySqlPool) {
     assert!(ajuste["concepto"].as_str().unwrap().ends_with("(sin efecto en el pago)"));
     assert_eq!(ajuste["origenes"]["cantidad_registros"], 1);
     assert!(ajuste["origenes"]["registros"].as_array().unwrap().iter().all(|o| o["con_efecto"] == false));
+}
+
+#[sqlx::test]
+async fn permiso_sin_goce_horas_entre_dos_quincenas(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    // Martes 13 a lunes 19: 13, 14 y 15 caen en la primera quincena; 16 y 19 en la segunda (17 y 18 son fin de semana).
+    insertar_permiso_horas_sin_goce_entre(&pool, e.colaborador.0, e.dep, (octubre(13), octubre(19)), "09:00", "11:00").await;
+
+    let primera = generar(&e, 10, "primera").await;
+    assert_eq!(concepto(recibo_de(&primera, e.colaborador.0), "permiso_horas"), Some(d("30"))); // 3 días × 2 h × 5
+    let (estado, cuerpo) = cerrar(&e, primera["id"].as_u64().unwrap()).await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    let segunda = generar(&e, 10, "segunda").await;
+    assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "permiso_horas"), Some(d("20"))); // 2 días × 2 h × 5
+    assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste_descuento"), None, "nada llega tarde");
+}
+
+#[sqlx::test]
+async fn permiso_sin_horas_ya_atendido_no_advierte_en_la_planilla_siguiente(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let permiso = insertar_permiso_horas_sin_goce(&pool, e.colaborador.0, e.dep, octubre(13), "09:00", "11:00").await;
+    generar_y_cerrar(&e, "primera").await; // el descuento del 13 queda atendido por esta planilla
+    sqlx::query("UPDATE solicitudes SET hora_inicio = NULL, hora_fin = NULL WHERE id = ?")
+        .bind(permiso)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Ya no hay nada por aplicar de ese permiso: el ajuste tardío no debe avisar de horas faltantes.
+    let segunda = generar(&e, 10, "segunda").await;
+    let advertencias = recibo_de(&segunda, e.colaborador.0)["advertencias"].as_array().unwrap().clone();
+    assert!(advertencias.is_empty(), "{advertencias:?}");
 }

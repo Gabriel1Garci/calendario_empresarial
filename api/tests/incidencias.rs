@@ -13,7 +13,7 @@ use sqlx::MySqlPool;
 
 use comun::registros::{
     decidir, dias_laborables_anteriores, enviar, es_entre_semana, feriados, insertar_ausencia,
-    insertar_permiso_por_horas, insertar_permiso_por_horas_aprobado, insertar_solicitud_de_dias, listar, motivo, registrar_ausencia, registrar_tardanza,
+    insertar_permiso_por_horas, insertar_permiso_por_horas_aprobado, insertar_permiso_por_horas_de_varios_dias, insertar_solicitud_de_dias, listar, motivo, registrar_ausencia, registrar_tardanza,
     ultimo_dia_laborable, ultimo_sabado,
 };
 use comun::solicitudes::{departamento, persona_con_sesion, ultimo_evento};
@@ -599,6 +599,25 @@ async fn ausencia_sobre_permiso_por_horas_aprobado_da_409(pool: MySqlPool) {
     insertar_permiso_por_horas_aprobado(&pool, e.colaborador.0, e.dep, dia, "09:00", "10:00").await;
     let (estado, error) = registrar_ausencia(&e.app, &e.colaborador.1, dia, dia, e.enfermedad).await;
     assert_eq!((estado, codigo(&error)), (StatusCode::CONFLICT, "dia_ya_cubierto"));
+}
+
+#[sqlx::test]
+async fn ausencia_el_segundo_dia_de_un_permiso_por_horas_da_409(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    insertar_permiso_por_horas_de_varios_dias(&pool, e.colaborador.0, e.dep, (dias[0], dias[1]), ("09:00", "10:00"), "aprobada").await;
+    let (estado, error) = registrar_ausencia(&e.app, &e.colaborador.1, dias[1], dias[1], e.enfermedad).await;
+    assert_eq!((estado, codigo(&error)), (StatusCode::CONFLICT, "dia_ya_cubierto"));
+}
+
+#[sqlx::test]
+async fn tardanza_el_segundo_dia_de_un_permiso_por_horas_descuenta_el_permiso(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let dias = dias_laborables_anteriores(&pool, 2).await;
+    insertar_permiso_por_horas_de_varios_dias(&pool, e.colaborador.0, e.dep, (dias[0], dias[1]), ("09:00", "10:00"), "aprobada").await;
+    let (estado, creada) = registrar_tardanza(&e.app, &e.colaborador.1, dias[1], "10:30", e.enfermedad).await;
+    assert_eq!(estado, StatusCode::CREATED, "{creada}");
+    assert_eq!(creada["minutos"], 90);
 }
 
 /// Hace que el único horario del departamento rija desde `desde` (para probar fechas anteriores al primer horario).

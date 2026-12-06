@@ -141,10 +141,14 @@ class Solicitud {
   /// Fecha de envío en hora de Panamá (UTC−5 fijo, sin horario de verano) como "DD/MM/AAAA HH:MM".
   String get textoDeEnvio => fechaHoraPanama(enviadaEn);
 
-  /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM".
+  /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM"
+  /// (de varios días: "DD/MM/AAAA al DD/MM/AAAA, HH:MM–HH:MM").
   String get textoDeFechas {
     final inicio = fechaParaPersonas(fechaInicio);
-    if (tipo == 'permiso_horas') return '$inicio $horaInicio–$horaFin';
+    if (tipo == 'permiso_horas') {
+      if (fechaInicio == fechaFin) return '$inicio $horaInicio–$horaFin';
+      return '$inicio al ${fechaParaPersonas(fechaFin)}, $horaInicio–$horaFin';
+    }
     if (fechaInicio == fechaFin) return inicio;
     return '$inicio – ${fechaParaPersonas(fechaFin)}';
   }
