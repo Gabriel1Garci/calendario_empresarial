@@ -55,7 +55,7 @@ async fn rrhh_agrega_carnaval_y_lo_desactiva(pool: MySqlPool) {
         "PUT",
         &format!("/api/feriados/{id}"),
         Some(&rrhh),
-        Some(json!({"fecha": "2026-02-16", "nombre": "Carnaval", "activo": false})),
+        Some(json!({"fecha": "2026-02-16", "nombre": "Carnaval", "activo": false, "recurrente": false})),
     )
     .await;
     assert_eq!(estado, StatusCode::OK);
@@ -101,7 +101,7 @@ async fn fecha_repetida_al_crear_o_editar_da_409(pool: MySqlPool) {
         "PUT",
         &format!("/api/feriados/{id}"),
         Some(&rrhh),
-        Some(json!({"fecha": "2026-12-25", "nombre": "Carnaval"})),
+        Some(json!({"fecha": "2026-12-25", "nombre": "Carnaval", "recurrente": false})),
     )
     .await;
     assert_eq!(estado, StatusCode::CONFLICT);
@@ -278,7 +278,7 @@ async fn recurrente_aparece_en_anios_siguientes_con_fecha_proyectada(pool: MySql
 }
 
 #[sqlx::test]
-async fn recurrente_cuenta_como_feriado_para_cupos(pool: MySqlPool) {
+async fn recurrente_cuenta_como_feriado_en_rangos_de_otros_anios(pool: MySqlPool) {
     let desde = "2030-03-10".parse().unwrap();
     sqlx::query(
         "INSERT INTO feriados (fecha, nombre, activo, precargado, recurrente, creado_en, actualizado_en) \
@@ -302,6 +302,30 @@ async fn recurrente_cuenta_como_feriado_para_cupos(pool: MySqlPool) {
     .unwrap();
     let fechas: Vec<String> = cruce.iter().map(|(f, _)| f.to_string()).collect();
     assert_eq!(fechas, ["2026-12-20", "2026-12-25", "2027-01-01"]);
+}
+
+#[sqlx::test]
+async fn editar_sin_recurrente_se_rechaza_y_no_cambia_nada(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let rrhh = sesion_de(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (id, nombre): (u64, String) =
+        sqlx::query_as("SELECT id, nombre FROM feriados WHERE fecha = '2026-01-01'").fetch_one(&pool).await.unwrap();
+    let (estado, _, _) = pedir(
+        &app,
+        "PUT",
+        &format!("/api/feriados/{id}"),
+        Some(&rrhh),
+        Some(json!({"fecha": "2027-01-01", "nombre": nombre, "activo": false})),
+    )
+    .await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    let (fecha, activo, recurrente): (String, bool, bool) =
+        sqlx::query_as("SELECT CAST(fecha AS CHAR), activo, recurrente FROM feriados WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((fecha.as_str(), activo, recurrente), ("2026-01-01", true, true));
 }
 
 #[sqlx::test]

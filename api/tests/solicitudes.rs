@@ -210,6 +210,31 @@ async fn dia_lleno_se_rechaza_al_pedir(pool: MySqlPool) {
 }
 
 #[sqlx::test]
+async fn disponibilidad_marca_feriado_recurrente_de_un_anio_posterior(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 1, 1).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    sqlx::query(
+        "INSERT INTO feriados (fecha, nombre, activo, precargado, recurrente, creado_en, actualizado_en) \
+         VALUES ('2027-03-04', 'Aniversario', TRUE, FALSE, TRUE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (estado, _, json) =
+        pedir(&app, "GET", "/api/solicitudes/disponibilidad?desde=2030-03-01&hasta=2030-03-07", Some(&cookie), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    let dias = json["dias"].as_array().unwrap();
+    assert_eq!(dias[3]["fecha"], "2030-03-04");
+    assert_eq!(dias[3]["feriado"], true);
+    assert_eq!(dias[2]["feriado"], false);
+    // Antes de su año de origen no cuenta.
+    let (_, _, json) =
+        pedir(&app, "GET", "/api/solicitudes/disponibilidad?desde=2026-03-01&hasta=2026-03-07", Some(&cookie), None).await;
+    assert_eq!(json["dias"][3]["feriado"], false);
+}
+
+#[sqlx::test]
 async fn disponibilidad_marca_llenos_feriados_y_no_laborables(pool: MySqlPool) {
     let app = app_de_prueba(pool.clone()).await;
     let dep = departamento(&pool, "Ventas", None, 1, 1).await;

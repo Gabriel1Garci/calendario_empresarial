@@ -8,7 +8,7 @@ use crate::auditoria;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
-use crate::feriados::modelo::{DatosFeriado, Feriado};
+use crate::feriados::modelo::{DatosEdicionFeriado, DatosFeriado, Feriado};
 use crate::feriados::reglas::chocan;
 use crate::feriados::repo;
 use crate::validacion::validar_texto;
@@ -121,7 +121,7 @@ pub async fn editar(
     actor_id: u64,
     ip: Option<String>,
     id: u64,
-    datos: DatosFeriado,
+    datos: DatosEdicionFeriado,
 ) -> Result<Feriado, ErrorApi> {
     let nombre = validar_nombre(&datos.nombre)?;
     validar_recurrencia(datos.fecha, datos.recurrente)?;

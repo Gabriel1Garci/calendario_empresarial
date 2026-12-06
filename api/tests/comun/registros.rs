@@ -17,13 +17,12 @@ pub fn es_entre_semana(dia: NaiveDate) -> bool {
     !matches!(dia.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-/// Fechas de los feriados activos de la base.
+/// Fechas de los feriados activos (con las ocurrencias de los recurrentes) en los dos años anteriores a hoy.
 pub async fn feriados(pool: &MySqlPool) -> HashSet<NaiveDate> {
-    let filas: Vec<(NaiveDate,)> = sqlx::query_as("SELECT fecha FROM feriados WHERE activo = TRUE")
-        .fetch_all(pool)
+    let hoy = hoy_en_panama();
+    gestio_api::feriados::repo::feriados_activos_entre(pool, hoy - chrono::Duration::days(730), hoy)
         .await
-        .expect("feriados");
-    filas.into_iter().map(|(fecha,)| fecha).collect()
+        .expect("feriados")
 }
 
 /// Los `cantidad` días laborables (lunes a viernes, no feriados) más recientes anteriores a hoy, del más viejo al más nuevo.

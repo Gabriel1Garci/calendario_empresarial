@@ -11,7 +11,7 @@ use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::extractores::{ConsultaJson, CuerpoJson, RutaJson};
-use crate::feriados::modelo::{DatosFeriado, Feriado};
+use crate::feriados::modelo::{DatosEdicionFeriado, DatosFeriado, Feriado};
 use crate::feriados::servicio;
 use crate::roles::Rol;
 
@@ -54,7 +54,7 @@ async fn editar(
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     RutaJson(id): RutaJson<u64>,
-    CuerpoJson(datos): CuerpoJson<DatosFeriado>,
+    CuerpoJson(datos): CuerpoJson<DatosEdicionFeriado>,
 ) -> Result<Json<Feriado>, ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     Ok(Json(servicio::editar(&estado, actual.usuario.id, ip_cliente(&cabeceras), id, datos).await?))
