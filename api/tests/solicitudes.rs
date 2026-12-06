@@ -514,9 +514,25 @@ async fn permisos_por_horas_misma_franja_en_dias_distintos_no_chocan(pool: MySql
     let (estado, json) =
         pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-01", "2027-03-02"), ("09:00", "10:00")).await;
     assert_eq!(estado, StatusCode::CREATED, "{json}");
-    // Mismo rango de fechas que se cruza por fuera pero sin compartir ningún día laborable con franja: miércoles y jueves.
+    // Miércoles y jueves: otros días, sin tocar el rango anterior.
     let (estado, json) =
         pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-03", "2027-03-04"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
+}
+
+#[sqlx::test]
+async fn permisos_por_horas_con_rangos_que_se_tocan_sin_compartir_dia_laboral_no_chocan(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 3, 3).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    // Viernes a sábado ocupa solo el viernes; sábado a lunes ocupa solo el lunes. Los rangos comparten el sábado,
+    // pero ningún día laborable: si solo se compararan las franjas (sin su día) chocarían.
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-05", "2027-03-06"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-06", "2027-03-08"), ("09:00", "10:00")).await;
     assert_eq!(estado, StatusCode::CREATED, "{json}");
 }
 

@@ -575,6 +575,24 @@ mod pruebas {
     }
 
     #[test]
+    fn rangos_que_se_tocan_sin_compartir_dia_laboral_no_se_superponen() {
+        // Viernes a sábado (solo ocupa el viernes) contra sábado a lunes (solo ocupa el lunes), a la misma hora.
+        let viernes_sabado = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-05"),
+            fecha_fin: f("2027-03-06"),
+            franjas: vec![(f("2027-03-05"), h("09:00"))],
+        };
+        let sabado_lunes = SolicitudActiva {
+            tipo: TipoSolicitud::PermisoHoras,
+            fecha_inicio: f("2027-03-06"),
+            fecha_fin: f("2027-03-08"),
+            franjas: vec![(f("2027-03-08"), h("09:00"))],
+        };
+        assert!(!se_superpone(&sabado_lunes, &[viernes_sabado]));
+    }
+
+    #[test]
     fn mensajes_con_fecha_y_franja() {
         let dia = UnidadCupo { fecha: f("2027-03-03"), franja: None };
         assert_eq!(mensaje_devolucion(dia), "El día 03/03/2027 ya no está disponible en tu departamento. Ajusta las fechas y vuelve a enviarla.");

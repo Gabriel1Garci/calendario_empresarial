@@ -333,16 +333,17 @@ async fn ajustes_tardios(
             }
             ("permiso_horas", con_goce) => {
                 let horas = solicitud.hora_inicio.zip(solicitud.hora_fin);
-                if con_goce == Some(false) && horas.is_none() {
-                    advertir(advertencias, SIN_HORAS_DEL_PERMISO);
-                    continue;
-                }
                 for dia in dias_de_cupo(desde, hasta_solicitud, contexto.horarios, &feriados) {
                     let Some(quincena) = por_aplicar(tipo, id, dia) else { continue };
                     match (con_goce, horas) {
                         (Some(false), Some((inicio, fin))) => {
                             let monto = -contexto.por_horas(horas_entre(inicio, fin));
                             acumular(&mut ajustes, quincena, ClaseAjuste::PermisoHoras, monto, origen(tipo, id, dia));
+                        }
+                        (Some(false), None) => {
+                            // Solo avisa si hay un día por aplicar, y una vez por permiso.
+                            advertir(advertencias, SIN_HORAS_DEL_PERMISO);
+                            break;
                         }
                         _ => acumular(&mut ajustes, quincena, ClaseAjuste::SinEfecto, Decimal::ZERO, origen_sin_efecto(tipo, id, dia)),
                     }

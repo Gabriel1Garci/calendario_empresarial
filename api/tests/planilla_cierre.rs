@@ -691,3 +691,20 @@ async fn permiso_sin_goce_horas_entre_dos_quincenas(pool: MySqlPool) {
     assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "permiso_horas"), Some(d("20"))); // 2 días × 2 h × 5
     assert_eq!(concepto(recibo_de(&segunda, e.colaborador.0), "ajuste_descuento"), None, "nada llega tarde");
 }
+
+#[sqlx::test]
+async fn permiso_sin_horas_ya_atendido_no_advierte_en_la_planilla_siguiente(pool: MySqlPool) {
+    let e = escenario(&pool).await;
+    let permiso = insertar_permiso_horas_sin_goce(&pool, e.colaborador.0, e.dep, octubre(13), "09:00", "11:00").await;
+    generar_y_cerrar(&e, "primera").await; // el descuento del 13 queda atendido por esta planilla
+    sqlx::query("UPDATE solicitudes SET hora_inicio = NULL, hora_fin = NULL WHERE id = ?")
+        .bind(permiso)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Ya no hay nada por aplicar de ese permiso: el ajuste tardío no debe avisar de horas faltantes.
+    let segunda = generar(&e, 10, "segunda").await;
+    let advertencias = recibo_de(&segunda, e.colaborador.0)["advertencias"].as_array().unwrap().clone();
+    assert!(advertencias.is_empty(), "{advertencias:?}");
+}
