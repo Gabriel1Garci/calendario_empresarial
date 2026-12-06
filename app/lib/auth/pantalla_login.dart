@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../empresa/nombre_empresa.dart';
 import '../tema/logo_gestio.dart';
 import 'sesion.dart';
 
@@ -61,6 +62,12 @@ class _EstadoPantallaLogin extends ConsumerState<PantallaLogin> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const LogoGestio(),
+                  const SizedBox(height: 8),
+                  Text(
+                    ref.watch(nombreEmpresaProvider).value ?? nombreEmpresaDeRespaldo,
+                    textAlign: TextAlign.center,
+                    style: tema.textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 24),
                   TextField(
                     controller: _controladorCorreo,
