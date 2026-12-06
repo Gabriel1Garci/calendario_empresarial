@@ -407,14 +407,14 @@ async fn rrhh_puede_con_supervisor_y_gerencia_pero_no_con_admin_ni_rrhh(pool: My
 }
 
 #[sqlx::test]
-async fn admin_solo_puede_asignar_a_rrhh(pool: MySqlPool) {
+async fn admin_asigna_a_cualquiera_menos_a_si_mismo(pool: MySqlPool) {
     let app = app_de_prueba(pool.clone()).await;
     let (admin_id, cookie) = admin_con_sesion(&pool, &app).await;
     let casos = [
         ("rrhh@empresa.com", Rol::Rrhh, StatusCode::OK),
-        ("colab@empresa.com", Rol::Colaborador, StatusCode::FORBIDDEN),
-        ("sup@empresa.com", Rol::Supervisor, StatusCode::FORBIDDEN),
-        ("ger@empresa.com", Rol::Gerencia, StatusCode::FORBIDDEN),
+        ("colab@empresa.com", Rol::Colaborador, StatusCode::OK),
+        ("sup@empresa.com", Rol::Supervisor, StatusCode::OK),
+        ("ger@empresa.com", Rol::Gerencia, StatusCode::OK),
     ];
     for (correo, rol, esperado) in casos {
         let id = crear_usuario(&pool, correo, CONTRASENA, rol, false).await;
@@ -423,6 +423,35 @@ async fn admin_solo_puede_asignar_a_rrhh(pool: MySqlPool) {
     }
     let (estado, _) = asignar_temporal(&app, Some(&cookie), admin_id, TEMPORAL).await;
     assert_eq!(estado, StatusCode::FORBIDDEN, "nadie se asigna a sí mismo");
+}
+
+#[sqlx::test]
+async fn admin_asigna_temporal_a_supervisor_creado_por_rrhh(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let (_, cookie_admin) = admin_con_sesion(&pool, &app).await;
+    let (_, cookie_rrhh) = usuario_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (estado, _, creado) = pedir(
+        &app,
+        "POST",
+        "/api/usuarios",
+        Some(&cookie_rrhh),
+        Some(json!({
+            "nombre": "Sara", "apellido": "Prueba", "cedula": "8-123-456", "correo": "sup@empresa.com",
+            "rol": "supervisor", "contrasena_inicial": CONTRASENA
+        })),
+    )
+    .await;
+    assert_eq!(estado, StatusCode::CREATED, "{creado}");
+    let sup_id = creado["id"].as_u64().expect("id del supervisor");
+
+    let (estado, json) = asignar_temporal(&app, Some(&cookie_admin), sup_id, TEMPORAL).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["debe_cambiar_contrasena"], true);
+
+    let (estado, cookie) = login(&app, "sup@empresa.com", TEMPORAL).await;
+    assert_eq!(estado, StatusCode::OK);
+    let (_, _, yo) = pedir(&app, "GET", "/api/auth/yo", cookie.as_deref(), None).await;
+    assert_eq!(yo["debe_cambiar_contrasena"], true);
 }
 
 #[sqlx::test]

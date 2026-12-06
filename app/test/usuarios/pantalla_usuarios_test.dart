@@ -280,12 +280,13 @@ void main() {
 
     http.Response responderLista(http.Request peticion) => http.Response(_pagina(lista), 200, headers: _cabeceras);
 
-    testWidgets('admin ve el botón solo en la fila de rrhh, junto a sus acciones', (tester) async {
+    testWidgets('admin ve el botón en toda fila menos la de otro admin, junto a sus acciones', (tester) async {
       await _abrir(tester, _cliente('admin', [], alResponder: responderLista));
       await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Contraseña temporal'), findsOneWidget);
+      // Colaborador, supervisor, gerencia y rrhh; la fila del admin no lo lleva.
+      expect(find.text('Contraseña temporal'), findsNWidgets(4));
       expect(find.text('Nuevo usuario'), findsOneWidget);
       expect(find.text('Editar'), findsNWidgets(5));
     });
@@ -521,7 +522,7 @@ void main() {
   });
 
   testWidgets('desactivar se muestra en un recuadro y la tarjeta se ajusta al ancho de la tabla', (tester) async {
-    tester.view.physicalSize = const Size(1600, 800);
+    tester.view.physicalSize = const Size(2400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -542,7 +543,7 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Editar'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Desactivar'), findsOneWidget);
     final anchoTarjeta = tester.getSize(find.byType(Card)).width;
-    expect(anchoTarjeta, lessThan(1500));
+    expect(anchoTarjeta, lessThan(2200));
   });
 
   testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {
