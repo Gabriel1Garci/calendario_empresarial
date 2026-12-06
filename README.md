@@ -5,7 +5,7 @@ Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ause
 ## Qué existe hasta la Rebanada 0
 
 - Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos; el Admin nunca se bloquea).
-- Cambio de contraseña y contraseña temporal asignada por RRHH (o por el Admin a RRHH), porque no hay recuperación por correo.
+- Cambio de contraseña y contraseña temporal asignada por RRHH o por el Admin (el Admin puede dársela a cualquier usuario; RRHH, a quienes gestiona), porque no hay recuperación por correo.
 - Gestión de usuarios (crear, editar, activar, desactivar, desbloquear) para el Admin y para RRHH. RRHH no ve al Admin, no se gestiona a sí misma y no da ni quita el rol RRHH.
 - Auditoría de las acciones importantes.
 
@@ -14,14 +14,14 @@ Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las s
 ## Qué puede hacer RRHH (Rebanada 1: organización)
 
 - Departamentos: crear, editar y asignar supervisor; subir los límites de ausencias por día y por hora; definir el horario base (días, entrada, salida y almuerzo, validado contra el máximo legal de horas efectivas).
-- Feriados: ya vienen precargados los de Panamá 2026–2027; RRHH puede agregar, editar y desactivar.
+- Feriados: ya vienen precargados los de Panamá (se repiten cada año); RRHH puede agregar, editar y desactivar. Un feriado nuevo puede ser de varios días (*Desde* y *Hasta*, hasta 31 días: se crea una fila por día, todo o nada) y puede marcarse *Se repite cada año*: aparece desde su año en adelante con la etiqueta *Cada año*. Un feriado del 29 de febrero no puede repetirse.
 - Catálogos: tipos de permiso (con o sin goce), motivos de ausencia y tardanza, y los recargos de horas extra.
 
 Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y horas extra, en las siguientes.
 
 ## Qué pueden hacer todos (Rebanada 2: solicitudes y cupos)
 
-- Colaboradores, supervisores y RRHH piden vacaciones, permisos de día y permisos por horas desde *Mis solicitudes*; el calendario bloquea los días y las franjas que ya alcanzaron el límite del departamento.
+- Colaboradores, supervisores y RRHH piden vacaciones, permisos de día y permisos por horas desde *Mis solicitudes* (el permiso por horas puede abarcar varios días, con *Fecha de fin* opcional: la misma franja cada día laborable); el calendario bloquea los días y las franjas que ya alcanzaron el límite del departamento.
 - Aprobación en dos niveles: el supervisor da el primer visto bueno (y decide si el permiso es con o sin goce) y RRHH aprueba o rechaza con motivo, viendo el orden de llegada y el total de personas fuera. Las de un supervisor o de un departamento sin supervisor van directo a RRHH, y las de RRHH se autoaprueban.
 - Devolución automática: si al aprobar una solicitud se llena el día o la franja, las demás pendientes de ese cupo vuelven *Devueltas* con un aviso y la persona las ajusta y reenvía.
 - Cada persona puede cancelar sus solicitudes pendientes, devueltas o aprobadas que aún no empiezan.
@@ -129,7 +129,7 @@ comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves 
 6. El admin lo desbloquea y el colaborador vuelve a entrar.
 7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. En "Usuarios" gestiona a los demás, pero no ve al Admin ni tiene botones en su propia fila.
 8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
-9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin solo puede hacerlo con RRHH).
+9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin puede hacerlo con cualquier usuario que no sea Admin).
 10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.
 11. La auditoría muestra todas esas acciones: el Admin entra a *Reportes* → *Auditoría* y filtra por la persona o por el tipo *Usuarios* o *Sesión*.
 

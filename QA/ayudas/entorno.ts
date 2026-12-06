@@ -233,3 +233,15 @@ export const personasAuditoria = {
 
 /** Departamento que crea el recorrido 12. */
 export const departamentoAuditoria = 'Archivo Central';
+
+/** Personas del recorrido de ajustes (13): solo existen en la base de QA. */
+export const personasAjustes = {
+  rrhh: personaDelCalendario('Teodora', 'Toledo', 'Teodora', '8-191-2001', 'teodora.toledo'),
+  /** La crea RRHH; el Admin le asigna una contraseña temporal. */
+  supervisor: { ...personaDelCalendario('Tomás', 'Tapia', 'Tomas', '8-191-2002', 'tomas.tapia'), contrasenaTemporal: 'TemporalTomas12345' },
+  /** Pide un permiso por horas de varios días. */
+  colaboradora: personaDelCalendario('Úrsula', 'Uribe', 'Ursula', '8-191-2003', 'ursula.uribe'),
+};
+
+/** Departamento que crea el recorrido 13. */
+export const departamentoAjustes = 'Ajustes';
