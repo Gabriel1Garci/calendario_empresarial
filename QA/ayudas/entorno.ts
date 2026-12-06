@@ -245,3 +245,6 @@ export const personasAjustes = {
 
 /** Departamento que crea el recorrido 13. */
 export const departamentoAjustes = 'Ajustes';
+
+/** Persona de RRHH del recorrido del nombre de la empresa (14): solo existe en la base de QA. */
+export const rrhhNombreEmpresa = personaDelCalendario('Nora', 'Negocios', 'Nora', '8-201-2001', 'nora.negocios');

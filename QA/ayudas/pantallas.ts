@@ -446,6 +446,14 @@ export class PantallaCatalogos {
   async esperarEnFila(nombre: string, contenido: string | RegExp) {
     await expect(this.fila(nombre)).toContainText(contenido);
   }
+
+  /** Abre la pestaña "Parámetros de planilla", cambia el nombre de la empresa y guarda; espera el aviso de la pantalla. */
+  async guardarNombreDeLaEmpresa(nombre: string) {
+    await this.pagina.getByRole('tab', { name: 'Parámetros de planilla' }).click();
+    await escribirEnCampo(this.pagina, 'Nombre de la empresa', nombre);
+    await this.pagina.getByRole('button', { name: 'Guardar parámetros' }).click();
+    await expect(texto(this.pagina, 'Parámetros guardados.')).toBeVisible();
+  }
 }
 
 /** El selector de fecha de Flutter (en inglés): se avanza de mes hasta ver el mes pedido y se pulsa o inspecciona el día. */
