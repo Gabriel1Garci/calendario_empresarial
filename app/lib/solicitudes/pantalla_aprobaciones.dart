@@ -20,7 +20,9 @@ class PantallaAprobaciones extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final esRrhh = ref.watch(sesionProvider.select((sesion) => sesion.value?.rol == 'rrhh'));
     // La llave rehace las pestañas (y su controlador) cuando el rol cambia y con él la cantidad de pestañas.
-    return MarcoPantalla(cuerpo: _Pestanas(key: ValueKey(esRrhh), esRrhh: esRrhh));
+    return MarcoPantalla(
+      cuerpo: _Pestanas(key: ValueKey(esRrhh), esRrhh: esRrhh),
+    );
   }
 }
 
@@ -52,9 +54,7 @@ class _EstadoPestanas extends ConsumerState<_Pestanas> with SingleTickerProvider
   Widget build(BuildContext context) {
     final solicitudes = _rotulo('Vacaciones y permisos', ref.watch(bandejaProvider));
     final horasExtra = _rotulo('Horas extra', ref.watch(bandejaHorasExtraProvider));
-    final incidencias = widget.esRrhh
-        ? _rotulo('Ausencias y tardanzas', ref.watch(bandejaIncidenciasProvider))
-        : null;
+    final incidencias = widget.esRrhh ? _rotulo('Ausencias y tardanzas', ref.watch(bandejaIncidenciasProvider)) : null;
     return Column(
       children: [
         Align(
@@ -63,7 +63,11 @@ class _EstadoPestanas extends ConsumerState<_Pestanas> with SingleTickerProvider
             controller: _controlador,
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: [Tab(text: solicitudes), Tab(text: horasExtra), if (incidencias != null) Tab(text: incidencias)],
+            tabs: [
+              Tab(text: solicitudes),
+              Tab(text: horasExtra),
+              if (incidencias != null) Tab(text: incidencias),
+            ],
           ),
         ),
         Expanded(

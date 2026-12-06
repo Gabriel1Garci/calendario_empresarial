@@ -15,12 +15,16 @@ class Feriado {
   /// `true` si vino de la carga inicial de feriados nacionales; `false` si lo agregó RRHH.
   final bool precargado;
 
+  /// `true` si se repite cada año; entonces `fecha` es la proyectada al año consultado.
+  final bool recurrente;
+
   const Feriado({
     required this.id,
     required this.fecha,
     required this.nombre,
     required this.activo,
     required this.precargado,
+    this.recurrente = false,
   });
 
   factory Feriado.fromJson(Map<String, dynamic> json) => Feriado(
@@ -29,6 +33,7 @@ class Feriado {
     nombre: json['nombre'] as String,
     activo: json['activo'] as bool,
     precargado: json['precargado'] as bool,
+    recurrente: json['recurrente'] as bool? ?? false,
   );
 }
 
@@ -57,11 +62,29 @@ class FeriadosApi {
     return json.map((f) => Feriado.fromJson(f as Map<String, dynamic>)).toList();
   }
 
-  Future<void> crear(DateTime fecha, String nombre) =>
-      _api.post('/feriados', {'fecha': fechaParaApi(fecha), 'nombre': nombre});
+  /// Crea un feriado por día de `desde` a `hasta` (solo `desde` si no hay `hasta`); todo o nada.
+  Future<List<Feriado>> crear(DateTime desde, String nombre, {DateTime? hasta, bool recurrente = false}) async {
+    final json = await _api.post('/feriados', {
+      'fecha': fechaParaApi(desde),
+      if (hasta != null) 'fecha_fin': fechaParaApi(hasta),
+      'nombre': nombre,
+      'recurrente': recurrente,
+    }) as List<dynamic>;
+    return json.map((f) => Feriado.fromJson(f as Map<String, dynamic>)).toList();
+  }
 
-  Future<void> editar(int id, {required DateTime fecha, required String nombre, required bool activo}) =>
-      _api.put('/feriados/$id', {'fecha': fechaParaApi(fecha), 'nombre': nombre, 'activo': activo});
+  Future<void> editar(
+    int id, {
+    required DateTime fecha,
+    required String nombre,
+    required bool activo,
+    required bool recurrente,
+  }) => _api.put('/feriados/$id', {
+    'fecha': fechaParaApi(fecha),
+    'nombre': nombre,
+    'activo': activo,
+    'recurrente': recurrente,
+  });
 }
 
 /// Punto único para obtener la API de feriados; las pruebas sustituyen el cliente de red por debajo.

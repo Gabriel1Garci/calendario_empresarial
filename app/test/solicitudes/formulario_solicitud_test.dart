@@ -17,6 +17,7 @@ const _cabeceras = {'content-type': 'application/json; charset=utf-8'};
 MockClient _cliente(
   List<String> registro, {
   List<Map<String, String>>? rangosPedidos,
+  List<Map<String, dynamic>>? cuerposEnviados,
   List<Map<String, Object?>> dias = const [],
   List<Map<String, Object?>> franjas = const [],
   String disponibles = '30',
@@ -24,6 +25,7 @@ MockClient _cliente(
 }) {
   return MockClient((peticion) async {
     registro.add('${peticion.method} ${peticion.url.path}');
+    if (peticion.method == 'POST') cuerposEnviados?.add(jsonDecode(peticion.body) as Map<String, dynamic>);
     if (peticion.url.path == '/api/saldo/mio') {
       if (estadoSaldo != 200) {
         return http.Response(jsonEncode({'error': 'interno', 'mensaje': 'Falló'}), estadoSaldo, headers: _cabeceras);
@@ -152,6 +154,115 @@ void main() {
 
     expect(find.textContaining('09:30'), findsOneWidget);
     expect(find.textContaining('ya no está disponible'), findsOneWidget);
+  });
+
+  group('permiso_por_horas_de_varios_dias', () {
+    Map<String, Object?> dia(String fecha, {bool laborable = true, bool feriado = false}) => {
+      'fecha': fecha,
+      'laborable': laborable,
+      'feriado': feriado,
+      'lleno': false,
+      'hora_entrada': '08:00',
+      'hora_salida': '17:00',
+    };
+
+    testWidgets('permiso_por_horas_muestra_fecha_de_fin_y_la_envia', (tester) async {
+      final cuerpos = <Map<String, dynamic>>[];
+      final red = _cliente(
+        [],
+        cuerposEnviados: cuerpos,
+        dias: [dia('2027-03-02'), dia('2027-03-03'), dia('2027-03-04')],
+      );
+      await _abrirFormulario(
+        tester,
+        red,
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          fechaFinal: DateTime(2027, 3, 4),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+      expect(find.text('Fecha de fin'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+      await tester.pumpAndSettle();
+
+      expect(cuerpos.single['fecha_inicio'], '2027-03-02');
+      expect(cuerpos.single['fecha_fin'], '2027-03-04');
+    });
+
+    testWidgets('fecha_de_fin_vacia_envia_el_mismo_dia', (tester) async {
+      final cuerpos = <Map<String, dynamic>>[];
+      final red = _cliente(
+        [],
+        cuerposEnviados: cuerpos,
+        dias: [dia('2027-03-02'), dia('2027-03-03'), dia('2027-03-04')],
+      );
+      await _abrirFormulario(
+        tester,
+        red,
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+      await tester.pumpAndSettle();
+
+      expect(cuerpos.single['fecha_inicio'], '2027-03-02');
+      expect(cuerpos.single['fecha_fin'], '2027-03-02');
+    });
+
+    testWidgets('avisa_si_la_franja_esta_llena_en_cualquier_dia_del_rango', (tester) async {
+      final red = _cliente(
+        [],
+        dias: [dia('2027-03-02'), dia('2027-03-03'), dia('2027-03-04')],
+        franjas: [
+          {'fecha': '2027-03-04', 'inicio': '09:30'},
+        ],
+      );
+      await _abrirFormulario(
+        tester,
+        red,
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          fechaFinal: DateTime(2027, 3, 4),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+
+      expect(find.textContaining('La franja de las 09:30 del 04/03/2027 ya no está disponible'), findsOneWidget);
+    });
+
+    testWidgets('no_avisa_por_una_franja_llena_en_un_dia_que_no_se_trabaja', (tester) async {
+      final red = _cliente(
+        [],
+        dias: [dia('2027-03-02'), dia('2027-03-03', feriado: true)],
+        franjas: [
+          {'fecha': '2027-03-03', 'inicio': '09:30'},
+        ],
+      );
+      await _abrirFormulario(
+        tester,
+        red,
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          fechaFinal: DateTime(2027, 3, 3),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+
+      expect(find.textContaining('ya no está disponible'), findsNothing);
+    });
   });
 
   group('hasta_solo_ofrece_horas_posteriores_a_desde', () {
