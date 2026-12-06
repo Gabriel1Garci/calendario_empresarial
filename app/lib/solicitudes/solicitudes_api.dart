@@ -207,12 +207,13 @@ class Disponibilidad {
     return null;
   }
 
-  /// Si el día se puede elegir al pedir `tipo`: las vacaciones solo excluyen los días llenos; los permisos
-  /// (de día o por horas; sus franjas llenas se avisan al elegir las horas) excluyen también no laborables y feriados.
+  /// Si el día se puede elegir al pedir `tipo`: las vacaciones solo excluyen los días llenos; el permiso de día
+  /// excluye también no laborables y feriados; el permiso por horas ignora el cupo de día (sus franjas llenas se
+  /// avisan al elegir las horas) y excluye solo no laborables y feriados.
   bool seleccionable(DateTime dia, String tipo) {
     final datos = this.dia(dia);
     if (datos == null) return true;
-    if (datos.lleno) return false;
+    if (datos.lleno && tipo != 'permiso_horas') return false;
     if (tipo == 'vacaciones') return true;
     return datos.laborable && !datos.feriado;
   }

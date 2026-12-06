@@ -9,7 +9,7 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::fechas::hoy_en_panama;
 use crate::feriados::modelo::{DatosEdicionFeriado, DatosFeriado, Feriado};
-use crate::feriados::reglas::chocan;
+use crate::feriados::reglas::fecha_del_choque;
 use crate::feriados::repo;
 use crate::validacion::validar_texto;
 
@@ -65,13 +65,14 @@ fn verificar_sin_choque(
     recurrente: bool,
     ignorar_id: Option<u64>,
 ) -> Result<(), ErrorApi> {
-    let choca = existentes
+    let fecha_del_choque = existentes
         .iter()
-        .any(|(id, guardada, es_recurrente)| Some(*id) != ignorar_id && chocan((fecha, recurrente), (*guardada, *es_recurrente)));
-    if choca {
+        .filter(|(id, _, _)| Some(*id) != ignorar_id)
+        .find_map(|(_, guardada, es_recurrente)| fecha_del_choque((fecha, recurrente), (*guardada, *es_recurrente)));
+    if let Some(ocupada) = fecha_del_choque {
         return Err(ErrorApi::Conflicto {
             codigo: "feriado_duplicado",
-            mensaje: format!("Ya hay un feriado el {}.", fecha.format("%d-%m-%Y")),
+            mensaje: format!("Ya hay un feriado el {}.", ocupada.format("%d/%m/%Y")),
         });
     }
     Ok(())

@@ -124,6 +124,38 @@ void main() {
     expect(registro.where((r) => r.startsWith('POST')), isEmpty);
   });
 
+  testWidgets('permiso_de_dia_con_un_dia_lleno_en_el_rango_tampoco_envia', (tester) async {
+    final registro = <String>[];
+    final red = _cliente(
+      registro,
+      dias: [
+        {
+          'fecha': '2027-03-03',
+          'laborable': true,
+          'feriado': false,
+          'lleno': true,
+          'hora_entrada': '08:00',
+          'hora_salida': '17:00',
+        },
+      ],
+    );
+    await _abrirFormulario(
+      tester,
+      red,
+      FormularioSolicitud(
+        tipoInicial: 'permiso_dia',
+        fechaInicial: DateTime(2027, 3, 1),
+        fechaFinal: DateTime(2027, 3, 5),
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('El día 03/03/2027 ya no tiene cupo en tu departamento. Ajusta las fechas.'), findsOneWidget);
+    expect(registro.where((r) => r.startsWith('POST')), isEmpty);
+  });
+
   testWidgets('permiso_por_horas_avisa_si_una_franja_elegida_esta_llena', (tester) async {
     final red = _cliente(
       [],
@@ -216,6 +248,36 @@ void main() {
 
       expect(cuerpos.single['fecha_inicio'], '2027-03-02');
       expect(cuerpos.single['fecha_fin'], '2027-03-02');
+    });
+
+    testWidgets('un_dia_con_cupo_de_dia_lleno_no_bloquea_un_permiso_por_horas_de_varios_dias', (tester) async {
+      final cuerpos = <Map<String, dynamic>>[];
+      final red = _cliente(
+        [],
+        cuerposEnviados: cuerpos,
+        dias: [
+          dia('2027-03-02'),
+          {...dia('2027-03-03'), 'lleno': true},
+          dia('2027-03-04'),
+        ],
+      );
+      await _abrirFormulario(
+        tester,
+        red,
+        FormularioSolicitud(
+          tipoInicial: 'permiso_horas',
+          fechaInicial: DateTime(2027, 3, 2),
+          fechaFinal: DateTime(2027, 3, 4),
+          horaInicialInicio: '09:00',
+          horaInicialFin: '10:00',
+        ),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('ya no tiene cupo'), findsNothing);
+      expect(cuerpos.single['fecha_fin'], '2027-03-04');
     });
 
     testWidgets('avisa_si_la_franja_esta_llena_en_cualquier_dia_del_rango', (tester) async {

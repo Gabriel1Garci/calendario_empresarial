@@ -37,6 +37,21 @@ pub fn chocan(a: (NaiveDate, bool), b: (NaiveDate, bool)) -> bool {
     }
 }
 
+/// Primera fecha en que ocurren a la vez dos feriados que chocan (la fecha del existente que estorba).
+/// Con un recurrente y un único es la del único; con dos recurrentes, la del más reciente de sus años.
+pub fn fecha_del_choque(a: (NaiveDate, bool), b: (NaiveDate, bool)) -> Option<NaiveDate> {
+    if !chocan(a, b) {
+        return None;
+    }
+    let (fecha_a, recurrente_a) = a;
+    let (fecha_b, recurrente_b) = b;
+    match (recurrente_a, recurrente_b) {
+        (true, true) => NaiveDate::from_ymd_opt(fecha_a.year().max(fecha_b.year()), fecha_a.month(), fecha_a.day()),
+        (true, false) => Some(fecha_b),
+        _ => Some(fecha_a),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -91,5 +106,17 @@ mod pruebas {
     fn choque_de_dos_recurrentes_con_mismo_dia_y_mes() {
         assert!(chocan((fecha("2026-12-25"), true), (fecha("2030-12-25"), true)));
         assert!(!chocan((fecha("2026-12-25"), true), (fecha("2026-12-26"), true)));
+    }
+
+    #[test]
+    fn fecha_del_choque_es_la_de_la_ocurrencia_compartida() {
+        let unico_2027 = (fecha("2027-02-16"), false);
+        assert_eq!(fecha_del_choque((fecha("2026-02-16"), true), unico_2027), Some(fecha("2027-02-16")));
+        assert_eq!(fecha_del_choque(unico_2027, (fecha("2026-02-16"), true)), Some(fecha("2027-02-16")));
+        assert_eq!(
+            fecha_del_choque((fecha("2026-12-25"), true), (fecha("2030-12-25"), true)),
+            Some(fecha("2030-12-25"))
+        );
+        assert_eq!(fecha_del_choque(unico_2027, (fecha("2026-02-16"), false)), None);
     }
 }

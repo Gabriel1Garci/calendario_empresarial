@@ -135,12 +135,12 @@ void main() {
   });
 
   testWidgets('fecha_repetida_muestra_el_mensaje', (tester) async {
-    final red = _cliente([], alEscribir: (_) => _rechazo(409, 'feriado_duplicado', 'Ya hay un feriado el 16-02-2026.'));
+    final red = _cliente([], alEscribir: (_) => _rechazo(409, 'feriado_duplicado', 'Ya hay un feriado el 16/02/2026.'));
     await _abrirFeriados(tester, red);
 
     await _agregarFeriadoDel16DeFebrero(tester);
 
-    expect(find.text('Ya hay un feriado el 16-02-2026.'), findsOneWidget);
+    expect(find.text('Ya hay un feriado el 16/02/2026.'), findsOneWidget);
     expect(find.byType(AlertDialog), findsOneWidget);
   });
 
