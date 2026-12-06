@@ -543,7 +543,9 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Editar'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Desactivar'), findsOneWidget);
     final anchoTarjeta = tester.getSize(find.byType(Card)).width;
-    expect(anchoTarjeta, lessThan(2200));
+    // Las pruebas usan la fuente Ahem (mucho más ancha que la real), por eso la tabla mide ~1600 aquí y ~1200 en un
+    // navegador real: el viewport es ancho para comprobar que la tarjeta no se estira hasta él.
+    expect(anchoTarjeta, lessThan(2000));
   });
 
   testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {
