@@ -31,12 +31,18 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
     ref.invalidate(listaFeriadosProvider(_anio));
   }
 
-  /// Envía la misma fecha y nombre con `activo` invertido.
+  /// Envía la misma fecha (la mostrada), nombre y repetición con `activo` invertido.
   Future<void> _cambiarEstado(Feriado feriado) async {
     try {
       await ref
           .read(feriadosApiProvider)
-          .editar(feriado.id, fecha: feriado.fecha, nombre: feriado.nombre, activo: !feriado.activo);
+          .editar(
+            feriado.id,
+            fecha: feriado.fecha,
+            nombre: feriado.nombre,
+            activo: !feriado.activo,
+            recurrente: feriado.recurrente,
+          );
       if (mounted) setState(() => _errorDeAccion = null);
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _errorDeAccion = error.mensaje);
@@ -51,7 +57,15 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
     return DataRow(
       cells: [
         DataCell(Text(fechaParaPersonas(feriado.fecha))),
-        DataCell(Text(feriado.nombre)),
+        DataCell(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(feriado.nombre),
+              if (feriado.recurrente) ...[const SizedBox(width: 8), const Chip(label: Text('Cada año'))],
+            ],
+          ),
+        ),
         DataCell(Text(feriado.precargado ? 'Precargado' : 'Agregado por RRHH')),
         DataCell(Text(feriado.activo ? 'Activo' : 'Inactivo')),
         DataCell(

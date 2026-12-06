@@ -39,12 +39,13 @@ pub fn puede_cambiar_rol(actor: Rol, anterior: Rol, nuevo: Rol) -> bool {
         }
 }
 
-/// Quién puede asignar una contraseña temporal a quién (spec 3): RRHH a colaborador, supervisor y gerencia;
-/// el Admin solo a RRHH. Al Admin nadie se la asigna: su acceso no depende de otra persona.
+/// Quién puede asignar una contraseña temporal a quién (diseño de ajustes 2026-12-05): RRHH a colaborador,
+/// supervisor y gerencia; el Admin a cualquiera menos a otro Admin. Al Admin nadie se la asigna: su acceso no
+/// depende de otra persona.
 pub fn puede_asignar_contrasena_temporal(actor: Rol, objetivo: Rol) -> bool {
     match actor {
         Rol::Rrhh => es_rol_que_maneja_rrhh(objetivo),
-        Rol::Admin => objetivo == Rol::Rrhh,
+        Rol::Admin => objetivo != Rol::Admin,
         _ => false,
     }
 }
@@ -154,14 +155,17 @@ mod pruebas {
         assert!(exigir_gestion(&actor(1, Admin), &usuario(1, Admin)).is_ok());
     }
 
-    /// Tabla completa de la regla de contraseña temporal: solo RRHH -> {colaborador, supervisor, gerencia}
-    /// y Admin -> {rrhh}; todo lo demás se rechaza.
+    /// Tabla completa de la regla de contraseña temporal: RRHH -> {colaborador, supervisor, gerencia} y
+    /// Admin -> todos menos el Admin; todo lo demás se rechaza.
     #[test]
     fn quien_puede_asignar_contrasena_temporal() {
         for actor in TODOS {
             for objetivo in TODOS {
                 let esperado =
-                    matches!((actor, objetivo), (Rrhh, Colaborador | Supervisor | Gerencia) | (Admin, Rrhh));
+                    matches!(
+                    (actor, objetivo),
+                    (Rrhh, Colaborador | Supervisor | Gerencia) | (Admin, Colaborador | Supervisor | Gerencia | Rrhh)
+                );
                 assert_eq!(puede_asignar_contrasena_temporal(actor, objetivo), esperado, "{actor:?} -> {objetivo:?}");
             }
         }

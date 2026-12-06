@@ -17,13 +17,12 @@ pub fn es_entre_semana(dia: NaiveDate) -> bool {
     !matches!(dia.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-/// Fechas de los feriados activos de la base.
+/// Fechas de los feriados activos (con las ocurrencias de los recurrentes) en los dos años anteriores a hoy.
 pub async fn feriados(pool: &MySqlPool) -> HashSet<NaiveDate> {
-    let filas: Vec<(NaiveDate,)> = sqlx::query_as("SELECT fecha FROM feriados WHERE activo = TRUE")
-        .fetch_all(pool)
+    let hoy = hoy_en_panama();
+    gestio_api::feriados::repo::feriados_activos_entre(pool, hoy - chrono::Duration::days(730), hoy)
         .await
-        .expect("feriados");
-    filas.into_iter().map(|(fecha,)| fecha).collect()
+        .expect("feriados")
 }
 
 /// Los `cantidad` días laborables (lunes a viernes, no feriados) más recientes anteriores a hoy, del más viejo al más nuevo.
@@ -204,22 +203,50 @@ pub async fn insertar_permiso_por_horas(
     hasta: &str,
     estado: &str,
 ) -> u64 {
+    insertar_permiso_por_horas_de_varios_dias(pool, persona_id, departamento_id, (dia, dia), (desde, hasta), estado).await
+}
+
+/// Inserta por SQL un permiso por horas del `dias.0` al `dias.1` con las mismas horas `("HH:MM", "HH:MM")` cada día de
+/// lunes a viernes, y sus cupos (una franja de 30 minutos por día); devuelve su id.
+pub async fn insertar_permiso_por_horas_de_varios_dias(
+    pool: &MySqlPool,
+    persona_id: u64,
+    departamento_id: u64,
+    dias: (NaiveDate, NaiveDate),
+    horas: (&str, &str),
+    estado: &str,
+) -> u64 {
     let tipo_permiso = id_de_cita_medica(pool).await;
-    sqlx::query(
+    let id = sqlx::query(
         "INSERT INTO solicitudes (solicitante_id, departamento_id, tipo, tipo_permiso_id, fecha_inicio, fecha_fin,          hora_inicio, hora_fin, estado, con_goce, enviada_en, creado_en, actualizado_en)          VALUES (?, ?, 'permiso_horas', ?, ?, ?, ?, ?, ?, TRUE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
     )
     .bind(persona_id)
     .bind(departamento_id)
     .bind(tipo_permiso)
-    .bind(dia)
-    .bind(dia)
-    .bind(desde)
-    .bind(hasta)
+    .bind(dias.0)
+    .bind(dias.1)
+    .bind(horas.0)
+    .bind(horas.1)
     .bind(estado)
     .execute(pool)
     .await
     .expect("insertar permiso por horas")
-    .last_insert_id()
+    .last_insert_id();
+    let hora = |texto: &str| chrono::NaiveTime::parse_from_str(texto, "%H:%M").expect("hora");
+    let cantidad = (hora(horas.1) - hora(horas.0)).num_minutes() / 30;
+    for dia in dias.0.iter_days().take_while(|dia| *dia <= dias.1).filter(|dia| es_entre_semana(*dia)) {
+        for i in 0..cantidad {
+            let franja = hora(horas.0) + chrono::Duration::minutes(30 * i);
+            sqlx::query("INSERT INTO cupos_solicitud (solicitud_id, fecha, franja_inicio) VALUES (?, ?, ?)")
+                .bind(id)
+                .bind(dia)
+                .bind(franja)
+                .execute(pool)
+                .await
+                .expect("insertar cupo del permiso");
+        }
+    }
+    id
 }
 
 // ---------------------------------------------------------------------------

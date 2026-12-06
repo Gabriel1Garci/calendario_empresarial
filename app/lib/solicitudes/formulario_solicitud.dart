@@ -190,7 +190,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     if (elegida == null) return;
     setState(() {
       _fechaInicio = elegida;
-      if (_porHoras || (_fechaFin != null && _fechaFin!.isBefore(elegida))) _fechaFin = null;
+      if (_fechaFin != null && _fechaFin!.isBefore(elegida)) _fechaFin = null;
       _horaInicio = null;
       _horaFin = null;
       _escribirFechas();
@@ -226,24 +226,50 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     if (!_horasDeFin.contains(_horaFin)) _horaFin = null;
   });
 
-  /// Franjas de 30 minutos elegidas ("HH:MM") que ya están llenas.
-  List<String> get _franjasLlenasElegidas {
-    final franjas = _franjasDelDia;
-    if (_fechaInicio == null || _horaInicio == null || _horaFin == null || _disponibilidad == null) return const [];
-    final desde = franjas.indexOf(_horaInicio!);
-    final hasta = franjas.indexOf(_horaFin!);
-    if (desde < 0 || hasta <= desde) return const [];
-    return [
-      for (final franja in franjas.sublist(desde, hasta))
-        if (_disponibilidad!.franjaLlena(_fechaInicio!, franja)) franja,
-    ];
+  /// Último día del rango: la fecha de fin, o el de inicio si no se eligió (permiso por horas de un solo día).
+  DateTime? get _ultimoDia => _fechaFin ?? _fechaInicio;
+
+  /// Días laborables sin feriado del rango elegido que están en la disponibilidad cargada (el servidor manda).
+  List<DateTime> get _diasLaborablesDelRango {
+    if (_disponibilidad == null || _fechaInicio == null || _fechaFin?.isBefore(_fechaInicio!) == true) return const [];
+    final dias = <DateTime>[];
+    for (var dia = _fechaInicio!; !dia.isAfter(_ultimoDia!); dia = DateTime(dia.year, dia.month, dia.day + 1)) {
+      final datos = _disponibilidad!.dia(dia);
+      if (datos != null && datos.laborable && !datos.feriado) dias.add(dia);
+    }
+    return dias;
   }
 
-  /// Primer día lleno del rango elegido, o `null` si ninguno lo está.
+  /// Franjas de 30 minutos elegidas ("HH:MM") que ya están llenas, por cada día laborable del rango que las tiene.
+  Map<DateTime, List<String>> get _franjasLlenasElegidas {
+    final franjas = _franjasDelDia;
+    if (_horaInicio == null || _horaFin == null) return const {};
+    final desde = franjas.indexOf(_horaInicio!);
+    final hasta = franjas.indexOf(_horaFin!);
+    if (desde < 0 || hasta <= desde) return const {};
+    final elegidas = franjas.sublist(desde, hasta);
+    final llenas = <DateTime, List<String>>{};
+    for (final dia in _diasLaborablesDelRango) {
+      final delDia = [
+        for (final franja in elegidas)
+          if (_disponibilidad!.franjaLlena(dia, franja)) franja,
+      ];
+      if (delDia.isNotEmpty) llenas[dia] = delDia;
+    }
+    return llenas;
+  }
+
+  /// Aviso de franjas llenas: una frase por día afectado.
+  String _textoDeFranjasLlenas(Map<DateTime, List<String>> llenas) => [
+    for (final entrada in llenas.entries)
+      'La franja de las ${entrada.value.join(', ')} del ${fechaParaPersonas(entrada.key)} ya no está disponible en tu departamento.',
+  ].join(' ');
+
+  /// Primer día lleno del rango elegido, o `null` si ninguno lo está. El permiso por horas no usa el cupo de día
+  /// (solo el de franjas, que se avisa aparte), así que nunca lo bloquea un día lleno.
   DateTime? _primerDiaLleno() {
-    if (_disponibilidad == null || _fechaInicio == null) return null;
-    final fin = _porHoras ? _fechaInicio! : (_fechaFin ?? _fechaInicio!);
-    for (var dia = _fechaInicio!; !dia.isAfter(fin); dia = DateTime(dia.year, dia.month, dia.day + 1)) {
+    if (_porHoras || _disponibilidad == null || _fechaInicio == null) return null;
+    for (var dia = _fechaInicio!; !dia.isAfter(_ultimoDia!); dia = DateTime(dia.year, dia.month, dia.day + 1)) {
       if (_disponibilidad!.dia(dia)?.lleno ?? false) return dia;
     }
     return null;
@@ -255,7 +281,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
       'tipo': _tipo,
       if (_esPermiso) 'tipo_permiso_id': _tipoPermisoId,
       'fecha_inicio': fechaParaApi(_fechaInicio!),
-      'fecha_fin': fechaParaApi(_porHoras ? _fechaInicio! : _fechaFin!),
+      'fecha_fin': fechaParaApi(_porHoras ? _ultimoDia! : _fechaFin!),
       if (_porHoras) 'hora_inicio': _horaInicio,
       if (_porHoras) 'hora_fin': _horaFin,
       if (comentario.isNotEmpty) 'comentario': comentario,
@@ -292,13 +318,19 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
     }
   }
 
-  Widget _campoFecha(String etiqueta, TextEditingController texto, VoidCallback alTocar, DateTime? valor) {
+  Widget _campoFecha(
+    String etiqueta,
+    TextEditingController texto,
+    VoidCallback alTocar,
+    DateTime? valor, {
+    bool obligatoria = true,
+  }) {
     return TextFormField(
       controller: texto,
       readOnly: true,
       onTap: _disponibilidad == null ? null : alTocar,
       decoration: InputDecoration(labelText: etiqueta, suffixIcon: const Icon(Icons.calendar_today)),
-      validator: (_) => valor == null ? 'Elige una fecha' : null,
+      validator: (_) => obligatoria && valor == null ? 'Elige una fecha' : null,
     );
   }
 
@@ -370,7 +402,8 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
                 ),
                 if (_esPermiso) _selectorDeTipoDePermiso(),
                 _campoFecha('Fecha de inicio', _textoInicio, _elegirInicio, _fechaInicio),
-                if (!_porHoras) _campoFecha('Fecha de fin', _textoFin, _elegirFin, _fechaFin),
+                // En por horas la fecha de fin es opcional: vacía, el permiso es de un solo día.
+                _campoFecha('Fecha de fin', _textoFin, _elegirFin, _fechaFin, obligatoria: !_porHoras),
                 if (_porHoras) ...[
                   _desplegableDeHora(
                     'Desde',
@@ -389,10 +422,7 @@ class _EstadoFormularioSolicitud extends ConsumerState<FormularioSolicitud> {
                   if (llenas.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        'La franja de las ${llenas.join(', ')} del ${fechaParaPersonas(_fechaInicio!)} ya no está disponible en tu departamento.',
-                        style: TextStyle(color: colorError),
-                      ),
+                      child: Text(_textoDeFranjasLlenas(llenas), style: TextStyle(color: colorError)),
                     ),
                 ],
                 if (_diasDeVacaciones case final dias?) _resumenDeVacaciones(dias, colorError),

@@ -209,8 +209,8 @@ class _Contenido extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DataTable(
-                    columnSpacing: 28,
-                    horizontalMargin: 20,
+                    columnSpacing: 16,
+                    horizontalMargin: 12,
                     columns: const [
                       DataColumn(label: Text('Nombre')),
                       DataColumn(label: Text('Correo')),

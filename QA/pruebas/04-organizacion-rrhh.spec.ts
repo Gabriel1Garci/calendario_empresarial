@@ -139,13 +139,15 @@ test.describe('Organización: departamentos, feriados y catálogos con RRHH', ()
     await departamentos.esperarEnFila('Ventas', nombreSupervisor);
   });
 
-  test('RRHH ve los feriados precargados de 2026, agrega Carnaval y lo desactiva', async () => {
+  test('RRHH ve los feriados precargados del año, agrega Carnaval y lo desactiva', async () => {
     await new PantallaInicio(paginaRrhh).irA('Feriados');
     const feriados = new PantallaFeriados(paginaRrhh);
     await feriados.esperarVisible();
-    await feriados.esperarEnFila('Navidad', 'Precargado');
+    // Los precargados se repiten cada año: su fila lleva la casilla "Cada año", así que se busca por nombre accesible.
+    await feriados.esperarFilaAccesible('Navidad', 'Precargado');
+    await feriados.esperarCadaAnio('Navidad');
 
-    await feriados.agregar('Carnaval', { dia: 16, mes: 2, anio: 2026 });
+    await feriados.agregar('Carnaval', { desde: new Date(new Date().getFullYear(), 1, 16, 12) });
     await feriados.esperarEnFila('Carnaval', 'Agregado por RRHH');
     await feriados.esperarEnFila('Carnaval', 'Activo');
 

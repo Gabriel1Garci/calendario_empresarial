@@ -252,7 +252,7 @@ pub async fn dias_con_permiso_por_horas_aprobado(
     hasta: NaiveDate,
 ) -> Result<Vec<NaiveDate>, ErrorApi> {
     let filas: Vec<(NaiveDate,)> = sqlx::query_as(
-        "SELECT DISTINCT fecha_inicio FROM solicitudes WHERE solicitante_id = ? AND estado = 'aprobada'          AND tipo = 'permiso_horas' AND fecha_inicio BETWEEN ? AND ?",
+        "SELECT DISTINCT c.fecha FROM cupos_solicitud c JOIN solicitudes s ON s.id = c.solicitud_id          WHERE s.solicitante_id = ? AND s.estado = 'aprobada' AND s.tipo = 'permiso_horas'          AND c.fecha BETWEEN ? AND ?",
     )
     .bind(persona_id)
     .bind(desde)
@@ -262,19 +262,18 @@ pub async fn dias_con_permiso_por_horas_aprobado(
     Ok(filas.into_iter().map(|(fecha,)| fecha).collect())
 }
 
-/// Permisos por horas aprobados de la persona en `fecha`, como (inicio, fin).
+/// Permisos por horas aprobados de la persona en `fecha` (uno de varios días cuenta en cada día que ocupa), como (inicio, fin).
 pub async fn permisos_por_horas_aprobados(
     conexion: &mut sqlx::MySqlConnection,
     persona_id: u64,
     fecha: NaiveDate,
 ) -> Result<Vec<(NaiveTime, NaiveTime)>, ErrorApi> {
-    let filas: Vec<(NaiveTime, NaiveTime)> = sqlx::query_as(
-        "SELECT hora_inicio, hora_fin FROM solicitudes WHERE solicitante_id = ? AND estado = 'aprobada' \
-         AND tipo = 'permiso_horas' AND fecha_inicio = ? AND hora_inicio IS NOT NULL AND hora_fin IS NOT NULL",
+    let filas: Vec<(u64, NaiveTime, NaiveTime)> = sqlx::query_as(
+        "SELECT DISTINCT s.id, s.hora_inicio, s.hora_fin FROM solicitudes s JOIN cupos_solicitud c ON c.solicitud_id = s.id          WHERE s.solicitante_id = ? AND s.estado = 'aprobada' AND s.tipo = 'permiso_horas' AND c.fecha = ?          AND s.hora_inicio IS NOT NULL AND s.hora_fin IS NOT NULL",
     )
     .bind(persona_id)
     .bind(fecha)
     .fetch_all(conexion)
     .await?;
-    Ok(filas)
+    Ok(filas.into_iter().map(|(_, inicio, fin)| (inicio, fin)).collect())
 }

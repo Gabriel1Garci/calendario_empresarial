@@ -130,6 +130,19 @@ export class PantallaUsuarios {
     await this.pagina.getByRole('button', { name: 'Guardar' }).click();
   }
 
+  /** La tabla está paginada (20 por página, por apellido): se pasa de página con "Siguiente" hasta que aparezca la fila. */
+  async desplazarHastaFila(correo: string) {
+    const siguiente = this.pagina.getByRole('button', { name: 'Siguiente', exact: true });
+    const indicador = this.pagina.getByText(/^Página [0-9]+ de [0-9]+$/).or(this.pagina.getByLabel(/^Página [0-9]+ de [0-9]+$/)).first();
+    const leerIndicador = () => indicador.evaluate((e) => e.getAttribute('aria-label') ?? e.textContent);
+    for (let intento = 0; intento < 20 && (await this.fila(correo).count()) === 0 && (await siguiente.isEnabled()); intento++) {
+      const anterior = await leerIndicador();
+      await siguiente.click();
+      // Se espera a que el indicador cambie ("Página 1 de 3" a "Página 2 de 3"): la nueva página ya se pintó.
+      await expect.poll(leerIndicador).not.toBe(anterior);
+    }
+  }
+
   /** Fila de la tabla del usuario con ese correo. */
   fila(correo: string) {
     return this.pagina.getByRole('row').filter({ hasText: correo });
@@ -151,6 +164,21 @@ export class PantallaUsuarios {
     await escribirEnCampo(this.pagina, 'Repite la contraseña', contrasena, dialogo);
     await dialogo.getByRole('button', { name: 'Guardar' }).click();
     await expect(texto(this.pagina, 'Contraseña temporal asignada. Deberá cambiarla al entrar.')).toBeVisible();
+  }
+
+  /**
+   * Con la ventana ya ajustada al ancho que se quiere probar: el botón "Contraseña temporal" de la fila se ve entero dentro de la
+   * ventana (su caja, publicada por el árbol de accesibilidad, no pasa del borde derecho) y la página no tiene desbordamiento horizontal.
+   */
+  async esperarContrasenaTemporalSinDesbordar(correo: string) {
+    const boton = this.fila(correo).getByRole('button', { name: 'Contraseña temporal' });
+    await expect(boton).toBeVisible();
+    const caja = await boton.boundingBox();
+    const ancho = this.pagina.viewportSize()!.width;
+    expect(caja, 'caja del botón Contraseña temporal').not.toBeNull();
+    expect(caja!.x + caja!.width, 'borde derecho del botón dentro de la ventana').toBeLessThanOrEqual(ancho);
+    const desborde = await this.pagina.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(desborde, 'desbordamiento horizontal de la página').toBeLessThanOrEqual(0);
   }
 
   /** Vista de RRHH: gestiona a la persona dada, no a sí misma, y el admin no aparece. */
@@ -308,7 +336,11 @@ export class PantallaDepartamentos {
 }
 
 export class PantallaFeriados {
-  constructor(private readonly pagina: Page) {}
+  private readonly selector: SelectorDeFecha;
+
+  constructor(private readonly pagina: Page) {
+    this.selector = new SelectorDeFecha(pagina);
+  }
 
   private get dialogo() {
     return this.pagina.getByRole('alertdialog');
@@ -318,32 +350,69 @@ export class PantallaFeriados {
     await expect(this.pagina.getByRole('button', { name: 'Agregar feriado' })).toBeVisible();
   }
 
+  /** Filas de la tabla con ese nombre (un feriado de varios días tiene una fila por día). */
   fila(nombre: string) {
     return this.pagina.getByRole('row').filter({ hasText: nombre });
   }
 
-  /** El selector de fecha de Flutter se abre en modo calendario; se escribe la fecha en modo texto (dd/mm/aaaa). */
-  async agregar(nombre: string, fecha: { dia: number; mes: number; anio: number }) {
+  /** Abre "Agregar feriado" y llena nombre, Desde, Hasta (opcional) y la casilla "Se repite cada año"; no guarda. */
+  async llenarFormulario(nombre: string, datos: { desde: Date; hasta?: Date; recurrente?: boolean }) {
     await this.pagina.getByRole('button', { name: 'Agregar feriado' }).click();
     await escribirEnCampo(this.pagina, 'Nombre', nombre, this.dialogo);
-    await this.dialogo.getByLabel('Fecha', { exact: true }).click();
-    await this.elegirFechaEnCalendario(fecha);
+    await this.dialogo.getByLabel('Desde', { exact: true }).click();
+    await this.selector.elegirDia(datos.desde);
+    if (datos.hasta) {
+      await this.dialogo.getByLabel('Hasta (opcional)', { exact: true }).click();
+      await this.selector.elegirDia(datos.hasta);
+    }
+    if (datos.recurrente) await this.dialogo.getByRole('checkbox', { name: 'Se repite cada año' }).click();
+  }
+
+  async guardar() {
     await this.dialogo.getByRole('button', { name: 'Guardar' }).click();
+  }
+
+  /** Agrega un feriado (de un día, de varios con `hasta`, o que se repite cada año) y espera que el diálogo se cierre. */
+  async agregar(nombre: string, datos: { desde: Date; hasta?: Date; recurrente?: boolean }) {
+    await this.llenarFormulario(nombre, datos);
+    await this.guardar();
     await expect(this.dialogo).toHaveCount(0);
   }
 
-  private async elegirFechaEnCalendario(fecha: { dia: number; mes: number; anio: number }) {
-    // El selector se abre en enero del año de la pantalla: se avanza con "Mes siguiente" hasta el mes pedido.
-    const mesesDesdeEnero = fecha.mes - 1;
-    for (let i = 0; i < mesesDesdeEnero; i++) {
-      await this.pagina.getByRole('button', { name: /Mes siguiente|Next month/ }).click();
-    }
-    await this.pagina.getByRole('button', { name: new RegExp(`^${fecha.dia}, `) }).first().click();
-    await this.pagina.getByRole('button', { name: /^(Aceptar|OK)$/ }).click();
+  async esperarMensajeEnDialogo(mensaje: string | RegExp) {
+    await expect(this.dialogo.getByText(mensaje).or(this.dialogo.getByLabel(mensaje)).first()).toBeVisible();
+  }
+
+  async cancelarDialogo() {
+    await this.dialogo.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  /** El desplegable de año ("Año 2026") ofrece el actual y sus vecinos. */
+  async cambiarAnio(desde: number, hasta: number) {
+    await elegirEnDesplegable(this.pagina, this.pagina.locator('body'), `Año ${desde}`, `Año ${hasta}`);
   }
 
   async esperarEnFila(nombre: string, contenido: string | RegExp) {
     await expect(this.fila(nombre)).toContainText(contenido);
+  }
+
+  /**
+   * Fila por su nombre accesible (la fecha y todas las celdas). Las filas de feriados que se repiten cada año llevan una etiqueta
+   * "Cada año" que Flutter publica como casilla: la celda del nombre deja de tener texto propio y `fila` (por texto) no la encuentra.
+   */
+  filaAccesible(nombre: string, ...fragmentos: string[]) {
+    const todos = [nombre, ...fragmentos].map((texto) => `(?=.*${escaparParaRegExp(texto)})`).join('');
+    return this.pagina.getByRole('row', { name: new RegExp(`^${todos}`) });
+  }
+
+  async esperarFilaAccesible(nombre: string, ...fragmentos: string[]) {
+    await expect(this.filaAccesible(nombre, ...fragmentos)).toBeVisible();
+  }
+
+  /** La fila lleva la etiqueta "Cada año" (publicada como casilla). */
+  async esperarCadaAnio(nombre: string) {
+    await expect(this.filaAccesible(nombre).getByRole('checkbox', { name: 'Cada año' })).toBeVisible();
   }
 
   async desactivar(nombre: string) {
@@ -390,6 +459,16 @@ class SelectorDeFecha {
     return this.pagina.getByRole('button', { name: new RegExp(`^${fecha.getDate()}, .*${mes}.*${fecha.getFullYear()}`) });
   }
 
+  /** true si el mes visible es posterior al de `fecha` (hay que retroceder), false si es anterior; null si no se pudo leer. */
+  private async mesVisibleEsPosteriorA(fecha: Date): Promise<boolean | null> {
+    const nombre = await this.pagina.getByRole('button', { name: /^\d+, \w+, \w+ \d+, \d{4}/ }).first().evaluate((e) => e.getAttribute('aria-label') ?? e.textContent, undefined, { timeout: 1500 }).catch(() => null);
+    const partes = nombre?.match(/, (\w+) \d+, (\d{4})/);
+    if (!partes) return null;
+    const mesVisible = SelectorDeFecha.meses.indexOf(partes[1]);
+    if (mesVisible < 0) return null;
+    return Number(partes[2]) * 12 + mesVisible > fecha.getFullYear() * 12 + fecha.getMonth();
+  }
+
   /** Avanza ("Mes siguiente") o retrocede ("Mes anterior", si la fecha es pasada) hasta que algún día de ese mes sea visible. */
   private async irAlMes(fecha: Date) {
     const mes = SelectorDeFecha.meses[fecha.getMonth()];
@@ -398,7 +477,8 @@ class SelectorDeFecha {
       // Se espera un momento a que el calendario termine de pintar el mes antes de decidir si hay que avanzar.
       const yaEstaEnElMes = await algunDiaDelMes.waitFor({ timeout: 1500 }).then(() => true, () => false);
       if (yaEstaEnElMes) return;
-      const esPasada = fecha.getTime() < Date.now();
+      // El sentido sale del mes que muestra el calendario (un selector puede abrir en un mes distinto del de hoy).
+      const esPasada = await this.mesVisibleEsPosteriorA(fecha) ?? fecha.getTime() < Date.now();
       await this.pagina.getByRole('button', { name: esPasada ? /Mes anterior|Previous month/ : /Mes siguiente|Next month/ }).click();
     }
     throw new Error(`El calendario no llegó al mes de ${fecha.toDateString()}.`);
@@ -491,6 +571,18 @@ export class PantallaMisSolicitudes {
     await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de permiso', tipoDePermiso);
     await this.elegirFecha('Fecha de inicio', fecha);
     await this.elegirFecha('Fecha de fin', fecha);
+    await this.enviar();
+  }
+
+  /** Permiso por horas de uno o varios días (`fin` opcional): la misma franja `desde`–`hasta` cada día laborable del rango. */
+  async pedirPermisoPorHoras(tipoDePermiso: string, inicio: Date, fin: Date | null, desde: string, hasta: string) {
+    await this.pagina.getByRole('button', { name: 'Nueva solicitud' }).click();
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de solicitud', 'Permiso por horas');
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Tipo de permiso', tipoDePermiso);
+    await this.elegirFecha('Fecha de inicio', inicio);
+    if (fin) await this.elegirFecha('Fecha de fin', fin);
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Desde', desde);
+    await elegirEnDesplegable(this.pagina, this.dialogo, 'Hasta', hasta);
     await this.enviar();
   }
 

@@ -141,10 +141,14 @@ class Solicitud {
   /// Fecha de envío en hora de Panamá (UTC−5 fijo, sin horario de verano) como "DD/MM/AAAA HH:MM".
   String get textoDeEnvio => fechaHoraPanama(enviadaEn);
 
-  /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM".
+  /// Fechas como se muestran: "DD/MM/AAAA", "DD/MM/AAAA – DD/MM/AAAA" o, en permisos por horas, "DD/MM/AAAA HH:MM–HH:MM"
+  /// (de varios días: "DD/MM/AAAA al DD/MM/AAAA, HH:MM–HH:MM").
   String get textoDeFechas {
     final inicio = fechaParaPersonas(fechaInicio);
-    if (tipo == 'permiso_horas') return '$inicio $horaInicio–$horaFin';
+    if (tipo == 'permiso_horas') {
+      if (fechaInicio == fechaFin) return '$inicio $horaInicio–$horaFin';
+      return '$inicio al ${fechaParaPersonas(fechaFin)}, $horaInicio–$horaFin';
+    }
     if (fechaInicio == fechaFin) return inicio;
     return '$inicio – ${fechaParaPersonas(fechaFin)}';
   }
@@ -203,12 +207,13 @@ class Disponibilidad {
     return null;
   }
 
-  /// Si el día se puede elegir al pedir `tipo`: las vacaciones solo excluyen los días llenos; los permisos
-  /// (de día o por horas; sus franjas llenas se avisan al elegir las horas) excluyen también no laborables y feriados.
+  /// Si el día se puede elegir al pedir `tipo`: las vacaciones solo excluyen los días llenos; el permiso de día
+  /// excluye también no laborables y feriados; el permiso por horas ignora el cupo de día (sus franjas llenas se
+  /// avisan al elegir las horas) y excluye solo no laborables y feriados.
   bool seleccionable(DateTime dia, String tipo) {
     final datos = this.dia(dia);
     if (datos == null) return true;
-    if (datos.lleno) return false;
+    if (datos.lleno && tipo != 'permiso_horas') return false;
     if (tipo == 'vacaciones') return true;
     return datos.laborable && !datos.feriado;
   }
