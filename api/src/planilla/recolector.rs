@@ -153,17 +153,22 @@ pub async fn datos_de_persona(
                     advertir(&mut advertencias, SIN_HORAS_DEL_PERMISO);
                     continue;
                 };
-                datos.horas_permiso_sin_goce += horas_entre(inicio, fin);
-                origenes
-                    .entry(ClaseLinea::PermisoHoras)
-                    .or_default()
-                    .push(origen(TipoRegistro::Solicitud, solicitud.id, solicitud.fecha_inicio));
+                // Las mismas horas se descuentan cada día laborable del permiso que cae dentro de la quincena.
+                for dia in dias_de_cupo(desde, hasta, &horarios, &feriados) {
+                    datos.horas_permiso_sin_goce += horas_entre(inicio, fin);
+                    origenes
+                        .entry(ClaseLinea::PermisoHoras)
+                        .or_default()
+                        .push(origen(TipoRegistro::Solicitud, solicitud.id, dia));
+                }
             }
             ("permiso_horas", _) => {
-                origenes
-                    .entry(ClaseLinea::SalarioOrdinario)
-                    .or_default()
-                    .push(origen_sin_efecto(TipoRegistro::Solicitud, solicitud.id, solicitud.fecha_inicio));
+                for dia in dias_de_cupo(desde, hasta, &horarios, &feriados) {
+                    origenes
+                        .entry(ClaseLinea::SalarioOrdinario)
+                        .or_default()
+                        .push(origen_sin_efecto(TipoRegistro::Solicitud, solicitud.id, dia));
+                }
             }
             _ => {}
         }
@@ -327,17 +332,20 @@ async fn ajustes_tardios(
                 }
             }
             ("permiso_horas", con_goce) => {
-                let fecha = solicitud.fecha_inicio;
-                let Some(quincena) = por_aplicar(tipo, id, fecha) else { continue };
-                if con_goce == Some(false) {
-                    let (Some(inicio), Some(fin)) = (solicitud.hora_inicio, solicitud.hora_fin) else {
-                        advertir(advertencias, SIN_HORAS_DEL_PERMISO);
-                        continue;
-                    };
-                    let monto = -contexto.por_horas(horas_entre(inicio, fin));
-                    acumular(&mut ajustes, quincena, ClaseAjuste::PermisoHoras, monto, origen(tipo, id, fecha));
-                } else {
-                    acumular(&mut ajustes, quincena, ClaseAjuste::SinEfecto, Decimal::ZERO, origen_sin_efecto(tipo, id, fecha));
+                let horas = solicitud.hora_inicio.zip(solicitud.hora_fin);
+                if con_goce == Some(false) && horas.is_none() {
+                    advertir(advertencias, SIN_HORAS_DEL_PERMISO);
+                    continue;
+                }
+                for dia in dias_de_cupo(desde, hasta_solicitud, contexto.horarios, &feriados) {
+                    let Some(quincena) = por_aplicar(tipo, id, dia) else { continue };
+                    match (con_goce, horas) {
+                        (Some(false), Some((inicio, fin))) => {
+                            let monto = -contexto.por_horas(horas_entre(inicio, fin));
+                            acumular(&mut ajustes, quincena, ClaseAjuste::PermisoHoras, monto, origen(tipo, id, dia));
+                        }
+                        _ => acumular(&mut ajustes, quincena, ClaseAjuste::SinEfecto, Decimal::ZERO, origen_sin_efecto(tipo, id, dia)),
+                    }
                 }
             }
             _ => {}

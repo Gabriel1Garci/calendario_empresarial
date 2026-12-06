@@ -103,6 +103,22 @@ pub async fn pedir_permiso_por_horas(
     (estado, json)
 }
 
+/// Pide un permiso por horas de varios días (las mismas horas cada día laborable del rango) por la API.
+pub async fn pedir_permiso_por_horas_entre(
+    app: &axum::Router,
+    cookie: &str,
+    tipo_permiso_id: u64,
+    dias: (&str, &str),
+    horas: (&str, &str),
+) -> (StatusCode, Value) {
+    let cuerpo = json!({
+        "tipo": "permiso_horas", "tipo_permiso_id": tipo_permiso_id,
+        "fecha_inicio": dias.0, "fecha_fin": dias.1, "hora_inicio": horas.0, "hora_fin": horas.1
+    });
+    let (estado, _, json) = pedir(app, "POST", "/api/solicitudes", Some(cookie), Some(cuerpo)).await;
+    (estado, json)
+}
+
 /// Lee de la auditoría el último evento de esa acción: (valor_nuevo, usuario_id).
 pub async fn ultimo_evento(pool: &MySqlPool, accion: &str) -> (Option<Value>, Option<u64>) {
     let (nuevo, actor): (Option<String>, Option<u64>) = sqlx::query_as(

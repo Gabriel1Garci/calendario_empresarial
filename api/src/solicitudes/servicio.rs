@@ -70,8 +70,8 @@ async fn bloquear_persona_y_departamento(
     Ok((usuario, departamento))
 }
 
-/// Valida las fechas: no en el pasado, inicio <= fin, máximo 366 días y un solo día en el permiso por horas.
-fn validar_fechas(tipo: TipoSolicitud, inicio: NaiveDate, fin: NaiveDate, hoy: NaiveDate) -> Result<(), ErrorApi> {
+/// Valida las fechas: no en el pasado, inicio <= fin, máximo 366 días.
+fn validar_fechas(inicio: NaiveDate, fin: NaiveDate, hoy: NaiveDate) -> Result<(), ErrorApi> {
     if inicio < hoy {
         return Err(ErrorApi::Validacion {
             codigo: "fecha_pasada",
@@ -80,9 +80,6 @@ fn validar_fechas(tipo: TipoSolicitud, inicio: NaiveDate, fin: NaiveDate, hoy: N
     }
     if fin < inicio || (fin - inicio).num_days() + 1 > MAXIMO_DIAS_DE_RANGO {
         return Err(rango_invalido("La fecha final no puede ser anterior a la inicial ni el rango superar 366 días."));
-    }
-    if tipo == TipoSolicitud::PermisoHoras && fin != inicio {
-        return Err(rango_invalido("Un permiso por horas es de un solo día."));
     }
     Ok(())
 }
@@ -127,7 +124,7 @@ async fn preparar_datos(
     };
     let fecha_inicio = nueva.fecha_inicio;
     let fecha_fin = nueva.fecha_fin.unwrap_or(fecha_inicio);
-    validar_fechas(tipo, fecha_inicio, fecha_fin, hoy_en_panama())?;
+    validar_fechas(fecha_inicio, fecha_fin, hoy_en_panama())?;
     let comentario = validar_comentario(nueva.comentario.as_deref())?;
 
     let horarios = a_vigencias(&repo_departamentos::horarios_del_departamento(&mut *conexion, departamento.id).await?);
@@ -143,10 +140,17 @@ async fn preparar_datos(
         }
         dias.into_iter().map(|fecha| UnidadCupo { fecha, franja: None }).collect()
     } else {
-        if !es_dia_de_cupo(&horarios, &feriados, fecha_inicio) {
+        let dias = dias_de_cupo(fecha_inicio, fecha_fin, &horarios, &feriados);
+        if dias.is_empty() && fecha_inicio == fecha_fin {
             return Err(ErrorApi::Validacion {
                 codigo: "dia_no_laborable",
                 mensaje: "Ese día no es laborable en tu departamento o es feriado.".into(),
+            });
+        }
+        if dias.is_empty() {
+            return Err(ErrorApi::Validacion {
+                codigo: "sin_dias_laborables",
+                mensaje: "El rango elegido no tiene días laborables.".into(),
             });
         }
         let (Some(texto_inicio), Some(texto_fin)) = (nueva.hora_inicio.as_deref(), nueva.hora_fin.as_deref()) else {
@@ -156,11 +160,17 @@ async fn preparar_datos(
             });
         };
         let (inicio, fin) = (hora_desde_texto(texto_inicio)?, hora_desde_texto(texto_fin)?);
-        let horario = horario_en(&horarios, fecha_inicio)
-            .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("sin horario vigente en {fecha_inicio}")))?;
-        let franjas = franjas_de_permiso(inicio, fin, horario)?;
         (hora_inicio, hora_fin) = (Some(inicio), Some(fin));
-        franjas.into_iter().map(|franja| UnidadCupo { fecha: fecha_inicio, franja: Some(franja) }).collect()
+        // Las mismas horas rigen cada día laborable; cada día se valida con el horario vigente ese día.
+        let mut unidades = Vec::new();
+        for fecha in dias {
+            let horario = horario_en(&horarios, fecha)
+                .ok_or_else(|| ErrorApi::Interno(anyhow::anyhow!("sin horario vigente en {fecha}")))?;
+            for franja in franjas_de_permiso(inicio, fin, horario)? {
+                unidades.push(UnidadCupo { fecha, franja: Some(franja) });
+            }
+        }
+        unidades
     };
     Ok(DatosSolicitud { tipo, tipo_permiso_id, con_goce, fecha_inicio, fecha_fin, hora_inicio, hora_fin, comentario, unidades })
 }
@@ -178,7 +188,7 @@ async fn verificar_que_se_puede_pedir(
         tipo: datos.tipo,
         fecha_inicio: datos.fecha_inicio,
         fecha_fin: datos.fecha_fin,
-        franjas: datos.unidades.iter().filter_map(|unidad| unidad.franja).collect(),
+        franjas: datos.unidades.iter().filter_map(|unidad| unidad.franja.map(|franja| (unidad.fecha, franja))).collect(),
     };
     verificar_sin_incidencias(
         &mut *conexion,

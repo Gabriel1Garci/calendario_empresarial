@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
 use comun::solicitudes::{
-    departamento, pedir_permiso_de_dia, pedir_permiso_por_horas, pedir_vacaciones, persona_con_sesion, tipo_permiso,
+    departamento, pedir_permiso_de_dia, pedir_permiso_por_horas, pedir_permiso_por_horas_entre, pedir_vacaciones, persona_con_sesion, tipo_permiso,
     ultimo_evento,
 };
 use comun::{app_de_prueba, pedir};
@@ -197,6 +197,29 @@ async fn franja_llena_devuelve_solo_permisos_por_horas_de_esa_franja(pool: MySql
         Some("La franja de las 09:30 del 02/03/2027 ya no está disponible en tu departamento. Ajusta las horas y vuelve a enviarla.")
     );
     assert_eq!(estado_en_base(&pool, id_de(&c)).await, "pendiente_rrhh");
+}
+
+#[sqlx::test]
+async fn franja_llena_en_el_tercer_dia_devuelve_el_permiso_de_varios_dias(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 3, 1).await;
+    let (_, cookie_rrhh) = persona_con_sesion(&pool, &app, "rrhh@empresa.com", Rol::Rrhh, None).await;
+    let (_, cookie_a) = persona_con_sesion(&pool, &app, "a@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let (_, cookie_b) = persona_con_sesion(&pool, &app, "b@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    // B pide de lunes a viernes; A pide solo el miércoles (tercer día de B) a la misma hora.
+    let (estado, b) =
+        pedir_permiso_por_horas_entre(&app, &cookie_b, cita, ("2027-03-01", "2027-03-05"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{b}");
+    let (_, a) = pedir_permiso_por_horas(&app, &cookie_a, cita, "2027-03-03", "09:00", "10:00").await;
+
+    let (estado, _) = decidir(&app, &cookie_rrhh, id_de(&a), "aprobar-rrhh", json!({})).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(estado_en_base(&pool, id_de(&b)).await, "devuelta");
+    assert_eq!(
+        mensaje_de_devolucion(&pool, id_de(&b)).await.as_deref(),
+        Some("La franja de las 09:00 del 03/03/2027 ya no está disponible en tu departamento. Ajusta las horas y vuelve a enviarla.")
+    );
 }
 
 #[sqlx::test]

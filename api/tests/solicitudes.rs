@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
 use comun::solicitudes::{
-    departamento, pedir_permiso_de_dia, pedir_permiso_por_horas, pedir_vacaciones, persona_con_sesion, tipo_permiso,
+    departamento, pedir_permiso_de_dia, pedir_permiso_por_horas, pedir_permiso_por_horas_entre, pedir_vacaciones, persona_con_sesion, tipo_permiso,
     ultimo_evento,
 };
 use comun::{app_de_prueba, pedir};
@@ -462,4 +462,78 @@ async fn dos_pedidos_simultaneos_en_departamentos_distintos_no_se_bloquean(pool:
         );
         assert_eq!((estado_a, estado_b), (StatusCode::CREATED, StatusCode::CREATED), "día {fecha}");
     }
+}
+
+#[sqlx::test]
+async fn permiso_por_horas_de_varios_dias_ocupa_cada_dia_laboral(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 2).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    sqlx::query(
+        "INSERT INTO feriados (fecha, nombre, activo, precargado, recurrente, creado_en, actualizado_en)          VALUES ('2027-03-03', 'Feriado de prueba', TRUE, FALSE, FALSE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Lunes a viernes con el miércoles feriado: 4 días × 2 franjas (09:00 y 09:30).
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-01", "2027-03-05"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
+    assert_eq!(json["fecha_inicio"], "2027-03-01");
+    assert_eq!(json["fecha_fin"], "2027-03-05");
+    assert_eq!(json["horas"], "4");
+    let id = json["id"].as_u64().unwrap();
+    assert_eq!(contar_unidades(&pool, id).await, 8);
+    let (dias,): (i64,) = sqlx::query_as("SELECT COUNT(DISTINCT fecha) FROM cupos_solicitud WHERE solicitud_id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(dias, 4);
+}
+
+#[sqlx::test]
+async fn permiso_por_horas_sin_dias_laborables_se_rechaza(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 2, 2).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    // Sábado y domingo.
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-06", "2027-03-07"), ("09:00", "10:00")).await;
+    assert_eq!((estado, json["error"].as_str()), (StatusCode::BAD_REQUEST, Some("sin_dias_laborables")));
+}
+
+#[sqlx::test]
+async fn permisos_por_horas_misma_franja_en_dias_distintos_no_chocan(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 3, 3).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-01", "2027-03-02"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
+    // Mismo rango de fechas que se cruza por fuera pero sin compartir ningún día laborable con franja: miércoles y jueves.
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-03", "2027-03-04"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
+}
+
+#[sqlx::test]
+async fn permisos_por_horas_que_comparten_un_dia_chocan(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let dep = departamento(&pool, "Ventas", None, 3, 3).await;
+    let (_, cookie) = persona_con_sesion(&pool, &app, "col@empresa.com", Rol::Colaborador, Some(dep)).await;
+    let cita = tipo_permiso(&pool, "Cita médica").await;
+    let (estado, _) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-01", "2027-03-02"), ("09:00", "10:00")).await;
+    assert_eq!(estado, StatusCode::CREATED);
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-02", "2027-03-03"), ("09:30", "10:30")).await;
+    assert_eq!((estado, json["error"].as_str()), (StatusCode::CONFLICT, Some("solicitud_superpuesta")));
+    // Compartir el día pero con otras horas sí se permite, como con los permisos de un día.
+    let (estado, json) =
+        pedir_permiso_por_horas_entre(&app, &cookie, cita, ("2027-03-02", "2027-03-03"), ("14:00", "15:00")).await;
+    assert_eq!(estado, StatusCode::CREATED, "{json}");
 }

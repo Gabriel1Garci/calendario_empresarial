@@ -128,6 +128,18 @@ pub async fn insertar_permiso_horas_sin_goce(
     desde: &str,
     hasta: &str,
 ) -> u64 {
+    insertar_permiso_horas_sin_goce_entre(pool, persona_id, departamento_id, (dia, dia), desde, hasta).await
+}
+
+/// Permiso por horas aprobado sin goce del `dias.0` al `dias.1`, con las mismas horas cada día laborable; devuelve su id.
+pub async fn insertar_permiso_horas_sin_goce_entre(
+    pool: &MySqlPool,
+    persona_id: u64,
+    departamento_id: u64,
+    dias: (NaiveDate, NaiveDate),
+    desde: &str,
+    hasta: &str,
+) -> u64 {
     let (tipo_permiso,): (u64,) = sqlx::query_as("SELECT id FROM tipos_permiso WHERE nombre = 'Trámite personal'")
         .fetch_one(pool)
         .await
@@ -140,8 +152,8 @@ pub async fn insertar_permiso_horas_sin_goce(
     .bind(persona_id)
     .bind(departamento_id)
     .bind(tipo_permiso)
-    .bind(dia)
-    .bind(dia)
+    .bind(dias.0)
+    .bind(dias.1)
     .bind(desde)
     .bind(hasta)
     .execute(pool)

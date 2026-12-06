@@ -264,7 +264,11 @@ pub async fn activas_de_persona_entre(
     let mut activas = Vec::new();
     for (id, tipo, fecha_inicio, fecha_fin) in filas {
         let tipo = TipoSolicitud::desde_codigo(&tipo)?;
-        let franjas = unidades_de(&mut *conexion, id).await?.into_iter().filter_map(|unidad| unidad.franja).collect();
+        let franjas = unidades_de(&mut *conexion, id)
+            .await?
+            .into_iter()
+            .filter_map(|unidad| unidad.franja.map(|franja| (unidad.fecha, franja)))
+            .collect();
         activas.push(SolicitudActiva { tipo, fecha_inicio, fecha_fin, franjas });
     }
     Ok(activas)
