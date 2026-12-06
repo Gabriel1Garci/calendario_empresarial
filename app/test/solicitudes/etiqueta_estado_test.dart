@@ -24,7 +24,11 @@ void main() {
   });
 
   testWidgets('la etiqueta muestra el texto del estado', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: EtiquetaEstado(estado: 'pendiente_rrhh'))));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: EtiquetaEstado(estado: 'pendiente_rrhh')),
+      ),
+    );
     expect(find.text('Pendiente de RRHH'), findsOneWidget);
   });
 }
