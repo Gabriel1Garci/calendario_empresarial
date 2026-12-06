@@ -133,9 +133,13 @@ export class PantallaUsuarios {
   /** La tabla está paginada (20 por página, por apellido): se pasa de página con "Siguiente" hasta que aparezca la fila. */
   async desplazarHastaFila(correo: string) {
     const siguiente = this.pagina.getByRole('button', { name: 'Siguiente', exact: true });
+    const indicador = this.pagina.getByText(/^Página [0-9]+ de [0-9]+$/).or(this.pagina.getByLabel(/^Página [0-9]+ de [0-9]+$/)).first();
+    const leerIndicador = () => indicador.evaluate((e) => e.getAttribute('aria-label') ?? e.textContent);
     for (let intento = 0; intento < 20 && (await this.fila(correo).count()) === 0 && (await siguiente.isEnabled()); intento++) {
+      const anterior = await leerIndicador();
       await siguiente.click();
-      await this.pagina.waitForTimeout(500);
+      // Se espera a que el indicador cambie ("Página 1 de 3" a "Página 2 de 3"): la nueva página ya se pintó.
+      await expect.poll(leerIndicador).not.toBe(anterior);
     }
   }
 
@@ -398,8 +402,7 @@ export class PantallaFeriados {
    * "Cada año" que Flutter publica como casilla: la celda del nombre deja de tener texto propio y `fila` (por texto) no la encuentra.
    */
   filaAccesible(nombre: string, ...fragmentos: string[]) {
-    const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[]\]/g, '\$&');
-    const todos = [nombre, ...fragmentos].map((texto) => `(?=.*${escapar(texto)})`).join('');
+    const todos = [nombre, ...fragmentos].map((texto) => `(?=.*${escaparParaRegExp(texto)})`).join('');
     return this.pagina.getByRole('row', { name: new RegExp(`^${todos}`) });
   }
 

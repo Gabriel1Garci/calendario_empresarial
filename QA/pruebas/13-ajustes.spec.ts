@@ -133,7 +133,7 @@ test.describe('Ajustes: contraseña del Admin, feriados por rango y recurrentes,
     const feriados = new PantallaFeriados(pagina('rrhh'));
     await feriados.llenarFormulario('Feriado que choca', { desde: new Date(anio, 1, 25, 12), hasta: new Date(anio, 1, 26, 12) });
     await feriados.guardar();
-    await feriados.esperarMensajeEnDialogo(`Ya hay un feriado el 25-02-${anio}.`);
+    await feriados.esperarMensajeEnDialogo(`Ya hay un feriado el 25/02/${anio}.`);
     await feriados.cancelarDialogo();
     await expect(feriados.fila('Feriado que choca')).toHaveCount(0);
   });
@@ -154,6 +154,8 @@ test.describe('Ajustes: contraseña del Admin, feriados por rango y recurrentes,
     await expect(feriados.filaAccesible(nombreDeFeria)).toHaveCount(0);
 
     await feriados.cambiarAnio(anio + 1, anio - 1);
+    // Prueba positiva de que la tabla del año anterior ya cargó: Navidad (precargado desde este año) deja de aparecer.
+    await expect(feriados.filaAccesible('Navidad')).toHaveCount(0);
     await expect(feriados.filaAccesible(nombreRecurrente)).toHaveCount(0);
   });
 
