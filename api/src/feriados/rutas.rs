@@ -36,13 +36,13 @@ async fn listar(
     Ok(Json(servicio::listar(&estado, consulta.anio, es_rrhh).await?))
 }
 
-/// Crea un feriado (solo RRHH); responde 201.
+/// Crea uno o varios feriados (uno por día del rango; solo RRHH); responde 201 con los creados.
 async fn crear(
     State(estado): State<EstadoApp>,
     cabeceras: HeaderMap,
     actual: UsuarioActual,
     CuerpoJson(datos): CuerpoJson<DatosFeriado>,
-) -> Result<(StatusCode, Json<Feriado>), ErrorApi> {
+) -> Result<(StatusCode, Json<Vec<Feriado>>), ErrorApi> {
     exigir_rol(&actual, &[Rol::Rrhh])?;
     let creado = servicio::crear(&estado, actual.usuario.id, ip_cliente(&cabeceras), datos).await?;
     Ok((StatusCode::CREATED, Json(creado)))

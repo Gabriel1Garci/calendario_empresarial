@@ -16,13 +16,19 @@ pub struct Feriado {
     pub nombre: String,
     pub activo: bool,
     pub precargado: bool,
+    pub recurrente: bool,
 }
 
 /// Datos para crear un feriado o reemplazar por completo uno existente.
 #[derive(Debug, Deserialize)]
 pub struct DatosFeriado {
     pub fecha: NaiveDate,
+    /// Solo al crear: último día del rango (se crea un feriado por día); sin él, un solo día.
+    #[serde(default)]
+    pub fecha_fin: Option<NaiveDate>,
     pub nombre: String,
     #[serde(default = "verdadero")]
     pub activo: bool,
+    #[serde(default)]
+    pub recurrente: bool,
 }
