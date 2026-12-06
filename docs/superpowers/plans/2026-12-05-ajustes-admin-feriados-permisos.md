@@ -15,7 +15,7 @@
 - Identificadores, comentarios y textos en español; cada archivo nuevo empieza con un comentario que nombra su patrón (como los vecinos).
 - Pruebas de Rust y Flutter **solo en Docker**: `docker compose run --rm rust cargo test`, clippy `docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"`, Flutter `docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"` (en un worktree sin `.env`, anteponer `MARIADB_ROOT_PASSWORD=x MARIADB_PASSWORD=x`).
 - `dart format -l 120` en los archivos Dart tocados.
-- Fechas en hora de Panamá (UTC−5 fija); fechas visibles `DD-MM-AAAA`.
+- Fechas en hora de Panamá (UTC−5 fija); fechas visibles `DD/MM/AAAA`.
 - Las reglas viven en el servidor; la web solo ayuda.
 - Cada commit termina con `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. El implementer hace commit; no hace push.
 
@@ -49,9 +49,9 @@
 
 **Interfaces:** sin cambios de firma.
 
-- [ ] **Step 1:** Cambiar la tabla de la prueba pura: Admin → {colaborador, supervisor, gerencia, rrhh} = true, Admin → admin = false; RRHH igual que hoy. Agregar prueba de integración `admin_asigna_temporal_a_supervisor_creado_por_rrhh` (200, y el supervisor debe cambiarla al entrar) y prueba web equivalente del botón *Contraseña temporal* en la fila de un supervisor para el Admin. Correr: fallan.
-- [ ] **Step 2:** `Rol::Admin => objetivo != Rol::Admin`; misma regla en Dart; actualizar el comentario `///` (spec 3 → este diseño). Correr cargo test, clippy y flutter en Docker: verde.
-- [ ] **Step 3:** Commit `feat: el Admin asigna contraseña temporal a cualquier usuario`.
+- [x] **Step 1:** Cambiar la tabla de la prueba pura: Admin → {colaborador, supervisor, gerencia, rrhh} = true, Admin → admin = false; RRHH igual que hoy. Agregar prueba de integración `admin_asigna_temporal_a_supervisor_creado_por_rrhh` (200, y el supervisor debe cambiarla al entrar) y prueba web equivalente del botón *Contraseña temporal* en la fila de un supervisor para el Admin. Correr: fallan.
+- [x] **Step 2:** `Rol::Admin => objetivo != Rol::Admin`; misma regla en Dart; actualizar el comentario `///` (spec 3 → este diseño). Correr cargo test, clippy y flutter en Docker: verde.
+- [x] **Step 3:** Commit `feat: el Admin asigna contraseña temporal a cualquier usuario`.
 
 ### Task 2: Feriados API — rango y recurrentes
 
@@ -64,10 +64,10 @@
 - Produces (contrato de arriba). `feriados_activos_entre(desde, hasta) -> HashSet<NaiveDate>` y `feriados_con_nombre_entre(desde, hasta) -> Vec<(NaiveDate, String)>` conservan su firma y ahora incluyen las ocurrencias de los recurrentes.
 - `reglas.rs`: `ocurrencias_entre(fecha_guardada: NaiveDate, recurrente: bool, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDate>` y `chocan(a: (NaiveDate, bool), b: (NaiveDate, bool)) -> bool`.
 
-- [ ] **Step 1: Pruebas que fallan.** Puras: `ocurrencias_entre` con rango que cruza el año (Review Focus 1), recurrente de 2027 no ocurre en 2026 (2), `chocan` en los 4 casos (único/único misma fecha; recurrente/único mismo día-mes en año ≥ y < al del recurrente; recurrente/recurrente mismo día-mes). Integración: `rrhh_crea_carnaval_de_tres_dias` (201, arreglo de 3, 3 eventos `feriado_creado`); `rango_con_un_dia_ocupado_no_crea_ninguno` (409 con `Ya hay un feriado el 16-02-2027.` y 0 filas nuevas); `rango_invalido` (Hasta < Desde y 32 días); `recurrente_29_febrero`; `recurrente_aparece_en_anios_siguientes_con_fecha_proyectada` (GET ?anio=2030); `recurrente_cuenta_como_feriado_para_cupos` (disponibilidad o calendario de un año posterior marca el día); `editar_recurrente_conserva_el_anio_original`; `precargados_son_recurrentes_y_sin_copia_2027` (reemplaza `migracion_precarga_feriados_de_2026_y_2027`). Ajustar las pruebas existentes al nuevo 201 en arreglo.
-- [ ] **Step 2:** Migración 0007: `ALTER TABLE feriados ADD COLUMN recurrente BOOL NOT NULL DEFAULT FALSE`; marcar recurrentes los precargados de 2026; borrar los precargados de 2027 cuyo día y mes coincide con uno de 2026.
-- [ ] **Step 3:** Implementar. Lectura: los únicos por `fecha BETWEEN` y los recurrentes con `YEAR(fecha) <= YEAR(hasta)` expandidos con `ocurrencias_entre`. Escritura en una transacción: validar rango y 29-feb, buscar choques contra todas las filas con `chocan` (bloqueando la tabla de feriados con `FOR UPDATE` sobre las filas leídas), insertar una fila por día, auditar cada una. Mantener la traducción de la clave única 1062 a `feriado_duplicado`.
-- [ ] **Step 4:** cargo test completo y clippy en Docker: verde. Commit `feat(api): feriados por rango y recurrentes`.
+- [x] **Step 1: Pruebas que fallan.** Puras: `ocurrencias_entre` con rango que cruza el año (Review Focus 1), recurrente de 2027 no ocurre en 2026 (2), `chocan` en los 4 casos (único/único misma fecha; recurrente/único mismo día-mes en año ≥ y < al del recurrente; recurrente/recurrente mismo día-mes). Integración: `rrhh_crea_carnaval_de_tres_dias` (201, arreglo de 3, 3 eventos `feriado_creado`); `rango_con_un_dia_ocupado_no_crea_ninguno` (409 con `Ya hay un feriado el 16-02-2027.` y 0 filas nuevas); `rango_invalido` (Hasta < Desde y 32 días); `recurrente_29_febrero`; `recurrente_aparece_en_anios_siguientes_con_fecha_proyectada` (GET ?anio=2030); `recurrente_cuenta_como_feriado_para_cupos` (disponibilidad o calendario de un año posterior marca el día); `editar_recurrente_conserva_el_anio_original`; `precargados_son_recurrentes_y_sin_copia_2027` (reemplaza `migracion_precarga_feriados_de_2026_y_2027`). Ajustar las pruebas existentes al nuevo 201 en arreglo.
+- [x] **Step 2:** Migración 0007: `ALTER TABLE feriados ADD COLUMN recurrente BOOL NOT NULL DEFAULT FALSE`; marcar recurrentes los precargados de 2026; borrar los precargados de 2027 cuyo día y mes coincide con uno de 2026.
+- [x] **Step 3:** Implementar. Lectura: los únicos por `fecha BETWEEN` y los recurrentes con `YEAR(fecha) <= YEAR(hasta)` expandidos con `ocurrencias_entre`. Escritura en una transacción: validar rango y 29-feb, buscar choques contra todas las filas con `chocan` (bloqueando la tabla de feriados con `FOR UPDATE` sobre las filas leídas), insertar una fila por día, auditar cada una. Mantener la traducción de la clave única 1062 a `feriado_duplicado`.
+- [x] **Step 4:** cargo test completo y clippy en Docker: verde. Commit `feat(api): feriados por rango y recurrentes`.
 
 ### Task 3: Permiso por horas de varios días — API
 
@@ -79,9 +79,9 @@
 
 Puntos conocidos que asumen un día (verificar cada uno): `servicio.rs` `validar_fechas` (rechazo `fin != inicio`) y `preparar_datos` (laborable, horario y franjas solo de `fecha_inicio`; unidades de cupo solo de ese día → usar `dias_de_cupo` y emitir una unidad por día laboral × franja); `reglas.rs` `se_superpone` y `repo.rs` `activas_de_persona_entre` (comparan franjas sin fecha → deben comparar por día); `aprobaciones.rs` `verificar_sin_incidencias` (solo `fechas.0`); `planilla/recolector.rs` permiso sin goce y con goce por horas y su ajuste tardío (una vez en `fecha_inicio` → por cada día laboral dentro de la quincena, como `permiso_dia`); `incidencias/repo.rs` `dias_con_permiso_por_horas_aprobado` y `permisos_por_horas_aprobados` (usan `fecha_inicio` → leer los días de `cupos_solicitud`).
 
-- [ ] **Step 1: Pruebas que fallan.** `permiso_por_horas_de_varios_dias_ocupa_cada_dia_laboral` (lun–vie con un feriado en medio: 4 días × franjas); `permiso_por_horas_sin_dias_laborables_se_rechaza` (mismo error que `permiso_dia`); `permisos_por_horas_misma_franja_en_dias_distintos_no_chocan` y `..._que_comparten_un_dia_chocan` (Review Focus 3); `franja_llena_en_el_tercer_dia_devuelve_el_permiso_de_varios_dias` (aprobaciones); `permiso_sin_goce_horas_entre_dos_quincenas` (Review Focus 4: 13–17, 2 h/día → 3 días en la 1.ª quincena, 2 en la 2.ª); `ausencia_el_segundo_dia_de_un_permiso_por_horas_da_409` y tardanza equivalente. Correr: fallan.
-- [ ] **Step 2:** Implementar los puntos listados. Correr cargo test completo y clippy en Docker: verde (las pruebas viejas de un día siguen pasando).
-- [ ] **Step 3:** Commit `feat(api): permiso por horas de varios días`.
+- [x] **Step 1: Pruebas que fallan.** `permiso_por_horas_de_varios_dias_ocupa_cada_dia_laboral` (lun–vie con un feriado en medio: 4 días × franjas); `permiso_por_horas_sin_dias_laborables_se_rechaza` (mismo error que `permiso_dia`); `permisos_por_horas_misma_franja_en_dias_distintos_no_chocan` y `..._que_comparten_un_dia_chocan` (Review Focus 3); `franja_llena_en_el_tercer_dia_devuelve_el_permiso_de_varios_dias` (aprobaciones); `permiso_sin_goce_horas_entre_dos_quincenas` (Review Focus 4: 13–17, 2 h/día → 3 días en la 1.ª quincena, 2 en la 2.ª); `ausencia_el_segundo_dia_de_un_permiso_por_horas_da_409` y tardanza equivalente. Correr: fallan.
+- [x] **Step 2:** Implementar los puntos listados. Correr cargo test completo y clippy en Docker: verde (las pruebas viejas de un día siguen pasando).
+- [x] **Step 3:** Commit `feat(api): permiso por horas de varios días`.
 
 ### Task 4: Feriados Web — rango y "Se repite cada año"
 
@@ -91,9 +91,9 @@ Puntos conocidos que asumen un día (verificar cada uno): `servicio.rs` `validar
 
 **Interfaces:** Consumes el contrato. `FeriadosApi.crear(DateTime desde, String nombre, {DateTime? hasta, bool recurrente = false}) -> Future<List<Feriado>>`; `editar(int id, {required DateTime fecha, required String nombre, required bool activo, required bool recurrente})`; `Feriado.recurrente`.
 
-- [ ] **Step 1: Pruebas que fallan** (MockClient): `crear_rango_envia_fecha_fin_y_recurrente`; `hasta_vacio_crea_un_dia`; `recurrente_muestra_cada_anio_en_la_lista`; `editar_muestra_y_envia_se_repite_cada_anio`; `fecha_repetida_muestra_el_mensaje` sigue pasando con el nuevo texto.
-- [ ] **Step 2:** Formulario nuevo: *Nombre*, *Desde*, *Hasta (opcional)*, casilla *Se repite cada año*. Al editar: *Fecha* (como hoy), *Activo* y *Se repite cada año* (sin *Hasta*). En la lista, la etiqueta *Cada año* junto al nombre de los recurrentes. Flutter en Docker + analyze: verde.
-- [ ] **Step 3:** Commit `feat(app): feriados por rango y recurrentes`.
+- [x] **Step 1: Pruebas que fallan** (MockClient): `crear_rango_envia_fecha_fin_y_recurrente`; `hasta_vacio_crea_un_dia`; `recurrente_muestra_cada_anio_en_la_lista`; `editar_muestra_y_envia_se_repite_cada_anio`; `fecha_repetida_muestra_el_mensaje` sigue pasando con el nuevo texto.
+- [x] **Step 2:** Formulario nuevo: *Nombre*, *Desde*, *Hasta (opcional)*, casilla *Se repite cada año*. Al editar: *Fecha* (como hoy), *Activo* y *Se repite cada año* (sin *Hasta*). En la lista, la etiqueta *Cada año* junto al nombre de los recurrentes. Flutter en Docker + analyze: verde.
+- [x] **Step 3:** Commit `feat(app): feriados por rango y recurrentes`.
 
 ### Task 5: Permiso por horas de varios días — Web
 
@@ -105,15 +105,15 @@ Puntos conocidos que asumen un día (verificar cada uno): `servicio.rs` `validar
 
 Puntos conocidos: `formulario_solicitud.dart` borra y oculta *Fecha de fin* en por horas, envía `fecha_fin = inicio`, y revisa franjas llenas y el primer día lleno solo en el día de inicio.
 
-- [ ] **Step 1: Pruebas que fallan:** `permiso_por_horas_muestra_fecha_de_fin_y_la_envia`; `fecha_de_fin_vacia_envia_el_mismo_dia`; `avisa_si_la_franja_esta_llena_en_cualquier_dia_del_rango` (con la disponibilidad cargada); `textoDeFechas` de por horas de varios días → `07-12-2026 al 11-12-2026, 14:00–16:00` y de un día igual que hoy.
-- [ ] **Step 2:** Implementar; la ayuda de franjas llenas revisa cada día laboral del rango que esté en la disponibilidad cargada (el servidor manda). Flutter en Docker + analyze: verde.
-- [ ] **Step 3:** Commit `feat(app): permiso por horas de varios días`.
+- [x] **Step 1: Pruebas que fallan:** `permiso_por_horas_muestra_fecha_de_fin_y_la_envia`; `fecha_de_fin_vacia_envia_el_mismo_dia`; `avisa_si_la_franja_esta_llena_en_cualquier_dia_del_rango` (con la disponibilidad cargada); `textoDeFechas` de por horas de varios días → `07-12-2026 al 11-12-2026, 14:00–16:00` y de un día igual que hoy.
+- [x] **Step 2:** Implementar; la ayuda de franjas llenas revisa cada día laboral del rango que esté en la disponibilidad cargada (el servidor manda). Flutter en Docker + analyze: verde.
+- [x] **Step 3:** Commit `feat(app): permiso por horas de varios días`.
 
 ### Task 6: QA de punta a punta y README
 
 **Files:**
 - Create: `QA/pruebas/13-ajustes.spec.ts`; Modify: `QA/pruebas/04-organizacion-rrhh.spec.ts` si cambia el formulario de feriados, `QA/ayudas/pantallas.ts`, `QA/README.md`, `README.md`
 
-- [ ] **Step 1:** Spec 13 con tres recorridos: (a) el Admin pone contraseña temporal a un supervisor creado por RRHH y este debe cambiarla al entrar; (b) RRHH crea Carnaval con *Desde/Hasta* (3 filas) y un feriado *Se repite cada año* que aparece al cambiar al año siguiente con *Cada año*; (c) un colaborador pide un permiso por horas de varios días, el texto muestra el rango y las horas, y RRHH lo aprueba.
-- [ ] **Step 2:** README: en Rebanada 1 (feriados por rango y recurrentes), Rebanada 2 (permiso por horas de varios días) y en usuarios (el Admin asigna contraseña temporal a cualquiera). `.\QA\correr.ps1` completo: verde.
-- [ ] **Step 3:** Commit `test(qa): recorrido 13 de ajustes` (+ README).
+- [x] **Step 1:** Spec 13 con tres recorridos: (a) el Admin pone contraseña temporal a un supervisor creado por RRHH y este debe cambiarla al entrar; (b) RRHH crea Carnaval con *Desde/Hasta* (3 filas) y un feriado *Se repite cada año* que aparece al cambiar al año siguiente con *Cada año*; (c) un colaborador pide un permiso por horas de varios días, el texto muestra el rango y las horas, y RRHH lo aprueba.
+- [x] **Step 2:** README: en Rebanada 1 (feriados por rango y recurrentes), Rebanada 2 (permiso por horas de varios días) y en usuarios (el Admin asigna contraseña temporal a cualquiera). `.\QA\correr.ps1` completo: verde.
+- [x] **Step 3:** Commit `test(qa): recorrido 13 de ajustes` (+ README).
