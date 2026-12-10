@@ -40,13 +40,7 @@ function Invoke-ComposeQA {
 
 Push-Location $raiz
 try {
-    # 1. Compilar la web
-    Write-Host '==> Compilando la web de Flutter...' -ForegroundColor Cyan
-    Push-Location (Join-Path $raiz 'app')
-    try {
-        flutter build web --release --no-web-resources-cdn
-        if ($LASTEXITCODE -ne 0) { throw 'flutter build web falló' }
-    } finally { Pop-Location }
+    # 1. La web de Flutter se compila dentro de Docker (app/Dockerfile) en el "up --build" del paso 3.
 
     # 2. Credenciales aleatorias de esta corrida
     Write-Host '==> Generando credenciales aleatorias en QA/.env.qa...' -ForegroundColor Cyan

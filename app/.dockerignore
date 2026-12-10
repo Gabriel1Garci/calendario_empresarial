@@ -1,0 +1,9 @@
+# Lo que no hace falta para compilar la web (y evita mezclar rutas de Windows con las de Linux).
+build
+.dart_tool
+.idea
+.widget_preview
+.flutter-plugins-dependencies
+test
+Dockerfile
+.dockerignore
