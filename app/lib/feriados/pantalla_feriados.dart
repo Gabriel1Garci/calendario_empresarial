@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../navegacion/barra_superior.dart';
+import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import 'feriados_api.dart';
 import 'formulario_feriado.dart';
@@ -91,22 +92,17 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
   }
 
   Widget _tabla(List<Feriado> feriados) {
-    return Card(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          columnSpacing: 28,
-          horizontalMargin: 20,
-          columns: const [
-            DataColumn(label: Text('Fecha')),
-            DataColumn(label: Text('Nombre')),
-            DataColumn(label: Text('Origen')),
-            DataColumn(label: Text('Estado')),
-            DataColumn(label: Text('Acciones')),
-          ],
-          rows: [for (final feriado in feriados) _fila(feriado)],
-        ),
-      ),
+    return TablaDesplazable(
+      alturaMinima: alturaMinimaTabla,
+      textoSinFilas: 'No hay feriados en este año.',
+      columnas: const [
+        DataColumn(label: Text('Fecha')),
+        DataColumn(label: Text('Nombre')),
+        DataColumn(label: Text('Origen')),
+        DataColumn(label: Text('Estado')),
+        DataColumn(label: Text('Acciones')),
+      ],
+      filas: [for (final feriado in feriados) _fila(feriado)],
     );
   }
 
@@ -138,16 +134,12 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Feriados', style: Theme.of(context).textTheme.headlineSmall),
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-                  onPressed: () => _abrirYRecargar(FormularioFeriado(anio: _anio)),
-                  child: const Text('Agregar feriado'),
-                ),
-              ],
+            Text('Feriados', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+              onPressed: () => _abrirYRecargar(FormularioFeriado(anio: _anio)),
+              child: const Text('Agregar feriado'),
             ),
             const SizedBox(height: 16),
             DropdownButton<int>(

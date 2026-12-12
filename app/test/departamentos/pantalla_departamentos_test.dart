@@ -85,6 +85,13 @@ void main() {
     expect(find.text('Nuevo departamento'), findsOneWidget);
   });
 
+  testWidgets('el botón principal queda debajo del título', (tester) async {
+    await _abrirDepartamentos(tester, _cliente([]));
+    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Departamentos' && w.style != null);
+
+    expect(tester.getTopLeft(find.text('Nuevo departamento')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
+  });
+
   testWidgets('limite_rechazado_muestra_el_mensaje_de_la_api', (tester) async {
     final red = _cliente(
       [],

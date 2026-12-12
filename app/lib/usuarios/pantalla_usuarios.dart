@@ -10,6 +10,7 @@ import '../auth/sesion.dart';
 import '../departamentos/departamentos_api.dart';
 import '../departamentos/lista_departamentos.dart';
 import '../navegacion/barra_superior.dart';
+import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import 'dialogo_contrasena_temporal.dart';
 import 'formulario_usuario.dart';
@@ -186,49 +187,32 @@ class _Contenido extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
-              if (rolesQuePuedeDar(sesion.rol).isNotEmpty)
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-                  onPressed: () => _abrirFormulario(context, ref),
-                  child: const Text('Nuevo usuario'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // La tarjeta se ajusta al ancho real de la tabla (hasta la columna de acciones)
-          // para no dejar una línea larga y vacía en pantallas anchas.
-          Card(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DataTable(
-                    columnSpacing: 16,
-                    horizontalMargin: 12,
-                    columns: const [
-                      DataColumn(label: Text('Nombre')),
-                      DataColumn(label: Text('Correo')),
-                      DataColumn(label: Text('Cédula')),
-                      DataColumn(label: Text('Rol')),
-                      DataColumn(label: Text('Departamento')),
-                      DataColumn(label: Text('Estado')),
-                      DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
-                    ],
-                    rows: [
-                      for (final usuario in pagina.usuarios)
-                        _fila(context, ref, sesion, usuario, nombresDeDepartamento),
-                    ],
-                  ),
-                  _BarraPaginacion(pagina: pagina),
-                ],
-              ),
+          Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
+          if (rolesQuePuedeDar(sesion.rol).isNotEmpty) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+              onPressed: () => _abrirFormulario(context, ref),
+              child: const Text('Nuevo usuario'),
             ),
+          ],
+          const SizedBox(height: 16),
+          TablaDesplazable(
+            separacionColumnas: 16,
+            margenHorizontal: 12,
+            alturaMinima: alturaMinimaTabla,
+            textoSinFilas: 'Todavía no hay usuarios.',
+            columnas: const [
+              DataColumn(label: Text('Nombre')),
+              DataColumn(label: Text('Correo')),
+              DataColumn(label: Text('Cédula')),
+              DataColumn(label: Text('Rol')),
+              DataColumn(label: Text('Departamento')),
+              DataColumn(label: Text('Estado')),
+              DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
+            ],
+            filas: [for (final usuario in pagina.usuarios) _fila(context, ref, sesion, usuario, nombresDeDepartamento)],
+            pie: _BarraPaginacion(pagina: pagina),
           ),
         ],
       ),

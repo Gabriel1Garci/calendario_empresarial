@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
 import '../navegacion/barra_superior.dart';
+import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import 'formulario_solicitud.dart';
 import 'mis_solicitudes.dart';
@@ -142,35 +143,26 @@ class _Contenido extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Mis solicitudes', style: Theme.of(context).textTheme.headlineSmall),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-                onPressed: () => _abrirFormulario(context, ref),
-                child: const Text('Nueva solicitud'),
-              ),
-            ],
+          Text('Mis solicitudes', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+            onPressed: () => _abrirFormulario(context, ref),
+            child: const Text('Nueva solicitud'),
           ),
           const SizedBox(height: 16),
-          Card(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 28,
-                horizontalMargin: 20,
-                columns: const [
-                  DataColumn(label: Text('Tipo')),
-                  DataColumn(label: Text('Fechas')),
-                  DataColumn(label: Text('Estado')),
-                  DataColumn(label: Text('Goce')),
-                  DataColumn(label: Text('Detalle')),
-                  DataColumn(label: Text('Acciones')),
-                ],
-                rows: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],
-              ),
-            ),
+          TablaDesplazable(
+            alturaMinima: alturaMinimaTabla,
+            textoSinFilas: 'Todavía no tienes solicitudes.',
+            columnas: const [
+              DataColumn(label: Text('Tipo')),
+              DataColumn(label: Text('Fechas')),
+              DataColumn(label: Text('Estado')),
+              DataColumn(label: Text('Goce')),
+              DataColumn(label: Text('Detalle')),
+              DataColumn(label: Text('Acciones')),
+            ],
+            filas: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],
           ),
         ],
       ),

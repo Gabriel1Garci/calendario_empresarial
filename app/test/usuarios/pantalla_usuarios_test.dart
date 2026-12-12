@@ -99,6 +99,15 @@ void main() {
     expect(find.text('Nuevo usuario'), findsOneWidget);
   });
 
+  testWidgets('el botón principal queda debajo del título', (tester) async {
+    await _abrir(tester, _cliente('admin', []));
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Usuarios' && w.style != null);
+
+    expect(tester.getTopLeft(find.text('Nuevo usuario')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
+  });
+
   testWidgets('colaborador no ve "Usuarios" en el menú', (tester) async {
     await _abrir(tester, _cliente('colaborador', []));
 
@@ -521,7 +530,7 @@ void main() {
     expect(registro, contains('GET /api/auth/yo'));
   });
 
-  testWidgets('desactivar se muestra en un recuadro y la tarjeta se ajusta al ancho de la tabla', (tester) async {
+  testWidgets('desactivar se muestra en un recuadro y la tarjeta llena el ancho', (tester) async {
     tester.view.physicalSize = const Size(2400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -543,9 +552,8 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Editar'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Desactivar'), findsOneWidget);
     final anchoTarjeta = tester.getSize(find.byType(Card)).width;
-    // Las pruebas usan la fuente Ahem (mucho más ancha que la real), por eso la tabla mide ~1600 aquí y ~1200 en un
-    // navegador real: el viewport es ancho para comprobar que la tarjeta no se estira hasta él.
-    expect(anchoTarjeta, lessThan(2000));
+    // Con una ventana ancha la tarjeta llena el ancho disponible (la ventana menos el relleno de 16 a cada lado).
+    expect(anchoTarjeta, 2400 - 32);
   });
 
   testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {

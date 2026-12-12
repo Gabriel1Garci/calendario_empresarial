@@ -108,6 +108,13 @@ Future<void> _agregarFeriadoDel16DeFebrero(WidgetTester tester, {int? hasta, boo
 void main() {
   final anio = DateTime.now().year;
 
+  testWidgets('el botón principal queda debajo del título', (tester) async {
+    await _abrirFeriados(tester, _cliente([]));
+    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Feriados' && w.style != null);
+
+    expect(tester.getTopLeft(find.text('Agregar feriado')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
+  });
+
   testWidgets('feriados_muestra_precargados_y_agrega_uno', (tester) async {
     final registro = <String>[];
     final cuerpos = <String>[];
