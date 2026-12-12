@@ -30,7 +30,7 @@
 
 ---
 
-### Tarea 1: Tablas de tamaño estándar y botón debajo del título
+### Task 1: Tablas de tamaño estándar y botón debajo del título
 
 **Files:**
 - Modify: `app/lib/tema/tabla_desplazable.dart`
@@ -50,7 +50,7 @@
 - [ ] **Paso 6:** correr las pruebas de Flutter (comando de Global Constraints). Esperado: todo verde y `No issues found!`.
 - [ ] **Paso 7:** commit `feat(web): tablas de tamaño estándar y botón debajo del título` y push.
 
-### Tarea 2: Detalle del día al lado de la cuadrícula
+### Task 2: Detalle del día al lado de la cuadrícula
 
 **Files:**
 - Modify: `app/lib/calendario/dialogo_dia.dart` (separar el contenido)
@@ -79,7 +79,7 @@
 - [ ] **Paso 7:** correr las pruebas de Flutter. Esperado: todo verde y `No issues found!`.
 - [ ] **Paso 8:** commit `feat(web): detalle del día al lado del calendario` y push.
 
-### Tarea 3: Inicio a todo el ancho con Mi portal en columna
+### Task 3: Inicio a todo el ancho con Mi portal en columna
 
 **Files:**
 - Modify: `app/lib/inicio/pantalla_inicio.dart`, `app/lib/mi_portal/mi_portal.dart`, `app/lib/mi_portal/tarjetas_saldo.dart`
@@ -99,7 +99,7 @@
 - [ ] **Paso 5:** correr las pruebas de Flutter. Esperado: todo verde y `No issues found!`.
 - [ ] **Paso 6:** commit `feat(web): Inicio a todo el ancho con Mi portal en columna` y push.
 
-### Tarea 4: QA E2E con el nuevo detalle del día
+### Task 4: QA E2E con el nuevo detalle del día
 
 **Files:**
 - Modify: `QA/ayudas/pantallas.ts` (`CuadriculaDelCalendario.abrirDia`, `DialogoDelDia`)
