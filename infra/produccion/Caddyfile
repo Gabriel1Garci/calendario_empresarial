@@ -1,0 +1,17 @@
+# Caddy: única puerta hacia internet. Con solo poner el dominio, obtiene el certificado HTTPS de
+# Let's Encrypt, lo renueva solo y redirige http → https. El dominio viene del .env (DOMINIO).
+{$DOMINIO} {
+	# Comprime las respuestas: la app Flutter pesa varios MB y así carga mucho más rápido.
+	encode zstd gzip
+
+	# Pasa todas las visitas a nginx (contenedor "web"). Caddy pone la IP real del usuario
+	# en X-Forwarded-For; nginx la cree porque viene de la red interna (nginx-ip-real.conf).
+	reverse_proxy web:80
+
+	header {
+		# HSTS: el navegador recuerda por un año que este sitio va siempre con HTTPS.
+		Strict-Transport-Security "max-age=31536000"
+		# No anunciar qué servidor usamos (menos pistas para un atacante).
+		-Server
+	}
+}
