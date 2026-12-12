@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
 import 'package:app/catalogos/pantalla_catalogos.dart';
+import 'package:app/empresa/nombre_empresa.dart';
 
 import '../incidencias/apoyo_incidencias.dart';
 import 'apoyo_planilla.dart';
@@ -66,6 +67,33 @@ void main() {
     expect((cuerpo['tabla_isr'] as List)[2], {'desde': '50000', 'hasta': null, 'base': '5850', 'porcentaje': '0.25'});
     expect(cuerpo['empresa_nombre'], 'Gestio Libre S.A.');
     expect(find.text('Parámetros guardados.'), findsOneWidget);
+  });
+
+  testWidgets('guardar_con_exito_vuelve_a_pedir_el_nombre_de_la_empresa', (tester) async {
+    final red = RedPlanilla();
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final contenedor = ProviderContainer(overrides: [httpClienteProvider.overrideWithValue(red.cliente)]);
+    addTearDown(contenedor.dispose);
+    await contenedor.read(sesionProvider.future);
+    // La barra es quien observa el nombre; aquí un oyente hace su papel.
+    contenedor.listen(nombreEmpresaProvider, (_, _) {});
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: contenedor,
+        child: MaterialApp(home: PantallaCatalogos()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parámetros de planilla'));
+    await tester.pumpAndSettle();
+    expect(red.veces('GET /api/empresa'), 1);
+
+    await _guardar(tester);
+
+    expect(find.text('Parámetros guardados.'), findsOneWidget);
+    expect(red.veces('GET /api/empresa'), 2);
   });
 
   testWidgets('parametros_muestra_el_error_de_la_api', (tester) async {

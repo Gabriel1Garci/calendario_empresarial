@@ -33,6 +33,26 @@ Future<void> _escribirYEnviar(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('login muestra el nombre de la empresa debajo del logo', (tester) async {
+    final cliente = MockClient((peticion) async {
+      if (peticion.url.path == '/api/empresa') {
+        return http.Response('{"nombre":"Comercial Istmo S.A."}', 200, headers: {'content-type': 'application/json'});
+      }
+      return http.Response(
+        '{"error":"no_autenticado","mensaje":"x"}',
+        401,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(overrides: [httpClienteProvider.overrideWithValue(cliente)], child: const AplicacionGestio()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comercial Istmo S.A.'), findsOneWidget);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).title, 'Comercial Istmo S.A.');
+  });
+
   testWidgets('login muestra el mensaje de error de la API', (tester) async {
     final cliente = MockClient(
       (peticion) async =>

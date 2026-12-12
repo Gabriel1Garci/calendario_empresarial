@@ -72,6 +72,8 @@ MockClient _cliente(
   http.Response Function(http.Request)? alEscribir,
 }) {
   return MockClient((peticion) async {
+    // El nombre de la empresa lo pide la barra; no forma parte de lo que estas pruebas observan.
+    if (peticion.url.path == '/api/empresa') return _json({'nombre': 'Gestio Libre S.A.'});
     registro?.add('${peticion.method} ${peticion.url.path}');
     switch (peticion.url.path) {
       case '/api/auth/yo':
