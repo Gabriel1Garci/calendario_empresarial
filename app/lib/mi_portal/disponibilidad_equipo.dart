@@ -19,6 +19,9 @@ import '../usuarios/roles.dart';
 /// Por debajo de este ancho el relleno de la tarjeta baja de 32 a 24 (igual que en la pantalla Calendario).
 const _anchoMovil = 700.0;
 
+/// Relleno de la tarjeta en pantallas no angostas (a cada lado); Mi portal lo usa para calcular su umbral de dos columnas.
+const double rellenoTarjetaDisponibilidad = 32;
+
 class DisponibilidadEquipo extends ConsumerStatefulWidget {
   /// Solo para pruebas: fija qué día es "hoy". Sin él se usa la fecha del equipo.
   final DateTime? hoy;
@@ -64,7 +67,7 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
       margin: EdgeInsets.zero,
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.all(angosto ? 24 : 32),
+        padding: EdgeInsets.all(angosto ? 24 : rellenoTarjetaDisponibilidad),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

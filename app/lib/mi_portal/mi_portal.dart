@@ -12,6 +12,7 @@ import '../saldo/lista_ajustes.dart';
 import '../saldo/mi_saldo.dart';
 import '../saldo/saldo_api.dart';
 import '../tema/tema.dart';
+import '../calendario/calendario_con_detalle.dart' show anchoMinimoCuadricula;
 import '../usuarios/roles.dart';
 import 'disponibilidad_equipo.dart';
 import 'tarjeta_con_titulo.dart';
@@ -20,13 +21,16 @@ import 'ultimas_solicitudes.dart';
 
 const _notaSinFechaDeIngreso = 'Recursos Humanos aún no registra tu fecha de ingreso: todavía no acumulas días.';
 
-/// Desde este ancho Mi portal se reparte en dos columnas: el saldo a la izquierda y el equipo a la derecha.
-const double anchoDosColumnas = 1000;
-
 /// Ancho fijo de la columna izquierda (saldo, accesos y ajustes) cuando hay dos columnas.
 const double anchoColumnaSaldo = 300;
 
 const double _separacionEntreColumnas = 24;
+
+/// Desde este ancho Mi portal se reparte en dos columnas. Se deriva para que la columna derecha siempre dé a la
+/// cuadrícula del calendario su mínimo (`anchoMinimoCuadricula`) descontando el relleno de la tarjeta a cada lado;
+/// con menos, la cuadrícula se desplazaría en horizontal.
+const double anchoDosColumnas =
+    anchoColumnaSaldo + _separacionEntreColumnas + 2 * rellenoTarjetaDisponibilidad + anchoMinimoCuadricula;
 
 class MiPortal extends ConsumerWidget {
   /// Rol de la sesión: decide si se muestra el acceso a Aprobaciones.

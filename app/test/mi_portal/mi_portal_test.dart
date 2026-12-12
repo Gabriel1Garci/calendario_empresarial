@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app/auth/sesion.dart';
 import 'package:app/calendario/fechas_calendario.dart';
 import 'package:app/inicio/pantalla_inicio.dart';
+import 'package:app/mi_portal/mi_portal.dart' show anchoColumnaSaldo, anchoDosColumnas;
 
 import '../calendario/apoyo_calendario.dart' show eventoJson, respuestaJson;
 
@@ -252,13 +253,32 @@ void main() {
           tester.getSize(find.ancestor(of: find.text(etiqueta), matching: find.byType(Card)).first).height,
       ];
       // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo; desde 1000 px de contenido
-      // (1048 de pantalla) van en columna, de una por fila. En cada fila, la misma altura.
-      final porFila = tamano.width >= 1048 ? 1 : (tamano.width >= 800 ? 4 : 2); // el contenido mide el ancho menos 48
+      // (1136 de pantalla) van en columna, de una por fila. En cada fila, la misma altura.
+      final porFila = tamano.width >= 1136 ? 1 : (tamano.width >= 800 ? 4 : 2); // el contenido mide el ancho menos 48
       for (var inicio = 0; inicio < 4; inicio += porFila) {
         expect(alturas.sublist(inicio, inicio + porFila).toSet().length, 1, reason: '$tamano');
       }
+      if (tamano.width >= 1136) {
+        final tarjeta = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
+        expect(tester.getSize(tarjeta).width, closeTo(anchoColumnaSaldo, 1));
+      }
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('el umbral de dos columnas no deja la cuadrícula por debajo de su mínimo', (tester) async {
+    // El contenido de Inicio mide el ancho de la pantalla menos 48 de margen.
+    await _abrir(tester, _cliente('colaborador'), tamano: Size(anchoDosColumnas + 48, 900));
+    expect(tester.takeException(), isNull);
+    final tarjeta = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
+    expect(tester.getSize(tarjeta).width, closeTo(anchoColumnaSaldo, 1));
+    await tester.pumpWidget(const SizedBox());
+
+    await _abrir(tester, _cliente('colaborador'), tamano: Size(anchoDosColumnas + 47, 900));
+    expect(tester.takeException(), isNull);
+    // Apilado: las tarjetas van cuatro por fila, no en la columna estrecha.
+    expect(tester.getSize(tarjeta).width, lessThan(anchoColumnaSaldo));
+    expect(tester.getTopLeft(find.text('Acumulados')).dy, tester.getTopLeft(find.text('Disponibles')).dy);
   });
 
   testWidgets('la tarjeta destacada dibuja la barra y la nota; sin base no hay barra', (tester) async {
