@@ -1,5 +1,11 @@
 name: Agente Revisor de PR y Conflictos
 
+# Revisa cada PR en dos partes:
+#   1. Conflictos con la rama base (determinista, con git). Si hay conflictos, el check falla.
+#   2. Diagnóstico corto con IA (GitHub Models), con el prompt de .github/agents/pr_guardian.md.
+#      Si la API de IA falla (caída, límite de uso, respuesta rara), se avisa en el log y en un
+#      comentario, pero el check NO falla: un problema del servicio de IA no es un problema del código.
+
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -9,6 +15,12 @@ permissions:
   pull-requests: write
   models: read
 
+env:
+  MODELO: openai/gpt-4o-mini
+  MAX_TOKENS: 200
+  # Bytes del diff que se mandan al modelo (el resto se corta para no pasar su límite de entrada).
+  LIMITE_DIFF: 6000
+
 jobs:
   revisar-pr:
     runs-on: ubuntu-latest
@@ -16,43 +28,78 @@ jobs:
       - name: Checkout del código
         uses: actions/checkout@v5
         with:
+          # La cabeza del PR (no el commit de fusión de prueba, que no existe si hay conflictos).
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
-      - name: Verificar conflictos con rama base y extraer diff
+      - name: Verificar conflictos con la rama base y extraer el diff
         id: git_check
-        run: |
-          git fetch origin ${{ github.base_ref }}
-          BASE_COMMIT=$(git merge-base HEAD origin/${{ github.base_ref }})
-          if ! git merge-tree "$BASE_COMMIT" HEAD origin/${{ github.base_ref }} | grep -q "<<<<<<<"; then
-            echo "CONFLICTOS=Sin conflictos de fusión detectados." >> $GITHUB_ENV
-          else
-            echo "CONFLICTOS=¡ALERTA! Hay conflictos de fusión con ${{ github.base_ref }}." >> $GITHUB_ENV
-          fi
-          git diff origin/${{ github.base_ref }}...HEAD -- ':!package-lock.json' ':!composer.lock' | head -c 6000 > pr_diff.txt
-
-      - name: Ejecutar Agente (Límite 200 tokens)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ github.base_ref }}
         run: |
-          DIFF_CONTENT=$(cat pr_diff.txt)
-          
-          RESPONSE=$(curl -sS -X POST "https://models.github.ai/inference/chat/completions" \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -d "$(jq -n \
-              --arg sys "Eres un revisor de código y conflictos de Git. Límite estricto: 200 tokens. Sin saludos. Responde SOLO: **Estado:** [APROBADO/CON RIESGO] | **Conflictos:** [detalle] | **Errores:** [archivo:línea - fallo] | **Acción:** [qué cambiar]." \
-              --arg usr "Estado Git: $CONFLICTOS. Revisa este diff: $DIFF_CONTENT" \
-              '{
-                model: "openai/gpt-4o-mini",
-                max_tokens: 200,
-                temperature: 0.1,
-                messages: [
-                  {role: "system", content: $sys},
-                  {role: "user", content: $usr}
-                ]
-              }')")
+          git fetch --quiet origin "$BASE"
+          # merge-tree --write-tree sale con 1 si la fusión tiene conflictos (no toca el árbol de trabajo).
+          if git merge-tree --write-tree --name-only HEAD "origin/$BASE" > merge_tree.txt; then
+            echo "conflictos=no" >> "$GITHUB_OUTPUT"
+            echo "CONFLICTOS=Sin conflictos de fusión con $BASE." >> "$GITHUB_ENV"
+          else
+            echo "conflictos=si" >> "$GITHUB_OUTPUT"
+            # Tras la primera línea (id del árbol) vienen los archivos en conflicto.
+            ARCHIVOS=$(sed -n '2,/^$/p' merge_tree.txt | sed '/^$/d' | paste -sd ',' - | sed 's/,/, /g')
+            echo "CONFLICTOS=¡ALERTA! Conflictos de fusión con $BASE en: $ARCHIVOS" >> "$GITHUB_ENV"
+            echo "::error::Conflictos de fusión con $BASE en: $ARCHIVOS"
+          fi
+          git diff "origin/$BASE...HEAD" -- ':!package-lock.json' ':!pnpm-lock.yaml' ':!composer.lock' ':!*.lock' \
+            | head -c "$LIMITE_DIFF" | iconv -f utf-8 -t utf-8 -c > pr_diff.txt
+          echo "Diff enviado al modelo: $(wc -c < pr_diff.txt) bytes"
 
-          REVIEW=$(echo "$RESPONSE" | jq -r '.choices[0].message.content // .error.message // "Error sin respuesta de API"')
-          
-          gh pr comment ${{ github.event.pull_request.number }} --body "### 🤖 Diagnóstico Pre-Merge (200 tokens)
-          $REVIEW"
+      - name: Diagnóstico con IA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Cuerpo del pedido armado en un archivo con jq (el diff nunca pasa por la línea de comandos).
+          jq -n \
+            --arg modelo "$MODELO" \
+            --argjson max "$MAX_TOKENS" \
+            --rawfile sys .github/agents/pr_guardian.md \
+            --arg estado "$CONFLICTOS" \
+            --rawfile diff pr_diff.txt \
+            '{
+              model: $modelo,
+              max_tokens: $max,
+              temperature: 0.1,
+              messages: [
+                {role: "system", content: $sys},
+                {role: "user", content: ("Estado Git: " + $estado + "\n\nRevisa este diff:\n" + $diff)}
+              ]
+            }' > pedido.json
+
+          CODIGO=$(curl -sS -o respuesta.json -w '%{http_code}' -X POST \
+            "https://models.github.ai/inference/chat/completions" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            --data @pedido.json) || CODIGO="sin conexión"
+
+          if [ "$CODIGO" = "200" ] && REVISION=$(jq -er '.choices[0].message.content' respuesta.json 2>/dev/null); then
+            TITULO="### 🤖 Diagnóstico Pre-Merge"
+          else
+            # Se muestra lo que respondió la API para poder corregirlo (la respuesta no contiene el token).
+            echo "::warning::La API de GitHub Models no dio una revisión (HTTP $CODIGO)."
+            echo "Respuesta (primeros 1000 bytes):"
+            head -c 1000 respuesta.json 2>/dev/null || true
+            echo
+            MENSAJE=$(jq -r '.error.message // .message // empty' respuesta.json 2>/dev/null || true)
+            TITULO="### 🤖 Diagnóstico Pre-Merge (no disponible)"
+            REVISION="No se pudo obtener la revisión con IA (HTTP $CODIGO${MENSAJE:+: $MENSAJE}). Ver el log del workflow."
+          fi
+
+          printf '%s\n\n**Git:** %s\n\n%s\n' "$TITULO" "$CONFLICTOS" "$REVISION" > comentario.md
+          gh pr comment "$PR" --body-file comentario.md
+
+      - name: Fallar si hay conflictos
+        if: steps.git_check.outputs.conflictos == 'si'
+        run: |
+          echo "El PR tiene conflictos con ${{ github.base_ref }}: resuélvelos antes de fusionar."
+          exit 1
