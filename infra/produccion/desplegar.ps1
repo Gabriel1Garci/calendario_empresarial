@@ -25,6 +25,14 @@ function Assert-Exito([string]$queFallo) {
 
 Push-Location $raiz
 try {
+    Write-Host '==> 0/5 Revisando que se despliegue desde main limpio y al día...' -ForegroundColor Cyan
+    $rama = git rev-parse --abbrev-ref HEAD
+    if ($rama -ne 'main') { throw "Solo se despliega desde main (estás en '$rama'). Fusiona tu PR primero." }
+    if (git status --porcelain) { throw 'Hay cambios sin commit: lo que se despliega debe estar guardado en git.' }
+    git fetch --quiet origin main
+    Assert-Exito 'no se pudo consultar GitHub'
+    if ((git rev-parse HEAD) -ne (git rev-parse origin/main)) { throw 'Tu main no está igual a GitHub: haz git pull (o git push) primero.' }
+
     if (-not $SinCompilar) {
         Write-Host '==> 1/5 Compilando la API (Rust)...' -ForegroundColor Cyan
         docker build -t gestio-api:latest ./api
@@ -58,6 +66,14 @@ try {
     Start-Sleep -Seconds 5
     curl.exe -fsS "https://$dominio/api/salud"
     Assert-Exito 'la app no responde en /api/salud'
+
+    # Etiqueta: deja anotado en git qué versión quedó publicada (git tag -l "despliegue-*" las lista).
+    $etiqueta = 'despliegue-' + (Get-Date -Format 'yyyy-MM-dd-HHmm')
+    git tag -a $etiqueta -m "Desplegado en https://$dominio"
+    Assert-Exito 'no se pudo crear la etiqueta'
+    git push --quiet origin $etiqueta
+    Assert-Exito 'no se pudo subir la etiqueta'
+    Write-Host "Etiqueta: $etiqueta" -ForegroundColor Green
     Write-Host ''
     Write-Host "Listo: https://$dominio" -ForegroundColor Green
 }
