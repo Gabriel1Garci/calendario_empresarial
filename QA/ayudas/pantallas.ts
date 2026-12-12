@@ -939,6 +939,8 @@ abstract class CuadriculaDelCalendario {
   protected abstract retroceder(): Promise<void>;
   /** Espera el título que muestra la pantalla para ese mes (así se sabe que terminó de cambiar). */
   protected abstract esperarTituloDelMes(fecha: Date): Promise<void>;
+  /** Cómo muestra esta pantalla el detalle de un día (a 1280 px, el ancho de QA): al lado como panel o en un diálogo. */
+  protected abstract readonly modoDetalle: ModoDelDetalle;
 
   /** Pulsa Siguiente o Anterior (los botones, no la URL) hasta llegar al mes de `fecha`. */
   async irAlMes(fecha: Date) {
@@ -964,19 +966,26 @@ abstract class CuadriculaDelCalendario {
   async abrirDia(fecha: Date): Promise<DetalleDelDia> {
     await this.irAlMes(fecha);
     await this.boton(fecha, '').click();
-    const detalle = new DetalleDelDia(this.pagina);
+    const detalle = new DetalleDelDia(this.pagina, this.modoDetalle);
+    await detalle.esperarModo();
     await detalle.esperarTitulo(fecha);
     return detalle;
   }
 }
 
+/** Cómo se muestra el detalle de un día: panel fijo a la derecha o diálogo. */
+type ModoDelDetalle = 'panel' | 'dialogo';
+
 /**
  * La lista completa de quién está fuera un día. Según el ancho disponible la web la muestra como panel fijo a la
- * derecha (grupo "Detalle del día", sin botón Cerrar) o como diálogo (con Cerrar). A 1280 px: panel en la pantalla
- * Calendario y diálogo en la tarjeta de Mi portal.
+ * derecha (grupo "Detalle del día", sin botón Cerrar) o como diálogo (con Cerrar). Cada pantalla declara el modo
+ * que espera (a 1280 px: panel en la pantalla Calendario, diálogo en la tarjeta de Mi portal) y aquí se comprueba.
  */
 export class DetalleDelDia {
-  constructor(private readonly pagina: Page) {}
+  constructor(
+    private readonly pagina: Page,
+    private readonly modo: ModoDelDetalle,
+  ) {}
 
   private get dialogo() {
     return this.pagina.getByRole('alertdialog');
@@ -986,14 +995,15 @@ export class DetalleDelDia {
     return this.pagina.getByRole('group', { name: 'Detalle del día' });
   }
 
-  /** El contenedor que haya: el diálogo o el panel. */
+  /** El contenedor del modo esperado. */
   private get raiz() {
-    return this.dialogo.or(this.panel);
+    return this.modo === 'panel' ? this.panel : this.dialogo;
   }
 
-  /** Verdadero si el detalle se abrió como diálogo (no como panel). */
-  async esDialogo() {
-    return (await this.dialogo.count()) > 0;
+  /** Comprueba que el detalle apareció en el modo esperado (y no en el otro). */
+  async esperarModo() {
+    await expect(this.raiz).toBeVisible();
+    if (this.modo === 'panel') await expect(this.dialogo).toHaveCount(0);
   }
 
   async esperarTitulo(fecha: Date) {
@@ -1008,22 +1018,18 @@ export class DetalleDelDia {
     await expect(this.raiz.getByText(contenido).or(this.raiz.getByLabel(contenido))).toHaveCount(0);
   }
 
-  /** Cierra el diálogo; el panel no se cierra, así que no hace nada. */
+  /** Cierra el diálogo. El panel no tiene Cerrar: su modo ya se comprobó al abrirlo. */
   async cerrar() {
-    if (!(await this.esDialogo())) return;
+    if (this.modo === 'panel') return;
     await this.dialogo.getByRole('button', { name: 'Cerrar' }).click();
-    await expect(this.dialogo).toHaveCount(0);
-  }
-
-  /** Comprueba que el detalle está como panel al lado y no como diálogo. */
-  async esperarComoPanel() {
-    await expect(this.panel).toBeVisible();
     await expect(this.dialogo).toHaveCount(0);
   }
 }
 
 /** Pantalla Calendario (menú "Calendario"): mes y semana, y para RRHH y Gerencia el filtro de departamento. */
 export class PantallaCalendario extends CuadriculaDelCalendario {
+  protected readonly modoDetalle = 'panel';
+
   protected async avanzar() {
     await this.pagina.getByRole('button', { name: 'Siguiente', exact: true }).click();
   }
@@ -1065,6 +1071,9 @@ export class PantallaCalendario extends CuadriculaDelCalendario {
 
 /** Tarjeta "Disponibilidad de equipo" de Mi portal (Inicio): el mes de la persona, sin filtro ni semana. */
 export class TarjetaDisponibilidad extends CuadriculaDelCalendario {
+  /** A 1280 px la columna derecha de Inicio no alcanza para el panel: abre el diálogo. */
+  protected readonly modoDetalle = 'dialogo';
+
   protected async avanzar() {
     await this.pagina.getByRole('button', { name: 'Mes siguiente' }).click();
   }

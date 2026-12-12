@@ -149,12 +149,13 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
   });
 
   test('el detalle del día se ve al lado en la pantalla Calendario', async () => {
+    // Reutiliza la pantalla Calendario de Darío tal como la dejó la prueba anterior (la suite es serial); abrirDia
+    // navega al mes del día por sí sola, así que no depende del mes que haya quedado visible.
     const dario = pantallaDe('dario');
     const detalle = await dario.abrirDia(diaDelPermiso);
     // A 1280 px la pantalla Calendario tiene lugar para el panel: muestra quién está fuera y no abre ningún diálogo.
     await detalle.esperarTexto(nombreCamila);
     await detalle.esperarTexto(nombreElena);
-    await detalle.esperarComoPanel();
   });
 
   test('el motivo no viaja en la respuesta de la API para el compañero, pero sí para Silvia y RRHH', async () => {
@@ -297,6 +298,10 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     await tarjeta.esperarDia(diaDelPermiso, '2 personas fuera');
     await tarjeta.esperarDia(sabado, '1 persona fuera');
     await capturar(pagina('dario'), 'mi-portal');
+    // En Inicio, a 1280 px, tocar un día abre el diálogo (no el panel).
+    const detalleDeInicio = await tarjeta.abrirDia(diaDelPermiso);
+    await detalleDeInicio.esperarTexto(nombreElena);
+    await detalleDeInicio.cerrar();
 
     await tarjeta.verCalendarioCompleto();
     await expect(pagina('dario')).toHaveURL(/\/calendario$/);
