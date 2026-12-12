@@ -960,22 +960,40 @@ abstract class CuadriculaDelCalendario {
     await expect(this.boton(fecha, resto)).toBeVisible();
   }
 
-  /** Abre el diálogo del día y espera a que muestre su título ("2 de marzo de 2027"). */
-  async abrirDia(fecha: Date): Promise<DialogoDelDia> {
+  /** Abre el detalle del día (panel o diálogo) y espera a que muestre su título ("2 de marzo de 2027"). */
+  async abrirDia(fecha: Date): Promise<DetalleDelDia> {
     await this.irAlMes(fecha);
     await this.boton(fecha, '').click();
-    const dialogo = new DialogoDelDia(this.pagina);
-    await dialogo.esperarTitulo(fecha);
-    return dialogo;
+    const detalle = new DetalleDelDia(this.pagina);
+    await detalle.esperarTitulo(fecha);
+    return detalle;
   }
 }
 
-/** El diálogo con la lista completa de quién está fuera un día. */
-export class DialogoDelDia {
+/**
+ * La lista completa de quién está fuera un día. Según el ancho disponible la web la muestra como panel fijo a la
+ * derecha (grupo "Detalle del día", sin botón Cerrar) o como diálogo (con Cerrar). A 1280 px: panel en la pantalla
+ * Calendario y diálogo en la tarjeta de Mi portal.
+ */
+export class DetalleDelDia {
   constructor(private readonly pagina: Page) {}
 
   private get dialogo() {
     return this.pagina.getByRole('alertdialog');
+  }
+
+  private get panel() {
+    return this.pagina.getByRole('group', { name: 'Detalle del día' });
+  }
+
+  /** El contenedor que haya: el diálogo o el panel. */
+  private get raiz() {
+    return this.dialogo.or(this.panel);
+  }
+
+  /** Verdadero si el detalle se abrió como diálogo (no como panel). */
+  async esDialogo() {
+    return (await this.dialogo.count()) > 0;
   }
 
   async esperarTitulo(fecha: Date) {
@@ -983,15 +1001,23 @@ export class DialogoDelDia {
   }
 
   async esperarTexto(contenido: string | RegExp) {
-    await expect(this.dialogo.getByText(contenido).or(this.dialogo.getByLabel(contenido)).first()).toBeVisible();
+    await expect(this.raiz.getByText(contenido).or(this.raiz.getByLabel(contenido)).first()).toBeVisible();
   }
 
   async esperarSinTexto(contenido: string | RegExp) {
-    await expect(this.dialogo.getByText(contenido).or(this.dialogo.getByLabel(contenido))).toHaveCount(0);
+    await expect(this.raiz.getByText(contenido).or(this.raiz.getByLabel(contenido))).toHaveCount(0);
   }
 
+  /** Cierra el diálogo; el panel no se cierra, así que no hace nada. */
   async cerrar() {
+    if (!(await this.esDialogo())) return;
     await this.dialogo.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(this.dialogo).toHaveCount(0);
+  }
+
+  /** Comprueba que el detalle está como panel al lado y no como diálogo. */
+  async esperarComoPanel() {
+    await expect(this.panel).toBeVisible();
     await expect(this.dialogo).toHaveCount(0);
   }
 }
