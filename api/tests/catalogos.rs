@@ -225,3 +225,36 @@ async fn recargos_iguales_con_otra_escala_no_auditan(pool: MySqlPool) {
         .unwrap();
     assert_eq!(total, 0);
 }
+
+// ---------- Nombre de la empresa (público) ----------
+
+#[sqlx::test]
+async fn empresa_sin_sesion_da_nombre_de_fabrica(pool: MySqlPool) {
+    let app = app_de_prueba(pool).await;
+    let (estado, _, json) = pedir(&app, "GET", "/api/empresa", None, None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json, json!({"nombre": "Gestio Libre S.A."}));
+}
+
+#[sqlx::test]
+async fn empresa_da_el_nombre_que_guarda_rrhh(pool: MySqlPool) {
+    let app = app_de_prueba(pool.clone()).await;
+    let rrhh = sesion_de(&pool, &app, "rrhh@empresa.com", Rol::Rrhh).await;
+    let (estado, _, mut parametros) = pedir(&app, "GET", "/api/catalogos/planilla", Some(&rrhh), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    parametros["empresa_nombre"] = json!("  Comercial Istmo S.A.  ");
+    let (estado, _, _) = pedir(&app, "PUT", "/api/catalogos/planilla", Some(&rrhh), Some(parametros)).await;
+    assert_eq!(estado, StatusCode::OK);
+
+    let (estado, _, json) = pedir(&app, "GET", "/api/empresa", None, None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json, json!({"nombre": "Comercial Istmo S.A."}));
+}
+
+#[sqlx::test]
+async fn empresa_con_cookie_vencida_responde_igual(pool: MySqlPool) {
+    let app = app_de_prueba(pool).await;
+    let (estado, _, json) = pedir(&app, "GET", "/api/empresa", Some("gl_sesion=token-que-no-existe"), None).await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(json["nombre"], "Gestio Libre S.A.");
+}

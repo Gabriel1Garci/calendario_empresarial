@@ -9,12 +9,23 @@ import { type Locator, type Page } from '@playwright/test';
  * `dentroDe` limita la búsqueda (por ejemplo a un diálogo) cuando otro elemento comparte la etiqueta.
  */
 export async function escribirEnCampo(pagina: Page, etiqueta: string, texto: string, dentroDe?: Locator): Promise<void> {
-  await (dentroDe ?? pagina).getByLabel(etiqueta, { exact: true }).click();
+  const campo = (dentroDe ?? pagina).getByLabel(etiqueta, { exact: true });
   // Sin esperar a que el foco sea de ESE campo, Flutter pierde las primeras letras tecleadas.
-  await pagina.waitForFunction(
-    (nombre) => (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) && document.activeElement.getAttribute('aria-label') === nombre,
-    etiqueta,
-  );
+  // Si el campo estaba fuera de la vista, el primer clic lo desplaza pero puede caer en el campo
+  // que ocupaba ese lugar antes (Flutter aún no movió su capa de accesibilidad): se vuelve a hacer clic.
+  for (let intento = 1; ; intento++) {
+    await campo.click();
+    try {
+      await pagina.waitForFunction(
+        (nombre) => (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) && document.activeElement.getAttribute('aria-label') === nombre,
+        etiqueta,
+        { timeout: 3000 },
+      );
+      break;
+    } catch (error) {
+      if (intento === 3) throw error;
+    }
+  }
   // Hasta 3 intentos: si el campo no quedó exactamente igual, se borra y se vuelve a teclear.
   for (let intento = 1; intento <= 3; intento++) {
     await pagina.keyboard.press('Control+A');

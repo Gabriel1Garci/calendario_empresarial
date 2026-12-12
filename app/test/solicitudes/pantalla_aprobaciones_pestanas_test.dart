@@ -63,6 +63,8 @@ class RedAprobaciones {
 
   MockClient get cliente => MockClient((peticion) async {
     final ruta = peticion.url.path;
+    // El nombre de la empresa lo pide la barra; no forma parte de lo que estas pruebas observan.
+    if (ruta == '/api/empresa') return respuestaJson({'nombre': 'Gestio Libre S.A.'});
     registro.add('${peticion.method} $ruta');
     switch (ruta) {
       case '/api/auth/yo':

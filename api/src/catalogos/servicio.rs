@@ -5,7 +5,7 @@ use rust_decimal::Decimal;
 use serde_json::{Map, Value};
 
 use crate::auditoria;
-use crate::catalogos::modelo::{DatosMotivo, DatosTipoPermiso, MotivoIncidencia, TipoPermiso};
+use crate::catalogos::modelo::{DatosEmpresa, DatosMotivo, DatosTipoPermiso, MotivoIncidencia, TipoPermiso};
 use crate::catalogos::recargos::validar_configuracion_recargos;
 use crate::catalogos::repo;
 use crate::error::ErrorApi;
@@ -185,6 +185,12 @@ pub async fn guardar_recargos(
 }
 
 // ---------- Parámetros de la planilla ----------
+
+/// Devuelve el nombre de la empresa (de los parámetros de planilla), sin espacios sobrantes; puede ser vacío.
+pub async fn leer_datos_empresa(estado: &EstadoApp) -> Result<DatosEmpresa, ErrorApi> {
+    let configuracion = planilla_repo::leer_configuracion(&estado.pool).await?;
+    Ok(DatosEmpresa { nombre: configuracion.empresa_nombre.trim().to_string() })
+}
 
 /// Devuelve los parámetros de la planilla vigentes (los de fábrica si RRHH nunca los cambió).
 pub async fn leer_parametros_planilla(estado: &EstadoApp) -> Result<ConfiguracionPlanilla, ErrorApi> {

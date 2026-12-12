@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'empresa/nombre_empresa.dart';
 import 'navegacion/rutas.dart';
 import 'tema/tema.dart';
 
@@ -24,6 +25,7 @@ class AplicacionGestio extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return MaterialApp.router(title: 'Gestio Libre', theme: temaGestio(), routerConfig: ref.watch(rutasProvider));
+    final nombreEmpresa = ref.watch(nombreEmpresaProvider).value ?? nombreEmpresaDeRespaldo;
+    return MaterialApp.router(title: nombreEmpresa, theme: temaGestio(), routerConfig: ref.watch(rutasProvider));
   }
 }

@@ -41,3 +41,9 @@ pub struct DatosMotivo {
     #[serde(default = "verdadero")]
     pub activo: bool,
 }
+
+/// Lo único que se publica de la empresa sin sesión: el nombre que se muestra en la barra de la web.
+#[derive(Debug, Clone, Serialize)]
+pub struct DatosEmpresa {
+    pub nombre: String,
+}

@@ -7,7 +7,7 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 
 use crate::auth::middleware::{exigir_rol, ip_cliente, UsuarioActual};
-use crate::catalogos::modelo::{DatosMotivo, DatosTipoPermiso, MotivoIncidencia, TipoPermiso};
+use crate::catalogos::modelo::{DatosEmpresa, DatosMotivo, DatosTipoPermiso, MotivoIncidencia, TipoPermiso};
 use crate::catalogos::servicio;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
@@ -24,7 +24,14 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/api/catalogos/motivos", get(listar_motivos).post(crear_motivo))
         .route("/api/catalogos/motivos/{id}", put(editar_motivo))
         .route("/api/catalogos/recargos", get(leer_recargos).put(guardar_recargos))
+        .route("/api/empresa", get(leer_datos_empresa))
         .route("/api/catalogos/planilla", get(leer_parametros_planilla).put(guardar_parametros_planilla))
+}
+
+/// Nombre de la empresa para la barra de la web. Público: no pide `UsuarioActual`, así que responde igual
+/// sin sesión o con una cookie vencida.
+async fn leer_datos_empresa(State(estado): State<EstadoApp>) -> Result<Json<DatosEmpresa>, ErrorApi> {
+    Ok(Json(servicio::leer_datos_empresa(&estado).await?))
 }
 
 /// Indica si la sesión es de RRHH (los demás roles solo ven los registros activos).
