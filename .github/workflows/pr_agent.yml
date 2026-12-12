@@ -3,6 +3,7 @@ name: Agente Revisor de PR y Conflictos
 # Revisa cada PR en dos partes:
 #   1. Conflictos con la rama base (determinista, con git). Si hay conflictos, el check falla.
 #   2. Diagnóstico corto con IA (GitHub Models), con el prompt de .github/agents/pr_guardian.md.
+#      OJO: GitHub retiró GitHub Models en julio de 2026; hasta cambiar de proveedor, esta parte solo avisa.
 #      Si la API de IA falla (caída, límite de uso, respuesta rara), se avisa en el log y en un
 #      comentario, pero el check NO falla: un problema del servicio de IA no es un problema del código.
 
@@ -91,6 +92,10 @@ jobs:
             head -c 1000 respuesta.json 2>/dev/null || true
             echo
             MENSAJE=$(jq -r '.error.message // .message // empty' respuesta.json 2>/dev/null || true)
+            # GitHub retiró GitHub Models (julio de 2026): desde entonces la dirección responde "OK" en texto plano.
+            if [ "$(head -c 10 respuesta.json 2>/dev/null)" = "OK" ]; then
+              MENSAJE="GitHub Models fue retirado por GitHub (julio de 2026); hace falta otro proveedor de IA"
+            fi
             TITULO="### 🤖 Diagnóstico Pre-Merge (no disponible)"
             REVISION="No se pudo obtener la revisión con IA (HTTP $CODIGO${MENSAJE:+: $MENSAJE}). Ver el log del workflow."
           fi
