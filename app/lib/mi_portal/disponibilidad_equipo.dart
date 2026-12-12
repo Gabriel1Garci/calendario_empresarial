@@ -35,15 +35,15 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
   /// Primer día del mes visible.
   late DateTime _mes = DateTime(_hoy.year, _hoy.month, 1);
 
+  /// Día que muestra el panel de detalle; al abrir es hoy.
+  late DateTime? _elegido = _hoy;
+
   @override
   void initState() {
     super.initState();
     final dias = diasDelMes(_mes);
     refrescarSiYaEstabaEnMemoria(ref, claveDeCalendario(dias.first, dias.last), sigueMontada: () => mounted);
   }
-
-  /// Día que muestra el panel de detalle; al abrir es hoy.
-  late DateTime? _elegido = _hoy;
 
   void _anterior() => setState(() => _mes = mesAnterior(_mes));
 

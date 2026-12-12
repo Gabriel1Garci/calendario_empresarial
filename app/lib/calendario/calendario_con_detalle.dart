@@ -88,6 +88,7 @@ class _PanelDetalle extends StatelessWidget {
       label: 'Detalle del día',
       explicitChildNodes: true,
       child: ConstrainedBox(
+        key: const ValueKey('panel-detalle-dia'),
         constraints: const BoxConstraints(maxHeight: altoMaximoPanel),
         child: DecoratedBox(
           decoration: BoxDecoration(

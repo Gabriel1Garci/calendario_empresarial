@@ -109,15 +109,16 @@ void main() {
 
     await _tocar(tester, _dia(2));
 
-    final panel = find.descendant(of: find.byType(CalendarioConDetalle), matching: find.byType(DecoratedBox)).last;
+    final panel = find.byKey(const ValueKey('panel-detalle-dia'));
     final alturaPanel = tester.getSize(panel).height;
     final alturaCuadricula = tester.getSize(find.byType(VistaMes)).height;
     expect(alturaPanel, lessThanOrEqualTo(alturaCuadricula));
+    expect(alturaPanel, lessThanOrEqualTo(altoMaximoPanel));
     final ultima = find.text('Persona numero 39');
     await tester.scrollUntilVisible(
       ultima,
       200,
-      scrollable: find.descendant(of: find.byType(CalendarioConDetalle), matching: find.byType(Scrollable)).last,
+      scrollable: find.descendant(of: panel, matching: find.byType(Scrollable)),
     );
     expect(ultima, findsOneWidget);
     expect(tester.takeException(), isNull);
