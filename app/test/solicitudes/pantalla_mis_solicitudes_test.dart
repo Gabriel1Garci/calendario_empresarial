@@ -70,6 +70,8 @@ MockClient _cliente(
   List<String>? cuerpos,
 }) {
   return MockClient((peticion) async {
+    // El nombre de la empresa lo pide la barra; no forma parte de lo que esta prueba observa.
+    if (peticion.url.path == '/api/empresa') return _json({'nombre': 'Gestio Libre S.A.'});
     registro.add('${peticion.method} ${peticion.url.path}');
     switch (peticion.url.path) {
       case '/api/auth/yo':

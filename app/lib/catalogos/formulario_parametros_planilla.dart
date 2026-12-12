@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/cliente_api.dart';
+import '../empresa/nombre_empresa.dart';
 import '../planilla/planilla_api.dart';
 import '../tema/tema.dart';
 import 'porcentajes.dart';
@@ -132,6 +133,8 @@ class _EstadoFormularioParametrosPlanilla extends ConsumerState<FormularioParame
     setState(() => _enviando = true);
     try {
       await ref.read(planillaApiProvider).guardarParametros(_armar());
+      // La barra, el login y la pestaña muestran `empresa_nombre`: se vuelve a pedir sin recargar la página.
+      ref.invalidate(nombreEmpresaProvider);
       if (mounted) setState(() => _aviso = 'Parámetros guardados.');
     } on ErrorApi catch (error) {
       if (mounted) setState(() => _error = error.mensaje);

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/cerrar_sesion.dart';
 import '../auth/sesion.dart';
+import '../empresa/nombre_empresa.dart';
 import '../tema/logo_gestio.dart';
 import '../usuarios/roles.dart';
 
@@ -147,6 +148,9 @@ class DesplegableMenu extends StatelessWidget {
 /// Por debajo de este ancho el menú pasa a un botón desplegable y se oculta el nombre.
 const _anchoMinimoCompleto = 960.0;
 
+/// Ancho máximo del nombre de la empresa en la barra ancha (unos 35 caracteres); más largo se corta con "…".
+const _anchoMaximoNombreEmpresa = 280.0;
+
 class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
   const BarraSuperior({super.key});
 
@@ -158,6 +162,7 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
     final usuario = ref.watch(sesionProvider).value;
     final entradas = entradasMenu(usuario?.rol ?? '');
     final angosto = MediaQuery.sizeOf(context).width < _anchoMinimoCompleto;
+    final nombreEmpresa = ref.watch(nombreEmpresaProvider).value ?? nombreEmpresaDeRespaldo;
     void cerrarSesion() => cerrarSesionAvisandoErrores(context, ref);
 
     return AppBar(
@@ -166,7 +171,11 @@ class BarraSuperior extends ConsumerWidget implements PreferredSizeWidget {
           const LogoGestio(altura: 36),
           if (!angosto) ...[
             const SizedBox(width: 8),
-            const Text('Gestio Libre'),
+            // Un nombre largo se corta con "…"; el tope deja siempre sitio al menú desplazable.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _anchoMaximoNombreEmpresa),
+              child: Text(nombreEmpresa, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
             const SizedBox(width: 24),
             // Con muchas entradas (RRHH) el menú se desplaza en horizontal en vez de desbordar la barra.
             Flexible(
