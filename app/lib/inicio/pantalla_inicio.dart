@@ -1,5 +1,5 @@
 // Widget de presentación: pantalla de inicio con la fecha, el saludo, el rol y, para quien solicita días, Mi portal.
-// Usa el marco común con la barra superior según el rol; el contenido se desplaza si no cabe.
+// Usa el marco común con la barra superior según el rol; el contenido ocupa todo el ancho y se desplaza si no cabe.
 // El botón "Nueva solicitud" va a la derecha del encabezado en pantallas anchas y debajo en las angostas.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,9 +12,6 @@ import '../navegacion/barra_superior.dart';
 import '../tema/tema.dart';
 import '../usuarios/roles.dart';
 import 'fecha_de_hoy.dart';
-
-/// Ancho máximo del contenido para que en pantallas muy anchas no se estire.
-const _anchoMaximo = 1340.0;
 
 /// Desde este ancho el botón se coloca a la derecha del encabezado.
 const _anchoParaBotonAlLado = 700.0;
@@ -33,33 +30,28 @@ class PantallaInicio extends ConsumerWidget {
     return MarcoPantalla(
       cuerpo: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _anchoMaximo),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (solicita)
-                  LayoutBuilder(
-                    builder: (context, restricciones) => restricciones.maxWidth >= _anchoParaBotonAlLado
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(child: encabezado),
-                              const BotonNuevaSolicitud(),
-                            ],
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [encabezado, const SizedBox(height: 16), const BotonNuevaSolicitud()],
-                          ),
-                  )
-                else
-                  encabezado,
-                if (solicita) ...[const SizedBox(height: 32), MiPortal(rol: usuario.rol)],
-              ],
-            ),
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (solicita)
+              LayoutBuilder(
+                builder: (context, restricciones) => restricciones.maxWidth >= _anchoParaBotonAlLado
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(child: encabezado),
+                          const BotonNuevaSolicitud(),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [encabezado, const SizedBox(height: 16), const BotonNuevaSolicitud()],
+                      ),
+              )
+            else
+              encabezado,
+            if (solicita) ...[const SizedBox(height: 32), MiPortal(rol: usuario.rol)],
+          ],
         ),
       ),
     );
