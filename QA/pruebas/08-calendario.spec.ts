@@ -133,19 +133,29 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     await dario.esperarDia(finVacaciones, '1 persona fuera');
     await dario.esperarDia(diaDespues, 'nadie fuera');
 
-    const dialogo = await dario.abrirDia(diaDelPermiso);
-    await dialogo.esperarTexto('2 personas fuera');
-    await dialogo.esperarTexto(nombreCamila);
-    await dialogo.esperarTexto(nombreElena);
-    await dialogo.esperarTexto(permisoVisible);
-    await dialogo.esperarTexto('Vacaciones');
+    const detalle = await dario.abrirDia(diaDelPermiso);
+    await detalle.esperarTexto('2 personas fuera');
+    await detalle.esperarTexto(nombreCamila);
+    await detalle.esperarTexto(nombreElena);
+    await detalle.esperarTexto(permisoVisible);
+    await detalle.esperarTexto('Vacaciones');
     // Con la lista ya cargada, el motivo no está: ni "Motivo:" ni el nombre del tipo de permiso.
-    await dialogo.esperarSinTexto(/Motivo:/);
-    await dialogo.esperarSinTexto(/Incapacidad/);
+    await detalle.esperarSinTexto(/Motivo:/);
+    await detalle.esperarSinTexto(/Incapacidad/);
     // Un solo departamento: no se repite el nombre en cada persona.
-    await dialogo.esperarSinTexto(departamentos.logistica);
+    await detalle.esperarSinTexto(departamentos.logistica);
     await capturar(pagina('dario'), 'dialogo-del-dia');
-    await dialogo.cerrar();
+    await detalle.cerrar();
+  });
+
+  test('el detalle del día se ve al lado en la pantalla Calendario', async () => {
+    // Reutiliza la pantalla Calendario de Darío tal como la dejó la prueba anterior (la suite es serial); abrirDia
+    // navega al mes del día por sí sola, así que no depende del mes que haya quedado visible.
+    const dario = pantallaDe('dario');
+    const detalle = await dario.abrirDia(diaDelPermiso);
+    // A 1280 px la pantalla Calendario tiene lugar para el panel: muestra quién está fuera y no abre ningún diálogo.
+    await detalle.esperarTexto(nombreCamila);
+    await detalle.esperarTexto(nombreElena);
   });
 
   test('el motivo no viaja en la respuesta de la API para el compañero, pero sí para Silvia y RRHH', async () => {
@@ -181,8 +191,8 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
   test('la semana de Darío muestra quiénes están fuera y a qué horas', async () => {
     const dario = pantallaDe('dario');
     // Se toca el primer día (queda como "último día tocado") y se pasa a Semana: se abre la semana de ese día.
-    const dialogo = await dario.abrirDia(diaDelPermiso);
-    await dialogo.cerrar();
+    const detalle = await dario.abrirDia(diaDelPermiso);
+    await detalle.cerrar();
     await dario.verSemana();
     await expect(dario.boton(diaDelPermiso, new RegExp(`2 personas fuera: .*${nombreCamila}, Vacaciones`))).toBeVisible();
     await expect(dario.boton(diaDelPermiso, new RegExp(`2 personas fuera: .*${nombreElena}, Permiso 09:00 – 11:00`))).toBeVisible();
@@ -193,12 +203,12 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     for (const nombre of ['supervisora', 'elena'] as const) {
       const calendarioDePersona = pantallaDe(nombre);
       await calendarioDePersona.abrirDesdeMenu();
-      const dialogo = await calendarioDePersona.abrirDia(diaDelPermiso);
-      await dialogo.esperarTexto('2 personas fuera');
-      await dialogo.esperarTexto(nombreElena);
-      await dialogo.esperarTexto(permisoVisible);
-      await dialogo.esperarTexto('Motivo: Incapacidad CSS');
-      await dialogo.cerrar();
+      const detalle = await calendarioDePersona.abrirDia(diaDelPermiso);
+      await detalle.esperarTexto('2 personas fuera');
+      await detalle.esperarTexto(nombreElena);
+      await detalle.esperarTexto(permisoVisible);
+      await detalle.esperarTexto('Motivo: Incapacidad CSS');
+      await detalle.cerrar();
     }
   });
 
@@ -229,13 +239,13 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     await capturar(pagina('rrhh'), 'calendario-mes-rrhh-empresa');
     await rrhh.esperarDia(sabado, '1 persona fuera');
 
-    const dialogo = await rrhh.abrirDia(diaDelPermiso);
-    await dialogo.esperarTexto(nombreCamila);
-    await dialogo.esperarTexto(nombreElena);
-    await dialogo.esperarTexto('Motivo: Incapacidad CSS');
+    const detalle = await rrhh.abrirDia(diaDelPermiso);
+    await detalle.esperarTexto(nombreCamila);
+    await detalle.esperarTexto(nombreElena);
+    await detalle.esperarTexto('Motivo: Incapacidad CSS');
     // Toda la empresa: cada persona trae su departamento.
-    await dialogo.esperarTexto(departamentos.logistica);
-    await dialogo.cerrar();
+    await detalle.esperarTexto(departamentos.logistica);
+    await detalle.cerrar();
 
     await rrhh.filtrarPorDepartamento(departamentos.soporte);
     await rrhh.esperarDia(diaDelPermiso, 'nadie fuera');
@@ -249,13 +259,13 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     const gerencia = pantallaDe('gerencia');
     await gerencia.abrirDesdeMenu();
     await gerencia.esperarDia(diaDelPermiso, '2 personas fuera');
-    const dialogo = await gerencia.abrirDia(diaDelPermiso);
-    await dialogo.esperarTexto(nombreElena);
-    await dialogo.esperarTexto(permisoVisible);
-    await dialogo.esperarSinTexto(/Motivo:/);
-    await dialogo.esperarSinTexto(/Incapacidad/);
-    await dialogo.esperarTexto(departamentos.logistica);
-    await dialogo.cerrar();
+    const detalle = await gerencia.abrirDia(diaDelPermiso);
+    await detalle.esperarTexto(nombreElena);
+    await detalle.esperarTexto(permisoVisible);
+    await detalle.esperarSinTexto(/Motivo:/);
+    await detalle.esperarSinTexto(/Incapacidad/);
+    await detalle.esperarTexto(departamentos.logistica);
+    await detalle.cerrar();
 
     const inicio = new PantallaInicio(pagina('gerencia'));
     for (const menu of ['Usuarios', 'Mis solicitudes', 'Aprobaciones', 'Organización']) await expect(inicio.menu(menu)).toHaveCount(0);
@@ -288,6 +298,10 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     await tarjeta.esperarDia(diaDelPermiso, '2 personas fuera');
     await tarjeta.esperarDia(sabado, '1 persona fuera');
     await capturar(pagina('dario'), 'mi-portal');
+    // En Inicio, a 1280 px, tocar un día abre el diálogo (no el panel).
+    const detalleDeInicio = await tarjeta.abrirDia(diaDelPermiso);
+    await detalleDeInicio.esperarTexto(nombreElena);
+    await detalleDeInicio.cerrar();
 
     await tarjeta.verCalendarioCompleto();
     await expect(pagina('dario')).toHaveURL(/\/calendario$/);
@@ -325,9 +339,9 @@ test.describe('Calendario: quién está fuera, con privacidad por rol', () => {
     await dario.esperarDia(sabado, 'nadie fuera');
     await dario.esperarDia(domingo, 'nadie fuera');
     await dario.esperarDia(diaDelPermiso, '1 persona fuera');
-    const dialogo = await dario.abrirDia(diaDelPermiso);
-    await dialogo.esperarTexto(nombreElena);
-    await dialogo.esperarSinTexto(nombreCamila);
-    await dialogo.cerrar();
+    const detalle = await dario.abrirDia(diaDelPermiso);
+    await detalle.esperarTexto(nombreElena);
+    await detalle.esperarSinTexto(nombreCamila);
+    await detalle.cerrar();
   });
 });

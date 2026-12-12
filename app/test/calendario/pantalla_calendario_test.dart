@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
+import 'package:app/calendario/vista_semana.dart' show altoMaximoPanelSemana;
 import 'package:app/main.dart';
 import 'package:app/navegacion/rutas.dart';
 
@@ -443,7 +444,7 @@ void main() {
         ),
       ),
     );
-    await abrirCalendario(tester, red, tamano: const Size(1280, 600));
+    await abrirCalendario(tester, red, tamano: const Size(1000, 600));
 
     await _tocar(tester, _dia(2));
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -594,6 +595,43 @@ void main() {
 
     await _tocar(tester, _dia(2));
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('1 persona fuera')), findsOneWidget);
+  });
+
+  testWidgets('en_semana_con_muchas_personas_el_panel_no_pasa_del_alto_de_la_semana', (tester) async {
+    final red = clienteCalendario(
+      'colaborador',
+      alCalendario: (_) async => respuestaHttp(
+        respuestaJson(
+          eventos: [
+            for (var i = 0; i < 40; i++)
+              eventoJson(personaId: i + 1, persona: 'Persona numero $i', fechas: ['2027-03-10']),
+          ],
+        ),
+      ),
+    );
+    await abrirCalendario(tester, red, tamano: const Size(1600, 1000));
+    await _tocar(tester, find.text('Semana'));
+
+    await _tocar(tester, _dia(10));
+
+    final alturaPanel = tester.getSize(find.byKey(const ValueKey('panel-detalle-dia'))).height;
+    expect(alturaPanel, lessThanOrEqualTo(altoMaximoPanelSemana));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('al cambiar de mes el panel invita a elegir un día', (tester) async {
+    final red = clienteCalendario(
+      'colaborador',
+      alCalendario: (_) async => respuestaHttp(respuestaJson(eventos: [eventoJson()])),
+    );
+    await abrirCalendario(tester, red, tamano: const Size(1600, 1000));
+
+    await _tocar(tester, _dia(2));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('2 de marzo de 2027'), findsOneWidget);
+
+    await _tocar(tester, find.text('Siguiente'));
+    expect(find.text('Elige un día para ver quién está fuera.'), findsOneWidget);
   });
 
   testWidgets('sin_desbordes_con_texto_grande_a_360_y_1280_px', (tester) async {

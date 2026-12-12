@@ -7,8 +7,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../tema/tema.dart';
+import 'calendario_con_detalle.dart';
 
-const _anchoMinimo = 700.0;
 const _separacion = 8.0;
 const _encabezados = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
@@ -44,8 +44,8 @@ class _EstadoCuadriculaDias extends State<CuadriculaDias> {
   final _controlador = ScrollController();
 
   // Medidas de la última construcción, para centrar la columna cuando ya hay desplazamiento posible.
-  double _anchoRejilla = _anchoMinimo;
-  double _anchoVisible = _anchoMinimo;
+  double _anchoRejilla = anchoMinimoCuadricula;
+  double _anchoVisible = anchoMinimoCuadricula;
 
   @override
   void initState() {
@@ -95,9 +95,9 @@ class _EstadoCuadriculaDias extends State<CuadriculaDias> {
         .copyWith(color: colorNeutroOscuro, fontWeight: FontWeight.w700);
     return LayoutBuilder(
       builder: (context, restricciones) {
-        final desplazable = restricciones.maxWidth < _anchoMinimo;
+        final desplazable = restricciones.maxWidth < anchoMinimoCuadricula;
         _anchoVisible = restricciones.maxWidth;
-        _anchoRejilla = math.max(restricciones.maxWidth, _anchoMinimo);
+        _anchoRejilla = math.max(restricciones.maxWidth, anchoMinimoCuadricula);
         final rejilla = SingleChildScrollView(
           controller: _controlador,
           scrollDirection: Axis.horizontal,

@@ -166,6 +166,19 @@ void main() {
     expect(find.text('Nueva solicitud'), findsOneWidget);
   });
 
+  testWidgets('el botón principal queda debajo del título', (tester) async {
+    await _abrirPantalla(tester, _cliente([], [_solicitud(7, 'pendiente_supervisor')]));
+    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Mis solicitudes' && w.style != null);
+
+    expect(tester.getTopLeft(find.text('Nueva solicitud')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
+  });
+
+  testWidgets('sin solicitudes muestra el texto vacío', (tester) async {
+    await _abrirPantalla(tester, _cliente([], []));
+
+    expect(find.text('Todavía no tienes solicitudes.'), findsOneWidget);
+  });
+
   testWidgets('pedir_vacaciones_envia_las_fechas_y_recarga', (tester) async {
     final registro = <String>[];
     final cuerpos = <String>[];

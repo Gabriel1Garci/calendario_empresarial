@@ -1,5 +1,6 @@
-// Widget de presentación con estado local (la vista, la fecha y el departamento elegidos): pantalla Calendario.
-// Pide los datos del rango visible a `calendarioDelEquipoProvider` y los pinta con `VistaMes` o `VistaSemana`.
+// Widget de presentación con estado local (la vista, la fecha, el departamento y el día elegido): pantalla Calendario.
+// Pide los datos del rango visible a `calendarioDelEquipoProvider` y los pinta con `VistaMes` o `VistaSemana`,
+// dentro de `CalendarioConDetalle`: en pantalla ancha el detalle del día va al lado; si no cabe, abre un diálogo.
 // Al cambiar de rango el título cambia de inmediato y, mientras llega la respuesta, solo se ve la espera.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,16 +11,12 @@ import '../departamentos/lista_departamentos.dart';
 import '../navegacion/barra_superior.dart';
 import '../usuarios/roles.dart';
 import 'calendario_del_equipo.dart';
-import 'calendario_api.dart';
+import 'calendario_con_detalle.dart';
 import 'cuerpo_calendario.dart';
-import 'dialogo_dia.dart';
 import 'encabezado_calendario.dart';
 import 'fechas_calendario.dart';
 import 'vista_mes.dart';
 import 'vista_semana.dart';
-
-/// Ancho máximo del contenido para que en pantallas muy anchas no se estire.
-const _anchoMaximo = 1340.0;
 
 /// Por debajo de este ancho el relleno de la tarjeta baja de 32 a 24.
 const _anchoMovil = 700.0;
@@ -44,8 +41,9 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
   /// Día de referencia: el mes visible es el suyo y la semana visible es la que lo contiene.
   late DateTime _fecha = _hoy;
 
-  /// Último día que se tocó en la cuadrícula; decide qué semana se abre al pasar de Mes a Semana.
-  DateTime? _elegido;
+  /// Último día que se tocó en la cuadrícula (al abrir, hoy): lo muestra el panel y decide qué semana se abre
+  /// al pasar de Mes a Semana.
+  late DateTime? _elegido = _hoy;
 
   /// `null` es toda la empresa (solo RRHH y Gerencia pueden elegir otro).
   int? _departamentoId;
@@ -74,7 +72,7 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
 
   void _irAHoy() => setState(() {
     _fecha = _hoy;
-    _elegido = null;
+    _elegido = _hoy;
   });
 
   /// De Mes a Semana: la semana del día elegido, si no la de hoy (si caen en el mes visible) o la primera del mes.
@@ -92,12 +90,12 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
     _modo = nuevo;
   });
 
-  Future<void> _abrirDia(DateTime dia, CalendarioEquipo calendario) {
-    _elegido = dia;
-    return showDialog<void>(
-      context: context,
-      builder: (_) => DialogoDia(dia: dia, calendario: calendario),
-    );
+  void _elegirDia(DateTime dia) => setState(() => _elegido = dia);
+
+  /// El día elegido solo vale si está entre los días que se ven; si no, el panel invita a elegir uno.
+  DateTime? get _elegidoVisible {
+    final dias = _modo == _Modo.mes ? diasDelMes(_fecha) : diasDeLaSemana(_fecha);
+    return dias.contains(_elegido) ? _elegido : null;
   }
 
   @override
@@ -109,56 +107,59 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
     return MarcoPantalla(
       cuerpo: SingleChildScrollView(
         padding: EdgeInsets.all(angosto ? 16 : 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _anchoMaximo),
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: EdgeInsets.all(angosto ? 24 : 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    EncabezadoCalendario(
-                      titulo: 'Calendario',
-                      textoAuxiliar: 'Quién está fuera y cuándo',
-                      conDiaLleno: _departamentoId != null || !veTodaLaEmpresa,
-                    ),
-                    const SizedBox(height: 24),
-                    _Barra(
-                      titulo: _modo == _Modo.mes ? tituloDeMes(_fecha) : tituloDeSemana(_fecha),
-                      semana: _modo == _Modo.semana,
-                      alAnterior: _anterior,
-                      alSiguiente: _siguiente,
-                      alHoy: _irAHoy,
-                      alCambiarModo: (semana) => _cambiarModo(semana ? _Modo.semana : _Modo.mes),
-                      filtro: veTodaLaEmpresa
-                          ? _FiltroDepartamento(
-                              elegido: _departamentoId,
-                              alCambiar: (id) => setState(() => _departamentoId = id),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    CuerpoCalendario(
-                      clave: clave,
-                      construir: (calendario) => _modo == _Modo.mes
-                          ? VistaMes(
-                              mes: _fecha,
-                              calendario: calendario,
-                              hoy: _hoy,
-                              alElegirDia: (dia) => _abrirDia(dia, calendario),
-                            )
-                          : VistaSemana(
-                              dia: _fecha,
-                              calendario: calendario,
-                              hoy: _hoy,
-                              alElegirDia: (dia) => _abrirDia(dia, calendario),
-                            ),
-                    ),
-                  ],
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: EdgeInsets.all(angosto ? 24 : 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                EncabezadoCalendario(
+                  titulo: 'Calendario',
+                  textoAuxiliar: 'Quién está fuera y cuándo',
+                  conDiaLleno: _departamentoId != null || !veTodaLaEmpresa,
                 ),
-              ),
+                const SizedBox(height: 24),
+                _Barra(
+                  titulo: _modo == _Modo.mes ? tituloDeMes(_fecha) : tituloDeSemana(_fecha),
+                  semana: _modo == _Modo.semana,
+                  alAnterior: _anterior,
+                  alSiguiente: _siguiente,
+                  alHoy: _irAHoy,
+                  alCambiarModo: (semana) => _cambiarModo(semana ? _Modo.semana : _Modo.mes),
+                  filtro: veTodaLaEmpresa
+                      ? _FiltroDepartamento(
+                          elegido: _departamentoId,
+                          alCambiar: (id) => setState(() => _departamentoId = id),
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                CuerpoCalendario(
+                  clave: clave,
+                  construir: (calendario) => CalendarioConDetalle(
+                    calendario: calendario,
+                    diaElegido: _elegidoVisible,
+                    alElegirDia: _elegirDia,
+                    altoMaximoPanel: _modo == _Modo.mes ? altoMaximoPanelMes : altoMaximoPanelSemana,
+                    cuadricula: (alElegirDia, diaMarcado) => _modo == _Modo.mes
+                        ? VistaMes(
+                            mes: _fecha,
+                            calendario: calendario,
+                            hoy: _hoy,
+                            alElegirDia: alElegirDia,
+                            diaElegido: diaMarcado,
+                          )
+                        : VistaSemana(
+                            dia: _fecha,
+                            calendario: calendario,
+                            hoy: _hoy,
+                            alElegirDia: alElegirDia,
+                            diaElegido: diaMarcado,
+                          ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

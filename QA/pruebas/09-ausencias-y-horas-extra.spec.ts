@@ -268,12 +268,12 @@ test.describe('Ausencias, tardanzas y horas extra: registro, validación y priva
   test('Paola ve en el calendario "Mi ausencia" y el diálogo del día con su motivo', async () => {
     const paola = calendarioDe('paola');
     await paola.abrirDesdeMenu();
-    const dialogo = await paola.abrirDia(diaDeAusencia);
-    await dialogo.esperarTexto(nombrePaola);
-    await dialogo.esperarTexto('Ausencia');
-    await dialogo.esperarTexto(`Motivo: ${motivoDeLaAusencia}`);
+    const detalle = await paola.abrirDia(diaDeAusencia);
+    await detalle.esperarTexto(nombrePaola);
+    await detalle.esperarTexto('Ausencia');
+    await detalle.esperarTexto(`Motivo: ${motivoDeLaAusencia}`);
     await capturar(pagina('paola'), 'calendario-dialogo-ausencia-propia');
-    await dialogo.cerrar();
+    await detalle.cerrar();
     await paola.verSemana();
     await expect(paola.boton(diaDeAusencia, /1 persona fuera: Mi ausencia/)).toBeVisible();
     await capturar(pagina('paola'), 'calendario-semana-ausencia-propia');
@@ -285,13 +285,13 @@ test.describe('Ausencias, tardanzas y horas extra: registro, validación y priva
     const mauro = calendarioDe('mauro');
     await mauro.abrirDesdeMenu();
     await mauro.esperarDia(diaDeAusencia, '1 persona fuera');
-    const dialogo = await mauro.abrirDia(diaDeAusencia);
-    await dialogo.esperarTexto(nombrePaola);
-    await dialogo.esperarTexto('Ausencia');
-    await dialogo.esperarSinTexto(/Motivo:/);
-    await dialogo.esperarSinTexto(/Cita medica/);
+    const detalle = await mauro.abrirDia(diaDeAusencia);
+    await detalle.esperarTexto(nombrePaola);
+    await detalle.esperarTexto('Ausencia');
+    await detalle.esperarSinTexto(/Motivo:/);
+    await detalle.esperarSinTexto(/Cita medica/);
     await capturar(pagina('mauro'), 'calendario-dialogo-ausencia-companero');
-    await dialogo.cerrar();
+    await detalle.cerrar();
     // El motivo no aparece en ninguna parte de la página (ni como texto ni como etiqueta de accesibilidad).
     await expect(texto(pagina('mauro'), /Cita medica/)).toHaveCount(0);
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../navegacion/barra_superior.dart';
+import '../tema/tabla_desplazable.dart';
 import '../tema/tema.dart';
 import 'departamentos_api.dart';
 import 'dialogo_horario.dart';
@@ -98,36 +99,27 @@ class _Contenido extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Departamentos', style: Theme.of(context).textTheme.headlineSmall),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
-                onPressed: () => _abrirYRecargar(context, ref, const FormularioDepartamento()),
-                child: const Text('Nuevo departamento'),
-              ),
-            ],
+          Text('Departamentos', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+            onPressed: () => _abrirYRecargar(context, ref, const FormularioDepartamento()),
+            child: const Text('Nuevo departamento'),
           ),
           const SizedBox(height: 16),
-          Card(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 28,
-                horizontalMargin: 20,
-                columns: const [
-                  DataColumn(label: Text('Nombre')),
-                  DataColumn(label: Text('Supervisor')),
-                  DataColumn(label: Text('Límite por día')),
-                  DataColumn(label: Text('Límite por hora')),
-                  DataColumn(label: Text('Horario')),
-                  DataColumn(label: Text('Personas')),
-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
-                ],
-                rows: [for (final departamento in departamentos) _fila(context, ref, departamento)],
-              ),
-            ),
+          TablaDesplazable(
+            alturaMinima: alturaMinimaTabla,
+            textoSinFilas: 'Todavía no hay departamentos.',
+            columnas: const [
+              DataColumn(label: Text('Nombre')),
+              DataColumn(label: Text('Supervisor')),
+              DataColumn(label: Text('Límite por día')),
+              DataColumn(label: Text('Límite por hora')),
+              DataColumn(label: Text('Horario')),
+              DataColumn(label: Text('Personas')),
+              DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
+            ],
+            filas: [for (final departamento in departamentos) _fila(context, ref, departamento)],
           ),
         ],
       ),

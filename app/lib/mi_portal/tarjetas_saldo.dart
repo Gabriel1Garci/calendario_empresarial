@@ -1,5 +1,6 @@
 // Widget de presentación: las cuatro tarjetas del saldo (Disponibles, Acumulados, Tomados, En trámite).
-// Ocupan todo el ancho en partes iguales y con la misma altura; Disponibles va destacada con su barra.
+// Ocupan todo el ancho en partes iguales y con la misma altura (cuatro por fila, dos en pantallas angostas o una
+// por fila con `enColumna`); Disponibles va destacada con su barra.
 // Cada tarjeta expone su etiqueta y su número juntos al lector de pantalla ("Disponibles: 8.64 días").
 
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,10 @@ class TarjetasSaldo extends StatelessWidget {
   /// `false` si RRHH aún no registra la fecha de ingreso: no se afirma que acumula días.
   final bool acumula;
 
-  const TarjetasSaldo({super.key, required this.saldo, required this.acumula});
+  /// `true` pone una tarjeta por fila (columna estrecha de Mi portal), con la misma separación.
+  final bool enColumna;
+
+  const TarjetasSaldo({super.key, required this.saldo, required this.acumula, this.enColumna = false});
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +43,7 @@ class TarjetasSaldo extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, restricciones) {
-        final porFila = restricciones.maxWidth >= anchoParaCuatroPorFila ? 4 : 2;
+        final porFila = enColumna ? 1 : (restricciones.maxWidth >= anchoParaCuatroPorFila ? 4 : 2);
         return Column(
           children: [
             for (var inicio = 0; inicio < tarjetas.length; inicio += porFila) ...[
@@ -166,7 +170,10 @@ class _TarjetaSaldo extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 if (conNota)
-                  Text('Acumulas 1 día por cada 11 días.', style: tema.textTheme.bodySmall?.copyWith(color: colorTexto)),
+                  Text(
+                    'Acumulas 1 día por cada 11 días.',
+                    style: tema.textTheme.bodySmall?.copyWith(color: colorTexto),
+                  ),
               ],
             ],
           ),

@@ -43,7 +43,7 @@ void main() {
   });
 
   testWidgets('la_leyenda_se_alinea_al_borde_derecho_de_la_tarjeta', (tester) async {
-    await abrirCalendario(tester, clienteCalendario('colaborador'));
+    await abrirCalendario(tester, clienteCalendario('colaborador'), tamano: const Size(1280, 900));
 
     final encabezado = tester.getRect(find.byType(EncabezadoCalendario));
     final leyenda = tester.getRect(find.byType(Leyenda));

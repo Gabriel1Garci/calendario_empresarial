@@ -21,10 +21,20 @@ class VistaMes extends StatelessWidget {
   final CalendarioEquipo calendario;
   final void Function(DateTime) alElegirDia;
 
+  /// Día que se dibuja con borde (el elegido cuando el detalle está en un panel); `null` si ninguno.
+  final DateTime? diaElegido;
+
   /// Para pruebas; sin él se usa la fecha de hoy.
   final DateTime? hoy;
 
-  const VistaMes({super.key, required this.mes, required this.calendario, required this.alElegirDia, this.hoy});
+  const VistaMes({
+    super.key,
+    required this.mes,
+    required this.calendario,
+    required this.alElegirDia,
+    this.hoy,
+    this.diaElegido,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +54,7 @@ class VistaMes extends StatelessWidget {
         hoy: hoyLocal,
         delMes: dia.month == mes.month,
         maxEventos: _eventosPorCelda,
+        marcado: dia == diaElegido,
         alElegir: alElegirDia,
       ),
     );

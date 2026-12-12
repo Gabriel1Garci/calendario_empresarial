@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app/auth/sesion.dart';
 import 'package:app/calendario/fechas_calendario.dart';
 import 'package:app/inicio/pantalla_inicio.dart';
+import 'package:app/mi_portal/mi_portal.dart' show anchoColumnaSaldo, anchoDosColumnas;
 
 import '../calendario/apoyo_calendario.dart' show eventoJson, respuestaJson;
 
@@ -100,7 +101,7 @@ MockClient _cliente(
   });
 }
 
-Future<void> _abrir(WidgetTester tester, MockClient red, {Size tamano = const Size(1280, 900)}) async {
+Future<void> _abrir(WidgetTester tester, MockClient red, {Size tamano = const Size(1000, 900)}) async {
   tester.view.physicalSize = tamano;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -251,13 +252,34 @@ void main() {
         for (final etiqueta in ['Disponibles', 'Acumulados', 'Tomados', 'En trámite'])
           tester.getSize(find.ancestor(of: find.text(etiqueta), matching: find.byType(Card)).first).height,
       ];
-      // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo: en cada fila, la misma altura.
-      final porFila = tamano.width >= 800 ? 4 : 2; // el contenido mide el ancho menos 48 de margen
+      // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo; desde `anchoDosColumnas` de
+      // contenido van en columna, de una por fila. En cada fila, la misma altura. El contenido mide el ancho menos 48.
+      final dosColumnas = tamano.width >= anchoDosColumnas + 48;
+      final porFila = dosColumnas ? 1 : (tamano.width >= 800 ? 4 : 2);
       for (var inicio = 0; inicio < 4; inicio += porFila) {
         expect(alturas.sublist(inicio, inicio + porFila).toSet().length, 1, reason: '$tamano');
       }
+      if (dosColumnas) {
+        final tarjeta = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
+        expect(tester.getSize(tarjeta).width, closeTo(anchoColumnaSaldo, 1));
+      }
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('el umbral de dos columnas no deja la cuadrícula por debajo de su mínimo', (tester) async {
+    // El contenido de Inicio mide el ancho de la pantalla menos 48 de margen.
+    await _abrir(tester, _cliente('colaborador'), tamano: Size(anchoDosColumnas + 48, 900));
+    expect(tester.takeException(), isNull);
+    final tarjeta = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
+    expect(tester.getSize(tarjeta).width, closeTo(anchoColumnaSaldo, 1));
+    await tester.pumpWidget(const SizedBox());
+
+    await _abrir(tester, _cliente('colaborador'), tamano: Size(anchoDosColumnas + 47, 900));
+    expect(tester.takeException(), isNull);
+    // Apilado: las tarjetas van cuatro por fila, no en la columna estrecha.
+    expect(tester.getSize(tarjeta).width, lessThan(anchoColumnaSaldo));
+    expect(tester.getTopLeft(find.text('Acumulados')).dy, tester.getTopLeft(find.text('Disponibles')).dy);
   });
 
   testWidgets('la tarjeta destacada dibuja la barra y la nota; sin base no hay barra', (tester) async {
@@ -270,6 +292,51 @@ void main() {
     (sinBase['saldo'] as Map<String, Object?>)['acumulados'] = '0';
     await _abrir(tester, _cliente('colaborador', saldo: sinBase));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('en ancho las tarjetas van en columna a la izquierda del calendario', (tester) async {
+    final historial = [
+      {
+        'id': 1,
+        'dias': '12.5',
+        'motivo': 'Saldo inicial con un motivo bastante largo para comprobar que el texto se ajusta en alto',
+        'registrado_por': 'Ana Prueba',
+        'creado_en': '2027-01-10T15:00:00.000',
+      },
+    ];
+    await _abrir(
+      tester,
+      _cliente(
+        'colaborador',
+        saldo: _saldo(ajustes: '12.5', historial: historial),
+      ),
+      tamano: const Size(1600, 1000),
+    );
+
+    final disponibles = tester.getTopLeft(find.text('Disponibles'));
+    final acumulados = tester.getTopLeft(find.text('Acumulados'));
+    final tomados = tester.getTopLeft(find.text('Tomados'));
+    final enTramite = tester.getTopLeft(find.text('En trámite'));
+    expect([acumulados.dx, tomados.dx, enTramite.dx], everyElement(disponibles.dx));
+    expect(disponibles.dy < acumulados.dy && acumulados.dy < tomados.dy && tomados.dy < enTramite.dy, isTrue);
+    final tarjetaDisponibles = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
+    final bordeDerecho = tester.getTopRight(tarjetaDisponibles).dx;
+    expect(tester.getTopLeft(find.textContaining('Disponibilidad de equipo')).dx, greaterThan(bordeDerecho));
+    // Con ajustes de RRHH en la columna angosta, nada desborda.
+    expect(find.text('Ajustes de saldo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('en ancho Últimas solicitudes va debajo del calendario, a la derecha', (tester) async {
+    await _abrir(tester, _cliente('colaborador', solicitudes: [_solicitud(1)]), tamano: const Size(1600, 1000));
+
+    // Se comparan los bordes de las tarjetas: cada una deja su propio margen interior al título.
+    Offset tarjetaDe(String titulo) =>
+        tester.getTopLeft(find.ancestor(of: find.textContaining(titulo), matching: find.byType(Card)).first);
+    final calendario = tarjetaDe('Disponibilidad de equipo');
+    final ultimas = tarjetaDe('Últimas solicitudes');
+    expect(ultimas.dx, calendario.dx);
+    expect(ultimas.dy, greaterThan(calendario.dy));
   });
 
   testWidgets('portal_muestra_el_mes_del_equipo', (tester) async {
@@ -334,7 +401,10 @@ void main() {
     final enrutador = GoRouter(
       routes: [
         GoRoute(path: '/', builder: (_, _) => const PantallaInicio()),
-        GoRoute(path: '/calendario', builder: (_, _) => const Scaffold(body: Text('Pantalla del calendario'))),
+        GoRoute(
+          path: '/calendario',
+          builder: (_, _) => const Scaffold(body: Text('Pantalla del calendario')),
+        ),
       ],
     );
     addTearDown(enrutador.dispose);
