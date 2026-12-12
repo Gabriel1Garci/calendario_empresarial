@@ -87,8 +87,13 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
                 calendario: calendario,
                 diaElegido: elegidoVisible,
                 alElegirDia: _elegirDia,
-                cuadricula: (alElegirDia) =>
-                    VistaMes(mes: _mes, calendario: calendario, hoy: _hoy, alElegirDia: alElegirDia),
+                cuadricula: (alElegirDia, diaMarcado) => VistaMes(
+                  mes: _mes,
+                  calendario: calendario,
+                  hoy: _hoy,
+                  alElegirDia: alElegirDia,
+                  diaElegido: diaMarcado,
+                ),
               ),
             ),
           ],

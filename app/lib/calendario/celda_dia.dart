@@ -1,5 +1,6 @@
 // Widget de presentación: la celda de un día, compartida por la vista de mes y la de semana.
 // Sin estado: todo sale del `CalendarioEquipo` y del "hoy" que recibe. Cada celda es un botón accesible.
+// El día elegido (`marcado`) lleva un borde del color primario y `selected` en la semántica.
 // El fondo sigue una prioridad fija (ver `_fondoDelDia`); los eventos nunca se atenúan, ni en días no laborables.
 
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +27,9 @@ class CeldaDia extends StatelessWidget {
   /// Segunda línea en cada evento (tipo y horario), como en la semana.
   final bool detallada;
 
+  /// Es el día elegido cuyo detalle se ve en el panel: se dibuja con borde.
+  final bool marcado;
+
   final void Function(DateTime) alElegir;
 
   const CeldaDia({
@@ -37,6 +41,7 @@ class CeldaDia extends StatelessWidget {
     required this.alElegir,
     this.maxEventos,
     this.detallada = false,
+    this.marcado = false,
   });
 
   /// Prioridad: feriado > evento propio > lleno > hoy > no laborable > normal. Los días de otro mes van en blanco.
@@ -121,11 +126,14 @@ class CeldaDia extends StatelessWidget {
     return Semantics(
       key: ValueKey('dia-${fechaParaApi(dia)}'),
       button: true,
+      selected: marcado,
       label: etiquetaDelDia(dia, calendario, detallada: detallada),
       onTap: () => alElegir(dia),
       excludeSemantics: true,
       child: Material(
         color: _fondoDelDia(feriado: feriado, propio: propio, lleno: lleno, laborable: laborable),
+        // Esquinas rectas; el borde va en el contorno de la celda, así no tapa el marcador "HOY".
+        shape: marcado ? const Border.fromBorderSide(BorderSide(color: colorPrimario, width: 2)) : null,
         child: InkWell(
           onTap: () => alElegir(dia),
           child: Padding(

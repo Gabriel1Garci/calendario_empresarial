@@ -141,9 +141,22 @@ class _EstadoPantallaCalendario extends ConsumerState<PantallaCalendario> {
                     calendario: calendario,
                     diaElegido: _elegidoVisible,
                     alElegirDia: _elegirDia,
-                    cuadricula: (alElegirDia) => _modo == _Modo.mes
-                        ? VistaMes(mes: _fecha, calendario: calendario, hoy: _hoy, alElegirDia: alElegirDia)
-                        : VistaSemana(dia: _fecha, calendario: calendario, hoy: _hoy, alElegirDia: alElegirDia),
+                    altoMaximoPanel: _modo == _Modo.mes ? altoMaximoPanelMes : altoMaximoPanelSemana,
+                    cuadricula: (alElegirDia, diaMarcado) => _modo == _Modo.mes
+                        ? VistaMes(
+                            mes: _fecha,
+                            calendario: calendario,
+                            hoy: _hoy,
+                            alElegirDia: alElegirDia,
+                            diaElegido: diaMarcado,
+                          )
+                        : VistaSemana(
+                            dia: _fecha,
+                            calendario: calendario,
+                            hoy: _hoy,
+                            alElegirDia: alElegirDia,
+                            diaElegido: diaMarcado,
+                          ),
                   ),
                 ),
               ],

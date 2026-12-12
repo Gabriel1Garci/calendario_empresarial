@@ -2,7 +2,8 @@
 // Si cabe (cuadrícula de al menos `anchoMinimoCuadricula` + separación + panel) pone el detalle en un panel a la
 // derecha, siempre visible; si no, deja solo la cuadrícula y al tocar un día abre `DialogoDia`.
 // El día elegido y su cambio los maneja quien lo usa; aquí solo se decide cómo se muestra.
-// Alto del panel: máximo fijo de `altoMaximoPanel` con desplazamiento interno, para no estirar la cuadrícula.
+// Alto del panel: máximo `altoMaximoPanel` (lo fija quien lo usa según la cuadrícula) con desplazamiento interno,
+// para no estirar la cuadrícula. Con panel, la cuadrícula recibe el día elegido para marcarlo (`diaMarcado`).
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,8 +16,8 @@ const double anchoPanelDetalle = 320;
 const double anchoMinimoCuadricula = 700;
 const double separacionPanel = 16;
 
-/// Alto máximo del panel; si el detalle es más largo se desplaza por dentro.
-const double altoMaximoPanel = 560;
+/// Alto máximo del panel junto a la vista de mes; si el detalle es más largo se desplaza por dentro.
+const double altoMaximoPanelMes = 560;
 
 class CalendarioConDetalle extends StatelessWidget {
   final CalendarioEquipo calendario;
@@ -27,8 +28,12 @@ class CalendarioConDetalle extends StatelessWidget {
   /// Se llama al tocar un día, con o sin panel, para que quien lo usa recuerde el día elegido.
   final void Function(DateTime dia) alElegirDia;
 
-  /// Construye la cuadrícula (mes o semana) con la función que debe llamar al tocar un día.
-  final Widget Function(void Function(DateTime dia) alElegirDia) cuadricula;
+  /// Alto máximo del panel; conviene que no pase del alto de la cuadrícula (la semana es mucho más baja que el mes).
+  final double altoMaximoPanel;
+
+  /// Construye la cuadrícula (mes o semana) con la función que debe llamar al tocar un día y el día que debe
+  /// marcar (`null` si no hay panel: el diálogo no necesita marca).
+  final Widget Function(void Function(DateTime dia) alElegirDia, DateTime? diaMarcado) cuadricula;
 
   const CalendarioConDetalle({
     super.key,
@@ -36,6 +41,7 @@ class CalendarioConDetalle extends StatelessWidget {
     required this.diaElegido,
     required this.alElegirDia,
     required this.cuadricula,
+    this.altoMaximoPanel = altoMaximoPanelMes,
   });
 
   void _abrirDialogo(BuildContext context, DateTime dia) {
@@ -54,16 +60,16 @@ class CalendarioConDetalle extends StatelessWidget {
           return cuadricula((dia) {
             alElegirDia(dia);
             _abrirDialogo(context, dia);
-          });
+          }, null);
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: cuadricula(alElegirDia)),
+            Expanded(child: cuadricula(alElegirDia, diaElegido)),
             const SizedBox(width: separacionPanel),
             SizedBox(
               width: anchoPanelDetalle,
-              child: _PanelDetalle(dia: diaElegido, calendario: calendario),
+              child: _PanelDetalle(dia: diaElegido, calendario: calendario, altoMaximo: altoMaximoPanel),
             ),
           ],
         );
@@ -76,8 +82,9 @@ class CalendarioConDetalle extends StatelessWidget {
 class _PanelDetalle extends StatelessWidget {
   final DateTime? dia;
   final CalendarioEquipo calendario;
+  final double altoMaximo;
 
-  const _PanelDetalle({required this.dia, required this.calendario});
+  const _PanelDetalle({required this.dia, required this.calendario, required this.altoMaximo});
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +96,7 @@ class _PanelDetalle extends StatelessWidget {
       explicitChildNodes: true,
       child: ConstrainedBox(
         key: const ValueKey('panel-detalle-dia'),
-        constraints: const BoxConstraints(maxHeight: altoMaximoPanel),
+        constraints: BoxConstraints(maxHeight: altoMaximo),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: tema.cardColor,
@@ -103,9 +110,13 @@ class _PanelDetalle extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${diaYMes(elegido)} de ${elegido.year}',
-                        style: tema.textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+                      // liveRegion: el lector de pantalla anuncia la fecha nueva al elegir otro día.
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '${diaYMes(elegido)} de ${elegido.year}',
+                          style: tema.textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Flexible(

@@ -252,13 +252,14 @@ void main() {
         for (final etiqueta in ['Disponibles', 'Acumulados', 'Tomados', 'En trámite'])
           tester.getSize(find.ancestor(of: find.text(etiqueta), matching: find.byType(Card)).first).height,
       ];
-      // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo; desde 1000 px de contenido
-      // (1136 de pantalla) van en columna, de una por fila. En cada fila, la misma altura.
-      final porFila = tamano.width >= 1136 ? 1 : (tamano.width >= 800 ? 4 : 2); // el contenido mide el ancho menos 48
+      // 4 por fila desde 720 px de contenido (800 de pantalla) y 2 por fila debajo; desde `anchoDosColumnas` de
+      // contenido van en columna, de una por fila. En cada fila, la misma altura. El contenido mide el ancho menos 48.
+      final dosColumnas = tamano.width >= anchoDosColumnas + 48;
+      final porFila = dosColumnas ? 1 : (tamano.width >= 800 ? 4 : 2);
       for (var inicio = 0; inicio < 4; inicio += porFila) {
         expect(alturas.sublist(inicio, inicio + porFila).toSet().length, 1, reason: '$tamano');
       }
-      if (tamano.width >= 1136) {
+      if (dosColumnas) {
         final tarjeta = find.ancestor(of: find.text('Disponibles'), matching: find.byType(Card)).first;
         expect(tester.getSize(tarjeta).width, closeTo(anchoColumnaSaldo, 1));
       }

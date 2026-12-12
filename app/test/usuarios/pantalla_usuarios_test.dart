@@ -99,6 +99,15 @@ void main() {
     expect(find.text('Nuevo usuario'), findsOneWidget);
   });
 
+  testWidgets('sin usuarios muestra el texto vacío y no la paginación', (tester) async {
+    await _abrir(tester, _cliente('admin', []));
+    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Todavía no hay usuarios.'), findsOneWidget);
+    expect(find.textContaining('Mostrando'), findsNothing);
+  });
+
   testWidgets('el botón principal queda debajo del título', (tester) async {
     await _abrir(tester, _cliente('admin', []));
     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
