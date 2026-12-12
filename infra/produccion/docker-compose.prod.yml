@@ -1,0 +1,88 @@
+# Producción en la VM de Azure (Ubuntu, 835 MB de RAM). Se usa en el servidor, en ~/gestio, con:
+#   docker compose -f docker-compose.prod.yml up -d
+# No compila nada: las imágenes gestio-api y gestio-web se compilan en la PC y se mandan al servidor
+# (la VM no tiene memoria para compilar Rust ni Flutter). Las contraseñas vienen del .env del servidor.
+
+name: gestio
+
+services:
+  # Única puerta hacia internet: HTTPS con certificado gratis de Let's Encrypt (lo pide y renueva solo).
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"   # para obtener el certificado y redirigir http → https
+      - "443:443" # el sitio con HTTPS
+    environment:
+      DOMINIO: ${DOMINIO:?falta DOMINIO en .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data     # certificados: si se pierden, Caddy los vuelve a pedir
+      - caddy_config:/config
+    depends_on:
+      - web
+    networks:
+      - interna
+
+  # nginx: sirve la app Flutter y reenvía /api/ a la api. Sin puertos hacia afuera: solo Caddy le habla.
+  web:
+    image: gestio-web:latest
+    restart: unless-stopped
+    volumes:
+      # Le dice a nginx que crea la IP real que le pasa Caddy (ver infra/produccion/nginx-ip-real.conf).
+      - ./nginx-ip-real.conf:/etc/nginx/ip-real/ip-real.conf:ro
+    depends_on:
+      - api
+    networks:
+      - interna
+
+  api:
+    image: gestio-api:latest
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://gabriel:${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}@mariadb:3306/gestion
+      PUERTO_API: 8000 # fijo: infra/nginx/default.conf tiene escrito "api:8000"
+      ADMIN_INICIAL_CORREO: ${ADMIN_INICIAL_CORREO:-}
+      ADMIN_INICIAL_CONTRASENA: ${ADMIN_INICIAL_CONTRASENA:-}
+      COOKIE_SEGURA: "true" # en producción siempre hay HTTPS
+      LIMITE_LOGIN_POR_MINUTO: 10
+    networks:
+      - interna
+
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    # Ajustes para poca memoria: búfer de InnoDB de 128 MB, pocas conexiones y sin performance_schema
+    # (consume ~100 MB y solo sirve para diagnóstico).
+    command: --innodb-buffer-pool-size=128M --max-connections=50 --performance-schema=OFF
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?falta MARIADB_ROOT_PASSWORD en .env}
+      MARIADB_DATABASE: gestion
+      MARIADB_USER: gabriel
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?falta MARIADB_PASSWORD en .env}
+      TZ: UTC
+    volumes:
+      - datos_mariadb:/var/lib/mysql
+    # SIN "ports": la base de datos no se ve desde internet, solo desde la red interna.
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interna
+
+networks:
+  interna:
+    ipam:
+      config:
+        # Dirección fija: infra/produccion/nginx-ip-real.conf confía solo en esta red (donde está Caddy).
+        - subnet: 172.30.0.0/24
+
+volumes:
+  datos_mariadb:
+  caddy_datos:
+  caddy_config:
