@@ -1,0 +1,764 @@
+# Review package: 81ef35d..HEAD
+
+## Commits
+3cc570a feat(web): tablas de tamaño estándar y botón debajo del título
+
+## Files changed
+ app/lib/departamentos/pantalla_departamentos.dart  | 48 ++++++--------
+ app/lib/feriados/pantalla_feriados.dart            | 44 ++++++-------
+ app/lib/solicitudes/pantalla_mis_solicitudes.dart  | 46 ++++++--------
+ app/lib/tema/tabla_desplazable.dart                | 73 +++++++++++++++++-----
+ app/lib/usuarios/pantalla_usuarios.dart            | 68 ++++++++------------
+ .../departamentos/pantalla_departamentos_test.dart |  7 +++
+ app/test/feriados/pantalla_feriados_test.dart      |  7 +++
+ .../solicitudes/pantalla_mis_solicitudes_test.dart | 13 ++++
+ app/test/tema/tabla_desplazable_test.dart          | 56 +++++++++++++++++
+ app/test/usuarios/pantalla_usuarios_test.dart      | 16 +++--
+ 10 files changed, 237 insertions(+), 141 deletions(-)
+
+## Diff
+diff --git a/app/lib/departamentos/pantalla_departamentos.dart b/app/lib/departamentos/pantalla_departamentos.dart
+index bf27792..0efc031 100644
+--- a/app/lib/departamentos/pantalla_departamentos.dart
++++ b/app/lib/departamentos/pantalla_departamentos.dart
+@@ -1,17 +1,18 @@
+ // Widget de presentación: tabla de departamentos con sus acciones (editar, límites, horario).
+ // Tras cada acción pide la lista de nuevo a la API para mostrar el estado real.
+ 
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../navegacion/barra_superior.dart';
++import '../tema/tabla_desplazable.dart';
+ import '../tema/tema.dart';
+ import 'departamentos_api.dart';
+ import 'dialogo_horario.dart';
+ import 'dialogo_limites.dart';
+ import 'formulario_departamento.dart';
+ import 'lista_departamentos.dart';
+ 
+ class PantallaDepartamentos extends ConsumerWidget {
+   const PantallaDepartamentos({super.key});
+ 
+@@ -91,46 +92,37 @@ class _Contenido extends ConsumerWidget {
+     );
+   }
+ 
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+     return SingleChildScrollView(
+       padding: const EdgeInsets.all(16),
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          Row(
+-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-            children: [
+-              Text('Departamentos', style: Theme.of(context).textTheme.headlineSmall),
+-              FilledButton(
+-                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+-                onPressed: () => _abrirYRecargar(context, ref, const FormularioDepartamento()),
+-                child: const Text('Nuevo departamento'),
+-              ),
+-            ],
++          Text('Departamentos', style: Theme.of(context).textTheme.headlineSmall),
++          const SizedBox(height: 12),
++          FilledButton(
++            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
++            onPressed: () => _abrirYRecargar(context, ref, const FormularioDepartamento()),
++            child: const Text('Nuevo departamento'),
+           ),
+           const SizedBox(height: 16),
+-          Card(
+-            child: SingleChildScrollView(
+-              scrollDirection: Axis.horizontal,
+-              child: DataTable(
+-                columnSpacing: 28,
+-                horizontalMargin: 20,
+-                columns: const [
+-                  DataColumn(label: Text('Nombre')),
+-                  DataColumn(label: Text('Supervisor')),
+-                  DataColumn(label: Text('Límite por día')),
+-                  DataColumn(label: Text('Límite por hora')),
+-                  DataColumn(label: Text('Horario')),
+-                  DataColumn(label: Text('Personas')),
+-                  DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
+-                ],
+-                rows: [for (final departamento in departamentos) _fila(context, ref, departamento)],
+-              ),
+-            ),
++          TablaDesplazable(
++            alturaMinima: alturaMinimaTabla,
++            textoSinFilas: 'Todavía no hay departamentos.',
++            columnas: const [
++              DataColumn(label: Text('Nombre')),
++              DataColumn(label: Text('Supervisor')),
++              DataColumn(label: Text('Límite por día')),
++              DataColumn(label: Text('Límite por hora')),
++              DataColumn(label: Text('Horario')),
++              DataColumn(label: Text('Personas')),
++              DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
++            ],
++            filas: [for (final departamento in departamentos) _fila(context, ref, departamento)],
+           ),
+         ],
+       ),
+     );
+   }
+ }
+diff --git a/app/lib/feriados/pantalla_feriados.dart b/app/lib/feriados/pantalla_feriados.dart
+index 7482f01..e341d39 100644
+--- a/app/lib/feriados/pantalla_feriados.dart
++++ b/app/lib/feriados/pantalla_feriados.dart
+@@ -1,18 +1,19 @@
+ // Widget de presentación: feriados de un año (selector año actual ± 1) con sus acciones.
+ // Tras cada acción invalida la lista para pedirla de nuevo a la API y mostrar el estado real.
+ 
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../api/cliente_api.dart';
+ import '../navegacion/barra_superior.dart';
++import '../tema/tabla_desplazable.dart';
+ import '../tema/tema.dart';
+ import 'feriados_api.dart';
+ import 'formulario_feriado.dart';
+ 
+ class PantallaFeriados extends ConsumerStatefulWidget {
+   const PantallaFeriados({super.key});
+ 
+   @override
+   ConsumerState<PantallaFeriados> createState() => _EstadoPantallaFeriados();
+ }
+@@ -84,36 +85,31 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
+                 child: Text(feriado.activo ? 'Desactivar' : 'Activar'),
+               ),
+             ],
+           ),
+         ),
+       ],
+     );
+   }
+ 
+   Widget _tabla(List<Feriado> feriados) {
+-    return Card(
+-      child: SingleChildScrollView(
+-        scrollDirection: Axis.horizontal,
+-        child: DataTable(
+-          columnSpacing: 28,
+-          horizontalMargin: 20,
+-          columns: const [
+-            DataColumn(label: Text('Fecha')),
+-            DataColumn(label: Text('Nombre')),
+-            DataColumn(label: Text('Origen')),
+-            DataColumn(label: Text('Estado')),
+-            DataColumn(label: Text('Acciones')),
+-          ],
+-          rows: [for (final feriado in feriados) _fila(feriado)],
+-        ),
+-      ),
++    return TablaDesplazable(
++      alturaMinima: alturaMinimaTabla,
++      textoSinFilas: 'No hay feriados en este año.',
++      columnas: const [
++        DataColumn(label: Text('Fecha')),
++        DataColumn(label: Text('Nombre')),
++        DataColumn(label: Text('Origen')),
++        DataColumn(label: Text('Estado')),
++        DataColumn(label: Text('Acciones')),
++      ],
++      filas: [for (final feriado in feriados) _fila(feriado)],
+     );
+   }
+ 
+   Widget _contenido(AsyncValue<List<Feriado>> feriados) {
+     return feriados.when(
+       loading: () => const Padding(
+         padding: EdgeInsets.all(32),
+         child: Center(child: CircularProgressIndicator()),
+       ),
+       error: (_, _) => Center(
+@@ -131,30 +127,26 @@ class _EstadoPantallaFeriados extends ConsumerState<PantallaFeriados> {
+ 
+   @override
+   Widget build(BuildContext context) {
+     final feriados = ref.watch(listaFeriadosProvider(_anio));
+     return MarcoPantalla(
+       cuerpo: SingleChildScrollView(
+         padding: const EdgeInsets.all(16),
+         child: Column(
+           crossAxisAlignment: CrossAxisAlignment.start,
+           children: [
+-            Row(
+-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-              children: [
+-                Text('Feriados', style: Theme.of(context).textTheme.headlineSmall),
+-                FilledButton(
+-                  style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+-                  onPressed: () => _abrirYRecargar(FormularioFeriado(anio: _anio)),
+-                  child: const Text('Agregar feriado'),
+-                ),
+-              ],
++            Text('Feriados', style: Theme.of(context).textTheme.headlineSmall),
++            const SizedBox(height: 12),
++            FilledButton(
++              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
++              onPressed: () => _abrirYRecargar(FormularioFeriado(anio: _anio)),
++              child: const Text('Agregar feriado'),
+             ),
+             const SizedBox(height: 16),
+             DropdownButton<int>(
+               value: _anio,
+               items: [
+                 for (final anio in [_anioActual - 1, _anioActual, _anioActual + 1])
+                   DropdownMenuItem(value: anio, child: Text('Año $anio')),
+               ],
+               onChanged: (anio) => setState(() {
+                 _anio = anio ?? _anio;
+diff --git a/app/lib/solicitudes/pantalla_mis_solicitudes.dart b/app/lib/solicitudes/pantalla_mis_solicitudes.dart
+index fa2b445..4bcab40 100644
+--- a/app/lib/solicitudes/pantalla_mis_solicitudes.dart
++++ b/app/lib/solicitudes/pantalla_mis_solicitudes.dart
+@@ -1,18 +1,19 @@
+ // Widget de presentación: tabla de las solicitudes de la persona con sus acciones (cancelar, ajustar y reenviar).
+ // Tras cada acción pide la lista de nuevo a la API para mostrar el estado real.
+ 
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../api/cliente_api.dart';
+ import '../navegacion/barra_superior.dart';
++import '../tema/tabla_desplazable.dart';
+ import '../tema/tema.dart';
+ import 'formulario_solicitud.dart';
+ import 'mis_solicitudes.dart';
+ import 'solicitudes_api.dart';
+ 
+ /// Pantalla *Mis solicitudes*. `rangoInicialDelFormulario` solo lo usan las pruebas para fijar las fechas sin abrir el calendario.
+ class PantallaMisSolicitudes extends ConsumerWidget {
+   final DateTimeRange? rangoInicialDelFormulario;
+ 
+   const PantallaMisSolicitudes({super.key, this.rangoInicialDelFormulario});
+@@ -135,45 +136,36 @@ class _Contenido extends ConsumerWidget {
+     );
+   }
+ 
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+     return SingleChildScrollView(
+       padding: const EdgeInsets.all(16),
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          Row(
+-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-            children: [
+-              Text('Mis solicitudes', style: Theme.of(context).textTheme.headlineSmall),
+-              FilledButton(
+-                style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+-                onPressed: () => _abrirFormulario(context, ref),
+-                child: const Text('Nueva solicitud'),
+-              ),
+-            ],
++          Text('Mis solicitudes', style: Theme.of(context).textTheme.headlineSmall),
++          const SizedBox(height: 12),
++          FilledButton(
++            style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
++            onPressed: () => _abrirFormulario(context, ref),
++            child: const Text('Nueva solicitud'),
+           ),
+           const SizedBox(height: 16),
+-          Card(
+-            child: SingleChildScrollView(
+-              scrollDirection: Axis.horizontal,
+-              child: DataTable(
+-                columnSpacing: 28,
+-                horizontalMargin: 20,
+-                columns: const [
+-                  DataColumn(label: Text('Tipo')),
+-                  DataColumn(label: Text('Fechas')),
+-                  DataColumn(label: Text('Estado')),
+-                  DataColumn(label: Text('Goce')),
+-                  DataColumn(label: Text('Detalle')),
+-                  DataColumn(label: Text('Acciones')),
+-                ],
+-                rows: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],
+-              ),
+-            ),
++          TablaDesplazable(
++            alturaMinima: alturaMinimaTabla,
++            textoSinFilas: 'Todavía no tienes solicitudes.',
++            columnas: const [
++              DataColumn(label: Text('Tipo')),
++              DataColumn(label: Text('Fechas')),
++              DataColumn(label: Text('Estado')),
++              DataColumn(label: Text('Goce')),
++              DataColumn(label: Text('Detalle')),
++              DataColumn(label: Text('Acciones')),
++            ],
++            filas: [for (final solicitud in solicitudes) _fila(context, ref, solicitud)],
+           ),
+         ],
+       ),
+     );
+   }
+ }
+diff --git a/app/lib/tema/tabla_desplazable.dart b/app/lib/tema/tabla_desplazable.dart
+index 41d3919..86cb7f1 100644
+--- a/app/lib/tema/tabla_desplazable.dart
++++ b/app/lib/tema/tabla_desplazable.dart
+@@ -1,33 +1,78 @@
+ // Widget de presentación reutilizable: tarjeta con una `DataTable` que llena el ancho cuando cabe y se desplaza
+-// en horizontal cuando no. El desplazamiento vertical lo pone quien la usa.
++// en horizontal cuando no. El desplazamiento vertical lo pone quien la usa. Todas las tablas comparten una altura
++// mínima y, sin filas, muestran un texto debajo de los encabezados.
+ 
+ import 'package:material_ui/material_ui.dart';
+ 
++/// Altura mínima estándar de la tarjeta de una tabla, para que no se vea chica cuando tiene pocas filas.
++const double alturaMinimaTabla = 320;
++
+ class TablaDesplazable extends StatelessWidget {
+   final List<DataColumn> columnas;
+   final List<DataRow> filas;
+ 
+   /// Con `false` no se dibujan las casillas de selección aunque las filas tengan `onSelectChanged` (clic en la fila).
+   final bool mostrarCasillas;
+ 
+-  const TablaDesplazable({super.key, required this.columnas, required this.filas, this.mostrarCasillas = true});
++  /// Texto centrado debajo de los encabezados cuando `filas` está vacía. Sin él, solo se ven los encabezados.
++  final String? textoSinFilas;
++
++  /// Altura mínima de la tarjeta.
++  final double alturaMinima;
++
++  /// Separación entre columnas y margen horizontal de la tabla.
++  final double separacionColumnas;
++  final double margenHorizontal;
++
++  /// Contenido opcional al pie de la tarjeta, debajo de la tabla (por ejemplo, la paginación).
++  final Widget? pie;
++
++  const TablaDesplazable({
++    super.key,
++    required this.columnas,
++    required this.filas,
++    this.mostrarCasillas = true,
++    this.textoSinFilas,
++    this.alturaMinima = 0,
++    this.separacionColumnas = 28,
++    this.margenHorizontal = 20,
++    this.pie,
++  });
+ 
+   @override
+   Widget build(BuildContext context) => Card(
+-    child: LayoutBuilder(
+-      builder: (context, restricciones) => SingleChildScrollView(
+-        scrollDirection: Axis.horizontal,
+-        child: ConstrainedBox(
+-          constraints: BoxConstraints(minWidth: restricciones.maxWidth),
+-          child: DataTable(
+-            columnSpacing: 28,
+-            horizontalMargin: 20,
+-            showCheckboxColumn: mostrarCasillas,
+-            columns: columnas,
+-            rows: filas,
+-          ),
++    child: ConstrainedBox(
++      constraints: BoxConstraints(minHeight: alturaMinima),
++      child: LayoutBuilder(
++        builder: (context, restricciones) => Column(
++          mainAxisSize: MainAxisSize.min,
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            SingleChildScrollView(
++              scrollDirection: Axis.horizontal,
++              child: ConstrainedBox(
++                constraints: BoxConstraints(minWidth: restricciones.maxWidth),
++                child: DataTable(
++                  columnSpacing: separacionColumnas,
++                  horizontalMargin: margenHorizontal,
++                  showCheckboxColumn: mostrarCasillas,
++                  columns: columnas,
++                  rows: filas,
++                ),
++              ),
++            ),
++            if (filas.isEmpty && textoSinFilas != null)
++              SizedBox(
++                width: restricciones.maxWidth,
++                child: Padding(
++                  padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
++                  child: Text(textoSinFilas!, textAlign: TextAlign.center),
++                ),
++              ),
++            if (pie != null) SingleChildScrollView(scrollDirection: Axis.horizontal, child: pie),
++          ],
+         ),
+       ),
+     ),
+   );
+ }
+diff --git a/app/lib/usuarios/pantalla_usuarios.dart b/app/lib/usuarios/pantalla_usuarios.dart
+index 9cf6da5..e749d98 100644
+--- a/app/lib/usuarios/pantalla_usuarios.dart
++++ b/app/lib/usuarios/pantalla_usuarios.dart
+@@ -3,20 +3,21 @@
+ // Tras cada acción pide la lista de nuevo a la API para mostrar el estado real.
+ 
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../api/cliente_api.dart';
+ import '../auth/sesion.dart';
+ import '../departamentos/departamentos_api.dart';
+ import '../departamentos/lista_departamentos.dart';
+ import '../navegacion/barra_superior.dart';
++import '../tema/tabla_desplazable.dart';
+ import '../tema/tema.dart';
+ import 'dialogo_contrasena_temporal.dart';
+ import 'formulario_usuario.dart';
+ import 'lista_usuarios.dart';
+ import 'roles.dart';
+ import 'usuarios_api.dart';
+ 
+ class PantallaUsuarios extends ConsumerWidget {
+   const PantallaUsuarios({super.key});
+ 
+@@ -179,63 +180,46 @@ class _Contenido extends ConsumerWidget {
+     // Si la lista de departamentos aún no llega (o falló), la columna muestra "—" en vez de bloquear la tabla.
+     final nombresDeDepartamento = {
+       for (final departamento in ref.watch(listaDepartamentosProvider).value ?? <Departamento>[])
+         departamento.id: departamento.nombre,
+     };
+     return SingleChildScrollView(
+       padding: const EdgeInsets.all(16),
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          Row(
+-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-            children: [
+-              Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
+-              if (rolesQuePuedeDar(sesion.rol).isNotEmpty)
+-                FilledButton(
+-                  style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
+-                  onPressed: () => _abrirFormulario(context, ref),
+-                  child: const Text('Nuevo usuario'),
+-                ),
+-            ],
+-          ),
+-          const SizedBox(height: 16),
+-          // La tarjeta se ajusta al ancho real de la tabla (hasta la columna de acciones)
+-          // para no dejar una línea larga y vacía en pantallas anchas.
+-          Card(
+-            child: SingleChildScrollView(
+-              scrollDirection: Axis.horizontal,
+-              child: Column(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                mainAxisSize: MainAxisSize.min,
+-                children: [
+-                  DataTable(
+-                    columnSpacing: 16,
+-                    horizontalMargin: 12,
+-                    columns: const [
+-                      DataColumn(label: Text('Nombre')),
+-                      DataColumn(label: Text('Correo')),
+-                      DataColumn(label: Text('Cédula')),
+-                      DataColumn(label: Text('Rol')),
+-                      DataColumn(label: Text('Departamento')),
+-                      DataColumn(label: Text('Estado')),
+-                      DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
+-                    ],
+-                    rows: [
+-                      for (final usuario in pagina.usuarios)
+-                        _fila(context, ref, sesion, usuario, nombresDeDepartamento),
+-                    ],
+-                  ),
+-                  _BarraPaginacion(pagina: pagina),
+-                ],
+-              ),
++          Text('Usuarios', style: Theme.of(context).textTheme.headlineSmall),
++          if (rolesQuePuedeDar(sesion.rol).isNotEmpty) ...[
++            const SizedBox(height: 12),
++            FilledButton(
++              style: FilledButton.styleFrom(minimumSize: tamanoBotonDialogo),
++              onPressed: () => _abrirFormulario(context, ref),
++              child: const Text('Nuevo usuario'),
+             ),
++          ],
++          const SizedBox(height: 16),
++          TablaDesplazable(
++            separacionColumnas: 16,
++            margenHorizontal: 12,
++            alturaMinima: alturaMinimaTabla,
++            textoSinFilas: 'Todavía no hay usuarios.',
++            columnas: const [
++              DataColumn(label: Text('Nombre')),
++              DataColumn(label: Text('Correo')),
++              DataColumn(label: Text('Cédula')),
++              DataColumn(label: Text('Rol')),
++              DataColumn(label: Text('Departamento')),
++              DataColumn(label: Text('Estado')),
++              DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
++            ],
++            filas: [for (final usuario in pagina.usuarios) _fila(context, ref, sesion, usuario, nombresDeDepartamento)],
++            pie: _BarraPaginacion(pagina: pagina),
+           ),
+         ],
+       ),
+     );
+   }
+ }
+ 
+ /// Barra inferior de paginación: muestra el rango visible, selector de filas por página y Anterior / Siguiente.
+ class _BarraPaginacion extends ConsumerWidget {
+   final PaginaUsuarios pagina;
+diff --git a/app/test/departamentos/pantalla_departamentos_test.dart b/app/test/departamentos/pantalla_departamentos_test.dart
+index 96642df..5f6d42f 100644
+--- a/app/test/departamentos/pantalla_departamentos_test.dart
++++ b/app/test/departamentos/pantalla_departamentos_test.dart
+@@ -78,20 +78,27 @@ void main() {
+   testWidgets('rrhh_ve_departamentos_en_el_menu_y_la_tabla', (tester) async {
+     await _abrirDepartamentos(tester, _cliente([]));
+ 
+     expect(find.text('Organización'), findsOneWidget);
+     expect(find.text('Ventas'), findsOneWidget);
+     expect(find.text('Lun–Vie 08:00–17:00 · diurna'), findsOneWidget);
+     expect(find.text('Sin supervisor'), findsOneWidget);
+     expect(find.text('Nuevo departamento'), findsOneWidget);
+   });
+ 
++  testWidgets('el botón principal queda debajo del título', (tester) async {
++    await _abrirDepartamentos(tester, _cliente([]));
++    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Departamentos' && w.style != null);
++
++    expect(tester.getTopLeft(find.text('Nuevo departamento')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
++  });
++
+   testWidgets('limite_rechazado_muestra_el_mensaje_de_la_api', (tester) async {
+     final red = _cliente(
+       [],
+       alEscribir: (_) {
+         return _rechazo(409, 'limite_menor_que_aprobado', 'Hay más ausencias aprobadas que ese límite.');
+       },
+     );
+     await _abrirDepartamentos(tester, red);
+ 
+     await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Límites'));
+diff --git a/app/test/feriados/pantalla_feriados_test.dart b/app/test/feriados/pantalla_feriados_test.dart
+index 1bc9070..3c6b286 100644
+--- a/app/test/feriados/pantalla_feriados_test.dart
++++ b/app/test/feriados/pantalla_feriados_test.dart
+@@ -101,20 +101,27 @@ Future<void> _agregarFeriadoDel16DeFebrero(WidgetTester tester, {int? hasta, boo
+     await tester.tap(find.text('Se repite cada año'));
+     await tester.pumpAndSettle();
+   }
+   await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+   await tester.pumpAndSettle();
+ }
+ 
+ void main() {
+   final anio = DateTime.now().year;
+ 
++  testWidgets('el botón principal queda debajo del título', (tester) async {
++    await _abrirFeriados(tester, _cliente([]));
++    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Feriados' && w.style != null);
++
++    expect(tester.getTopLeft(find.text('Agregar feriado')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
++  });
++
+   testWidgets('feriados_muestra_precargados_y_agrega_uno', (tester) async {
+     final registro = <String>[];
+     final cuerpos = <String>[];
+     final red = _cliente(
+       registro,
+       alEscribir: (peticion) {
+         cuerpos.add(peticion.body);
+         return http.Response(jsonEncode([_anioNuevo]), 201, headers: _cabeceras);
+       },
+     );
+diff --git a/app/test/solicitudes/pantalla_mis_solicitudes_test.dart b/app/test/solicitudes/pantalla_mis_solicitudes_test.dart
+index ce20378..16732b0 100644
+--- a/app/test/solicitudes/pantalla_mis_solicitudes_test.dart
++++ b/app/test/solicitudes/pantalla_mis_solicitudes_test.dart
+@@ -159,20 +159,33 @@ void main() {
+     await _abrirPantalla(tester, red);
+ 
+     expect(find.text('Devuelta'), findsOneWidget);
+     expect(find.text('El día 03/03/2027 ya no tiene cupo.'), findsOneWidget);
+     expect(find.widgetWithText(OutlinedButton, 'Ajustar y reenviar'), findsOneWidget);
+     expect(find.text('Rechazada'), findsOneWidget);
+     expect(find.text('Época de cierre.'), findsOneWidget);
+     expect(find.text('Nueva solicitud'), findsOneWidget);
+   });
+ 
++  testWidgets('el botón principal queda debajo del título', (tester) async {
++    await _abrirPantalla(tester, _cliente([], [_solicitud(7, 'pendiente_supervisor')]));
++    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Mis solicitudes' && w.style != null);
++
++    expect(tester.getTopLeft(find.text('Nueva solicitud')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
++  });
++
++  testWidgets('sin solicitudes muestra el texto vacío', (tester) async {
++    await _abrirPantalla(tester, _cliente([], []));
++
++    expect(find.text('Todavía no tienes solicitudes.'), findsOneWidget);
++  });
++
+   testWidgets('pedir_vacaciones_envia_las_fechas_y_recarga', (tester) async {
+     final registro = <String>[];
+     final cuerpos = <String>[];
+     final red = _cliente(registro, [], cuerpos: cuerpos);
+     await _abrirPantalla(
+       tester,
+       red,
+       rangoDePrueba: DateTimeRange(start: DateTime(2027, 3, 1), end: DateTime(2027, 3, 5)),
+     );
+     registro.clear();
+diff --git a/app/test/tema/tabla_desplazable_test.dart b/app/test/tema/tabla_desplazable_test.dart
+new file mode 100644
+index 0000000..37181ac
+--- /dev/null
++++ b/app/test/tema/tabla_desplazable_test.dart
+@@ -0,0 +1,56 @@
++// Pruebas de TablaDesplazable: altura mínima, texto cuando no hay filas y ancho completo.
++
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++
++import 'package:app/tema/tabla_desplazable.dart';
++
++Future<void> _mostrar(
++  WidgetTester tester, {
++  required List<DataRow> filas,
++  String? textoSinFilas,
++  double alturaMinima = 0,
++}) async {
++  tester.view.physicalSize = const Size(1600, 1000);
++  tester.view.devicePixelRatio = 1;
++  addTearDown(tester.view.reset);
++  await tester.pumpWidget(
++    MaterialApp(
++      home: Scaffold(
++        body: SingleChildScrollView(
++          child: TablaDesplazable(
++            columnas: const [DataColumn(label: Text('Nombre'))],
++            filas: filas,
++            textoSinFilas: textoSinFilas,
++            alturaMinima: alturaMinima,
++          ),
++        ),
++      ),
++    ),
++  );
++}
++
++void main() {
++  testWidgets('sin filas muestra el texto vacío y respeta la altura mínima', (tester) async {
++    await _mostrar(tester, filas: const [], textoSinFilas: 'Todavía no hay feriados.', alturaMinima: alturaMinimaTabla);
++
++    expect(find.text('Todavía no hay feriados.'), findsOneWidget);
++    expect(tester.getSize(find.byType(Card)).height, greaterThanOrEqualTo(320));
++  });
++
++  testWidgets('con filas no muestra el texto vacío y llena el ancho', (tester) async {
++    await _mostrar(
++      tester,
++      filas: [
++        DataRow(cells: [DataCell(Text('Ana'))]),
++      ],
++      textoSinFilas: 'Todavía no hay feriados.',
++      alturaMinima: alturaMinimaTabla,
++    );
++
++    expect(find.text('Todavía no hay feriados.'), findsNothing);
++    final tarjeta = tester.widget<Card>(find.byType(Card));
++    final margen = tarjeta.margin?.horizontal ?? 8;
++    expect(tester.getSize(find.byType(DataTable)).width, tester.getSize(find.byType(Card)).width - margen);
++  });
++}
+diff --git a/app/test/usuarios/pantalla_usuarios_test.dart b/app/test/usuarios/pantalla_usuarios_test.dart
+index 85cc7ec..291a51a 100644
+--- a/app/test/usuarios/pantalla_usuarios_test.dart
++++ b/app/test/usuarios/pantalla_usuarios_test.dart
+@@ -92,20 +92,29 @@ void main() {
+     await tester.pumpAndSettle();
+ 
+     expect(find.text('Luis Prueba'), findsOneWidget);
+     expect(find.text('Bloqueado'), findsOneWidget);
+     expect(find.text('Inactivo'), findsOneWidget);
+     expect(find.text('Desbloquear'), findsOneWidget);
+     expect(find.text('Activar'), findsOneWidget);
+     expect(find.text('Nuevo usuario'), findsOneWidget);
+   });
+ 
++  testWidgets('el botón principal queda debajo del título', (tester) async {
++    await _abrir(tester, _cliente('admin', []));
++    await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
++    await tester.pumpAndSettle();
++    final titulo = find.byWidgetPredicate((w) => w is Text && w.data == 'Usuarios' && w.style != null);
++
++    expect(tester.getTopLeft(find.text('Nuevo usuario')).dy, greaterThan(tester.getBottomLeft(titulo).dy));
++  });
++
+   testWidgets('colaborador no ve "Usuarios" en el menú', (tester) async {
+     await _abrir(tester, _cliente('colaborador', []));
+ 
+     expect(find.text('Inicio'), findsOneWidget);
+     expect(find.text('Usuarios'), findsNothing);
+     expect(find.text('Cerrar sesión'), findsOneWidget);
+   });
+ 
+   testWidgets('crear usuario con correo repetido muestra el mensaje 409', (tester) async {
+     final registro = <String>[];
+@@ -514,21 +523,21 @@ void main() {
+     await tester.ensureVisible(find.text('Editar'));
+     await tester.tap(find.text('Editar'));
+     await tester.pumpAndSettle();
+     await tester.enterText(find.widgetWithText(TextFormField, 'Apellido'), 'Nuevo');
+     await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+     await tester.pumpAndSettle();
+ 
+     expect(registro, contains('GET /api/auth/yo'));
+   });
+ 
+-  testWidgets('desactivar se muestra en un recuadro y la tarjeta se ajusta al ancho de la tabla', (tester) async {
++  testWidgets('desactivar se muestra en un recuadro y la tarjeta llena el ancho', (tester) async {
+     tester.view.physicalSize = const Size(2400, 800);
+     tester.view.devicePixelRatio = 1;
+     addTearDown(tester.view.reset);
+ 
+     final red = _cliente(
+       'admin',
+       [],
+       alResponder: (_) {
+         return http.Response(_pagina([_usuario(2, 'Luis')]), 200, headers: _cabeceras);
+       },
+@@ -536,23 +545,22 @@ void main() {
+     await tester.pumpWidget(
+       ProviderScope(overrides: [httpClienteProvider.overrideWithValue(red)], child: const AplicacionGestio()),
+     );
+     await tester.pumpAndSettle();
+     await tester.tap(find.widgetWithText(TextButton, 'Usuarios'));
+     await tester.pumpAndSettle();
+ 
+     expect(find.widgetWithText(OutlinedButton, 'Editar'), findsOneWidget);
+     expect(find.widgetWithText(OutlinedButton, 'Desactivar'), findsOneWidget);
+     final anchoTarjeta = tester.getSize(find.byType(Card)).width;
+-    // Las pruebas usan la fuente Ahem (mucho más ancha que la real), por eso la tabla mide ~1600 aquí y ~1200 en un
+-    // navegador real: el viewport es ancho para comprobar que la tarjeta no se estira hasta él.
+-    expect(anchoTarjeta, lessThan(2000));
++    // Con una ventana ancha la tarjeta llena el ancho disponible (la ventana menos el relleno de 16 a cada lado).
++    expect(anchoTarjeta, 2400 - 32);
+   });
+ 
+   testWidgets('paginación navega entre páginas pidiendo a la API', (tester) async {
+     final consultas = <String>[];
+     final red = _cliente(
+       'admin',
+       [],
+       alResponder: (peticion) {
+         consultas.add(peticion.url.query);
+         final pagina = int.parse(peticion.url.queryParameters['pagina'] ?? '1');

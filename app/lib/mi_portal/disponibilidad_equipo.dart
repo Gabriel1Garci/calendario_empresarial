@@ -1,16 +1,16 @@
 // Widget de presentación con estado local (el mes visible): tarjeta "Disponibilidad de equipo" de Mi portal.
-// Reutiliza `VistaMes`, `EncabezadoCalendario` y `CuerpoCalendario` de la pantalla Calendario; solo aporta
-// la navegación entre meses y el enlace al calendario completo. Si falla, solo la tarjeta muestra el error.
+// Reutiliza `VistaMes`, `EncabezadoCalendario`, `CuerpoCalendario` y `CalendarioConDetalle` de la pantalla
+// Calendario; solo aporta la navegación entre meses y el enlace al calendario completo. En ancho el detalle del
+// día (hoy al abrir) va al lado de la cuadrícula; si no cabe, abre un diálogo. Si falla, solo la tarjeta muestra el error.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/sesion.dart';
-import '../calendario/calendario_api.dart';
+import '../calendario/calendario_con_detalle.dart';
 import '../calendario/calendario_del_equipo.dart';
 import '../calendario/cuerpo_calendario.dart';
-import '../calendario/dialogo_dia.dart';
 import '../calendario/encabezado_calendario.dart';
 import '../calendario/fechas_calendario.dart';
 import '../calendario/vista_mes.dart';
@@ -42,16 +42,14 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
     refrescarSiYaEstabaEnMemoria(ref, claveDeCalendario(dias.first, dias.last), sigueMontada: () => mounted);
   }
 
+  /// Día que muestra el panel de detalle; al abrir es hoy.
+  late DateTime? _elegido = _hoy;
+
   void _anterior() => setState(() => _mes = mesAnterior(_mes));
 
   void _siguiente() => setState(() => _mes = mesSiguiente(_mes));
 
-  Future<void> _abrirDia(DateTime dia, CalendarioEquipo calendario) {
-    return showDialog<void>(
-      context: context,
-      builder: (_) => DialogoDia(dia: dia, calendario: calendario),
-    );
-  }
+  void _elegirDia(DateTime dia) => setState(() => _elegido = dia);
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +58,8 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
     final dias = diasDelMes(_mes);
     // Sin departamento en la clave: la API usa el de la persona; RRHH ve toda la empresa.
     final clave = claveDeCalendario(dias.first, dias.last);
+    // El día elegido solo vale si está entre los días que se ven; si no, el panel invita a elegir uno.
+    final elegidoVisible = dias.contains(_elegido) ? _elegido : null;
     return Card(
       margin: EdgeInsets.zero,
       child: Container(
@@ -80,11 +80,12 @@ class _EstadoDisponibilidadEquipo extends ConsumerState<DisponibilidadEquipo> {
             const SizedBox(height: 16),
             CuerpoCalendario(
               clave: clave,
-              construir: (calendario) => VistaMes(
-                mes: _mes,
+              construir: (calendario) => CalendarioConDetalle(
                 calendario: calendario,
-                hoy: _hoy,
-                alElegirDia: (dia) => _abrirDia(dia, calendario),
+                diaElegido: elegidoVisible,
+                alElegirDia: _elegirDia,
+                cuadricula: (alElegirDia) =>
+                    VistaMes(mes: _mes, calendario: calendario, hoy: _hoy, alElegirDia: alElegirDia),
               ),
             ),
           ],

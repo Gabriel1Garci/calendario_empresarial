@@ -443,7 +443,7 @@ void main() {
         ),
       ),
     );
-    await abrirCalendario(tester, red, tamano: const Size(1280, 600));
+    await abrirCalendario(tester, red, tamano: const Size(1000, 600));
 
     await _tocar(tester, _dia(2));
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -594,6 +594,21 @@ void main() {
 
     await _tocar(tester, _dia(2));
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('1 persona fuera')), findsOneWidget);
+  });
+
+  testWidgets('al cambiar de mes el panel invita a elegir un día', (tester) async {
+    final red = clienteCalendario(
+      'colaborador',
+      alCalendario: (_) async => respuestaHttp(respuestaJson(eventos: [eventoJson()])),
+    );
+    await abrirCalendario(tester, red, tamano: const Size(1600, 1000));
+
+    await _tocar(tester, _dia(2));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('2 de marzo de 2027'), findsOneWidget);
+
+    await _tocar(tester, find.text('Siguiente'));
+    expect(find.text('Elige un día para ver quién está fuera.'), findsOneWidget);
   });
 
   testWidgets('sin_desbordes_con_texto_grande_a_360_y_1280_px', (tester) async {

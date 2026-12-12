@@ -100,7 +100,7 @@ MockClient _cliente(
   });
 }
 
-Future<void> _abrir(WidgetTester tester, MockClient red, {Size tamano = const Size(1280, 900)}) async {
+Future<void> _abrir(WidgetTester tester, MockClient red, {Size tamano = const Size(1000, 900)}) async {
   tester.view.physicalSize = tamano;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

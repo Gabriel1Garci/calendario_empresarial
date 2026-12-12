@@ -121,7 +121,7 @@ Future<void> abrirSinEsperar(WidgetTester tester, MockClient red, {DateTime? hoy
 Future<void> abrirCalendario(
   WidgetTester tester,
   MockClient red, {
-  Size tamano = const Size(1280, 900),
+  Size tamano = const Size(1000, 900),
   DateTime? hoy,
 }) async {
   tester.view.physicalSize = tamano;

@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app/auth/sesion.dart';
+import 'package:app/calendario/detalle_dia.dart';
 import 'package:app/mi_portal/disponibilidad_equipo.dart';
 import 'package:app/tema/tema.dart';
 
@@ -22,7 +23,7 @@ String _rango(Uri url) => '${url.queryParameters['desde']}..${url.queryParameter
 Future<void> _abrir(
   WidgetTester tester,
   MockClient red, {
-  Size tamano = const Size(1280, 900),
+  Size tamano = const Size(1000, 900),
   double escalaDeTexto = 1,
 }) async {
   tester.view.physicalSize = tamano;
@@ -109,6 +110,24 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('2 de marzo de 2027'), findsOneWidget);
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Ana Ruiz')), findsOneWidget);
+  });
+
+  testWidgets('en ancho la tarjeta muestra hoy en el panel', (tester) async {
+    final red = clienteCalendario(
+      'colaborador',
+      alCalendario: (_) async => respuestaHttp(
+        respuestaJson(
+          eventos: [
+            eventoJson(persona: 'Ana Ruiz', fechas: ['2027-03-10']),
+          ],
+        ),
+      ),
+    );
+    await _abrir(tester, red, tamano: const Size(1600, 1000));
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('10 de marzo de 2027'), findsOneWidget);
+    expect(find.descendant(of: find.byType(DetalleDia), matching: find.text('Ana Ruiz')), findsOneWidget);
   });
 
   testWidgets('reintentar_recupera_la_tarjeta', (tester) async {
