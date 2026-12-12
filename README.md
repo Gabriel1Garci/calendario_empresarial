@@ -100,20 +100,16 @@ No hace falta instalar Rust: se usa dentro de Docker.
 
    Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito; las razones están en `api/deny.toml`.
 
-5. Compilar la web (desde la raíz del repositorio):
-
-       Push-Location app; flutter build web --release --no-web-resources-cdn; Pop-Location
-
-6. Levantar todo:
+5. Levantar todo (la web de Flutter se compila dentro de Docker, no hace falta tener Flutter instalado; la primera vez tarda varios minutos):
 
        docker compose up -d --build
 
-7. Abrir http://localhost:8080
-8. Pruebas y análisis de Flutter, dentro de Docker (desde el 2026-12-05 Smart App Control de Windows bloquea `flutter_tester.exe`; la primera vez construye la imagen `gestio-flutter:3.50.1`):
+6. Abrir http://localhost:8080
+7. Pruebas y análisis de Flutter, dentro de Docker (desde el 2026-12-05 Smart App Control de Windows bloquea `flutter_tester.exe`; la primera vez construye la imagen `gestio-flutter:3.50.1`):
 
        docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"
 
-   `flutter build web` sigue funcionando fuera de Docker (paso 5).
+   `flutter build web` también funciona fuera de Docker si tienes Flutter instalado.
    Docker Compose exige las variables de `.env` aunque este servicio no use la base: en un worktree sin `.env`, antepón `MARIADB_ROOT_PASSWORD=x MARIADB_PASSWORD=x` (Git Bash).
 
 ## Recorrido manual
