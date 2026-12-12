@@ -212,7 +212,8 @@ class _Contenido extends ConsumerWidget {
               DataColumn(headingRowAlignment: MainAxisAlignment.center, label: Text('Acciones')),
             ],
             filas: [for (final usuario in pagina.usuarios) _fila(context, ref, sesion, usuario, nombresDeDepartamento)],
-            pie: _BarraPaginacion(pagina: pagina),
+            // Sin usuarios no hay nada que paginar; el texto vacío lo muestra la tabla.
+            pie: pagina.total == 0 ? null : _BarraPaginacion(pagina: pagina),
           ),
         ],
       ),
@@ -229,7 +230,6 @@ class _BarraPaginacion extends ConsumerWidget {
   static const _opcionesPorPagina = [10, 20, 50];
 
   String _resumen() {
-    if (pagina.total == 0) return 'Sin usuarios registrados';
     final desde = (pagina.pagina - 1) * pagina.porPagina + 1;
     final hasta = desde + pagina.usuarios.length - 1;
     return 'Mostrando $desde–$hasta de ${pagina.total}';

@@ -35,7 +35,7 @@ void main() {
     await _mostrar(tester, filas: const [], textoSinFilas: 'Todavía no hay feriados.', alturaMinima: alturaMinimaTabla);
 
     expect(find.text('Todavía no hay feriados.'), findsOneWidget);
-    expect(tester.getSize(find.byType(Card)).height, greaterThanOrEqualTo(320));
+    expect(tester.getSize(find.byType(Card)).height, greaterThanOrEqualTo(alturaMinimaTabla));
   });
 
   testWidgets('con filas no muestra el texto vacío y llena el ancho', (tester) async {
