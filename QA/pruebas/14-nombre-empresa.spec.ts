@@ -28,7 +28,11 @@ test.describe('Nombre de la empresa en la barra, el inicio de sesión y la pesta
     // Se guarda antes de cambiar nada; si esto falla, no hay nada que devolver.
     parametrosOriginales = await sesionRrhh.llamar('get', '/api/catalogos/planilla', 200);
 
-    contexto = await browser.newContext({ baseURL, storageState: await sesionRrhh.estadoDeNavegador() });
+    // El navegador usa una sesión propia: la prueba 2 la cierra, y la de la API debe seguir viva para devolver el nombre al final.
+    const sesionNavegador = await SesionApi.iniciar(baseURL, rrhh.correo, rrhh.contrasenaNueva);
+    if (!sesionNavegador) throw new Error('No se pudo abrir la sesión del navegador de RRHH.');
+    contexto = await browser.newContext({ baseURL, storageState: await sesionNavegador.estadoDeNavegador() });
+    await sesionNavegador.cerrar();
     pagina = await contexto.newPage();
   });
 
