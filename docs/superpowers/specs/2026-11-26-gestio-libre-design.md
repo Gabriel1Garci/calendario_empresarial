@@ -218,7 +218,7 @@ Quincenas: **1–15** y **16–fin de mes**.
 | Mixta iniciada de día | 50 % (×1.50) | 50 % (×1.50) |
 | Nocturna, o mixta iniciada de noche | 75 % (×1.75) | 75 % (×1.75) |
 
-*Tope legal* (art. 36): máximo **3 h extra al día** y **9 h a la semana** (lunes a domingo). Cada hora que pase de cualquiera de los dos topes lleva un **recargo adicional del 75 %**: `valor_hora × factor_art33 × 1.75`. [Confirmado por Gabriel, 2026-11-26] No hay un escalón mayor después de 4 h: la búsqueda en fuentes públicas no encontró ninguno; queda como pregunta para el profesor (#10). La app **permite** registrarlas (ocurrieron y hay que pagarlas), pero muestra una advertencia al supervisor y a RRHH.
+*Tope legal* (art. 36): máximo **3 h extra al día** y **9 h a la semana** (lunes a domingo). Cada hora que pase de cualquiera de los dos topes lleva un **recargo adicional del 75 %**: `valor_hora × factor_art33 × 1.75`. [Confirmado por Gabriel, 2026-11-26] No hay un escalón mayor después de 4 h: la búsqueda en fuentes públicas no encontró ninguno. La app **permite** registrarlas (ocurrieron y hay que pagarlas), pero muestra una advertencia al supervisor y a RRHH.
 
 *Domingo, día de descanso y feriado*: si la hora extra cae en domingo o día no laborable del departamento, se suma un **50 %**; si cae en feriado, un **150 %**. [Confirmado por Gabriel, 2026-11-26] Un sábado entra como día de descanso cuando el horario base del departamento no lo tiene como laborable (empresas de 5 días). Cómo se combina con el art. 33: `valor_hora × factor_art33 × (1 + recargo_del_día)`.
 
