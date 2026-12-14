@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-04 · **Issue:** #7 · **Aprobado por Gabriel:** 2026-12-04
 **Base:** [diseño general §6.6](2026-11-26-gestio-libre-design.md). Este anexo **no repite** §6.6: lo completa y, donde choca, **manda este anexo**.
-Lo marcado *[decisión técnica]* lo decidió el equipo; *[Gabriel]* lo decidió Gabriel; *[A confirmar #10]* es configurable y queda para el profesor.
+Lo marcado *[decisión técnica]* lo decidió el equipo; *[Gabriel]* lo decidió Gabriel; *[configurable]* se puede cambiar desde Catálogos sin tocar código.
 
 ## 1. Para qué
 
@@ -76,7 +76,7 @@ El módulo `api/src/planilla/` se escribió con 30 días al mes, 15 por quincena
 ### 5.5 Bonos [Gabriel]
 - RRHH agrega, edita o quita bonos de una persona **solo en el borrador**: concepto (1–100 caracteres, dato, nunca código) y monto > 0. Se auditan.
 - En el recibo: una línea **"Bonos"** con el total y, debajo, el detalle de cada bono (desglose adicional).
-- **Gravables para CSS y Seguro Educativo**; **no cambian el ISR**, que se proyecta desde el salario mensual. [aprobado; A confirmar #10]
+- **Gravables para CSS y Seguro Educativo**; **no cambian el ISR**, que se proyecta desde el salario mensual. [aprobado; configurable]
 - Cuentan como devengado para el XIII mes.
 
 ### 5.6 CSV [Gabriel]
@@ -92,7 +92,7 @@ El módulo `api/src/planilla/` se escribió con 30 días al mes, 15 por quincena
   - Quincenas del período **anteriores a la primera quincena de la app**: se estiman como `salario_mensual / 2`, prorrateado desde la fecha de ingreso como en §5.2, y se marcan **"estimado"** en el recibo. [aprobado]
   - Quincenas del período **posteriores** a la primera de la app que no estén cerradas: el borrador se puede generar con advertencia, pero **no se puede cerrar** hasta que estén cerradas.
 - **Quién entra:** los mismos de §5.2; quien no trabajó ninguna quincena del período no entra.
-- **Deducciones:** CSS **7.25 %**, **sin** Seguro Educativo, **ISR 0 %** (el ISR quincenal ya proyecta salario × 13 en 26 quincenas). Los tres son porcentajes configurables sobre el monto de la partida (el ISR del XIII es un porcentaje fijo, no la tabla). [decisión técnica para el ISR] [A confirmar #10: las fuentes no coinciden en CSS ni en ISR]
+- **Deducciones:** CSS **7.25 %**, **sin** Seguro Educativo, **ISR 0 %** (el ISR quincenal ya proyecta salario × 13 en 26 quincenas). Los tres son porcentajes configurables sobre el monto de la partida (el ISR del XIII es un porcentaje fijo, no la tabla). [decisión técnica para el ISR] [configurable: las fuentes no coinciden en CSS ni en ISR]
 - **Recibo:** muestra la partida, el período, cada quincena con su devengado (y cuáles son estimadas), el total, la división entre 12, las deducciones y el neto.
 - **Stitch:** antes de construir la interfaz se diseñan en el proyecto de Stitch las pantallas **"Planilla de XIII mes – Escritorio"** y **"Recibo de XIII mes – Escritorio"** con el sistema de diseño existente.
 

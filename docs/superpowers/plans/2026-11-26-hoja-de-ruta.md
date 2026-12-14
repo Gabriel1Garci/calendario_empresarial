@@ -18,7 +18,3 @@ Si el tiempo se aprieta, se recorta **desde el final** (primero la 7, después l
 | 7 | **Panel de Gerencia y consulta de auditoría** (#8) | 11 dic | Indicadores de §8; auditoría con filtros para RRHH y Admin | §8, §6.8 |
 | 8 | **Demostración** (#9) | 12–13 dic | Datos de demostración (`seed`), pulido visual, ensayo del recorrido de la sustentación | §10, §1 |
 | — | **Entrega** | 14 dic | Sustentación | |
-
-## Pendientes que no bloquean
-
-- (#10) Validar con el profesor las fórmulas marcadas **[A confirmar]** en §6.6 del diseño (valor del día y de la hora, ISR, art. 36, domingo y feriado). Son configurables, así que no frenan la rebanada 6.

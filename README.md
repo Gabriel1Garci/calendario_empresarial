@@ -1,138 +1,229 @@
 # Gestio Libre
 
-Aplicación web para **una sola empresa** en Panamá: vacaciones, permisos, ausencias, horas extra y planilla quincenal. Es un proyecto universitario de Tópicos Especiales (entrega: 14 de diciembre de 2026).
+Aplicación web para **una sola empresa en Panamá** que maneja vacaciones, permisos, ausencias, tardanzas, horas
+extra y la planilla quincenal con recibo en PDF.
 
-## Qué existe hasta la Rebanada 0
+- **Demo en línea:** https://gestion-libre.westus2.cloudapp.azure.com
+- **Proyecto Final de Tópicos Especiales II**, U.T.P. — F.I.S.C., grupo 1GS-242, II semestre 2026.
+  Construido con IA generativa y multiagentes: ver el [AI Development Log](docs/AI-DEVELOPMENT-LOG.md).
 
-- Inicio y cierre de sesión (con bloqueo tras 5 intentos fallidos; el Admin nunca se bloquea).
-- Cambio de contraseña y contraseña temporal asignada por RRHH o por el Admin (el Admin puede dársela a cualquier usuario; RRHH, a quienes gestiona), porque no hay recuperación por correo.
-- Gestión de usuarios (crear, editar, activar, desactivar, desbloquear) para el Admin y para RRHH. RRHH no ve al Admin, no se gestiona a sí misma y no da ni quita el rol RRHH.
-- Auditoría de las acciones importantes.
+## El problema
 
-Vacaciones, permisos, ausencias, horas extra y planilla se construirán en las siguientes rebanadas.
+En una empresa pequeña las vacaciones y los permisos se piden por mensaje, los aprueba quien esté, y nadie sabe si
+un departamento se queda sin gente. A fin de quincena, RRHH arma la planilla a mano a partir de esos mensajes.
 
-## Qué puede hacer RRHH (Rebanada 1: organización)
+Gestio Libre lleva todo eso en un solo lugar:
+- impide que un departamento quede por debajo de su personal mínimo;
+- calcula el saldo de vacaciones desde la fecha de ingreso;
+- genera una planilla en la que cada cifra se puede rastrear hasta el registro aprobado que la originó.
 
-- Departamentos: crear, editar y asignar supervisor; subir los límites de ausencias por día y por hora; definir el horario base (días, entrada, salida y almuerzo, validado contra el máximo legal de horas efectivas).
-- Feriados: ya vienen precargados los de Panamá (se repiten cada año); RRHH puede agregar, editar y desactivar. Un feriado nuevo puede ser de varios días (*Desde* y *Hasta*, hasta 31 días: se crea una fila por día, todo o nada) y puede marcarse *Se repite cada año*: aparece desde su año en adelante con la etiqueta *Cada año*. Un feriado del 29 de febrero no puede repetirse.
-- Catálogos: tipos de permiso (con o sin goce), motivos de ausencia y tardanza, y los recargos de horas extra.
+## Roles
 
-Las solicitudes de vacaciones y permisos llegan en la Rebanada 2; ausencias y horas extra, en las siguientes.
+| Rol | Qué hace |
+|---|---|
+| **Colaborador** | Pide vacaciones y permisos, reporta ausencias, tardanzas y horas extra, ve su saldo, el calendario de su departamento y sus recibos |
+| **Supervisor** | Lo mismo, y da el primer visto bueno a las solicitudes de su departamento |
+| **RRHH** | Aprueba en segundo nivel, gestiona usuarios, departamentos, feriados y catálogos, y genera y cierra la planilla |
+| **Gerencia** | Panel de solo lectura con quién está fuera, ranking de ausencias, horas extra y pendientes |
+| **Admin** | Gestiona usuarios y consulta toda la auditoría |
 
-## Qué pueden hacer todos (Rebanada 2: solicitudes y cupos)
+## Funcionalidades
 
-- Colaboradores, supervisores y RRHH piden vacaciones, permisos de día y permisos por horas desde *Mis solicitudes* (el permiso por horas puede abarcar varios días, con *Fecha de fin* opcional: la misma franja cada día laborable); el calendario bloquea los días y las franjas que ya alcanzaron el límite del departamento.
-- Aprobación en dos niveles: el supervisor da el primer visto bueno (y decide si el permiso es con o sin goce) y RRHH aprueba o rechaza con motivo, viendo el orden de llegada y el total de personas fuera. Las de un supervisor o de un departamento sin supervisor van directo a RRHH, y las de RRHH se autoaprueban.
-- Devolución automática: si al aprobar una solicitud se llena el día o la franja, las demás pendientes de ese cupo vuelven *Devueltas* con un aviso y la persona las ajusta y reenvía.
-- Cada persona puede cancelar sus solicitudes pendientes, devueltas o aprobadas que aún no empiezan.
+### Usuarios y seguridad
+- Inicio de sesión con cookie segura. La cuenta se bloquea tras 5 intentos fallidos, salvo la del Admin, que nunca se bloquea.
+- Cambio obligatorio de la contraseña inicial.
+- Contraseñas temporales asignadas por RRHH o por el Admin, porque no hay recuperación por correo.
+- RRHH gestiona a las personas: crear, editar, activar, desactivar y desbloquear. No ve al Admin, no se gestiona a
+  sí misma y no da ni quita el rol RRHH.
 
-## Qué puede hacer cada quien (Rebanada 3: saldo de vacaciones)
+### Organización (RRHH)
+- **Departamentos:**
+  - supervisor asignado;
+  - dos límites de personas fuera: por día y por franja horaria;
+  - horario base con vigencia, validado contra el máximo legal.
+- **Feriados:** los de Panamá vienen precargados. RRHH puede agregar feriados de varios días (*Desde*/*Hasta*) y
+  marcarlos como *Se repite cada año*.
+- **Catálogos:**
+  - tipos de permiso, con o sin goce;
+  - motivos de ausencia y tardanza;
+  - recargos de horas extra;
+  - parámetros de planilla y nombre de la empresa.
 
-- Colaboradores, supervisores y RRHH ven *Mi portal* en Inicio: sus días *Disponibles*, *Acumulados*, *Tomados* y *En trámite*, los ajustes de RRHH con su motivo, sus últimas solicitudes y accesos rápidos. Si RRHH aún no registra su fecha de ingreso, el portal lo avisa y todavía no acumulan días.
-- Al pedir vacaciones, el formulario muestra los días solicitados y, si el saldo quedaría negativo, advierte *Saldo actual: 10. Solicita: 15. Quedaría en −5.* La advertencia no bloquea: se pueden pedir vacaciones adelantadas.
-- Supervisores y RRHH ven la misma advertencia en la columna *Saldo* de sus bandejas y en el diálogo de aprobar; aprobar con saldo negativo se permite.
-- RRHH usa *Organización* → *Empleados*: busca por nombre o cédula, ve el saldo de cada persona, registra su fecha de ingreso y salario (*Datos laborales*, no en su propia fila) y hace ajustes manuales de saldo (*Ajustar saldo*, con días y motivo; quedan en el historial y en la auditoría).
-- Al cancelar una vacación aprobada, los días vuelven al saldo.
+### Solicitudes y cupos
+- **Qué se puede pedir:**
+  - vacaciones;
+  - permiso de día;
+  - permiso por horas, que puede repetirse en varios días.
+- **Bloqueo de cupos:** el calendario del formulario no deja elegir los días ni las franjas que ya llenaron el
+  límite del departamento.
+- **Aprobación en dos niveles:** supervisor → RRHH. Las solicitudes de un supervisor o de un departamento sin
+  supervisor van directo a RRHH, y las de RRHH se autoaprueban.
+- **Devolución automática:** si al aprobar una solicitud se llena el cupo, las pendientes que compiten por él vuelven
+  como *Devueltas*, con un aviso.
+- **Cancelación:** se pueden cancelar las solicitudes pendientes, devueltas o aprobadas que aún no empiezan.
 
-Las ausencias, tardanzas y horas extra se registran desde el menú *Registros* (Rebanada 5) y alimentan la planilla (Rebanada 6, más abajo).
+### Saldo de vacaciones
+- *Mi portal* muestra los días disponibles, acumulados, tomados y en trámite.
+- El saldo se calcula a partir de la fecha de ingreso, nunca se guarda.
+- Si una solicitud deja el saldo negativo, se advierte pero no se bloquea.
+- RRHH puede hacer ajustes manuales, con un motivo que queda en el historial.
 
-## Quién está fuera (Rebanada 4: calendario)
+### Calendario
+- Vista de mes o de semana con quién está fuera.
+- Colaboradores y supervisores ven su departamento; RRHH y Gerencia, toda la empresa.
+- **Privacidad:** el motivo de un permiso solo lo ven la persona, su supervisor asignado y RRHH. Lo decide la API:
+  para los demás, el dato ni se envía.
 
-- La pantalla *Calendario* (menú) muestra por mes o por semana quién está fuera: colaboradores y supervisores ven su departamento; RRHH y Gerencia, toda la empresa con filtro por departamento. El Admin no tiene calendario.
-- Solo aparecen las solicitudes aprobadas. Las vacaciones se pintan todos los días del rango (también fines de semana y feriados); los permisos, solo los días que ocupan cupo. Al tocar un día se ve la lista completa, y en la semana, las horas de cada permiso.
-- Privacidad: los compañeros y Gerencia ven *Permiso*, sin el motivo. El motivo lo ven la propia persona, su supervisor asignado y RRHH. Lo decide la API: el dato ni siquiera viaja.
-- *Mi portal* trae la tarjeta *Disponibilidad de equipo* con el mes del departamento (RRHH, de toda la empresa) y el enlace *Ver calendario completo*; se actualiza sola al enviar una solicitud.
-- Si se mira un departamento concreto, los días sin cupo se marcan como llenos.
+### Ausencias, tardanzas y horas extra
+- Las registra la persona, o RRHH en su nombre. RRHH las valida.
+- Las horas extra pasan por supervisor → RRHH.
+- **Cálculo de horas extra:**
+  - registros que cruzan la medianoche;
+  - tramos diurnos y nocturnos;
+  - días de descanso y feriados;
+  - recargos según los arts. 33 y 36 del Código de Trabajo, con aviso cuando se pasa el tope legal.
 
-## Planilla y recibos (Rebanada 6)
+### Planilla y recibos
+- **Planilla quincenal** (solo RRHH):
+  - generar, recalcular, agregar bonos, descargar CSV y cerrar;
+  - una vez cerrada es **inmutable**;
+  - si un registro se decide después del cierre, entra como ajuste en la siguiente quincena.
+- **XIII mes:** las tres partidas del año, con sus deducciones configurables.
+- **Mis recibos:** cada persona descarga en PDF sus recibos de las planillas cerradas.
+- **Trazabilidad:** cada línea del recibo muestra cuántos registros aprobados la componen.
 
-Menú **Planilla**: *Planilla quincenal* (solo RRHH) y *Mis recibos* (colaboradores, supervisores y RRHH). Gerencia y Admin no los ven. Todo número de planilla y de recibo se muestra con 2 decimales.
+### Panel de Gerencia y auditoría
+- **Panel de Gerencia** (Gerencia y RRHH):
+  - quién está fuera hoy;
+  - ranking mensual de ausencias y tardanzas;
+  - horas extra por departamento;
+  - saldos altos y negativos;
+  - solicitudes que llevan más de 48 horas sin respuesta.
+- **Auditoría** (RRHH y Admin):
+  - cada acción importante con su valor anterior y el nuevo;
+  - filtros por persona, tipo de evento y fechas;
+  - nadie puede editarla ni borrarla, porque la base de datos lo impide con triggers;
+  - RRHH no ve los eventos del Admin.
 
-- **Planilla quincenal (solo RRHH):** genera una quincena ya pasada (1–15 o 16–fin de mes), con totales, avisos (sin salario, neto negativo) y la tabla por persona; al abrir una persona se ven sus líneas y, en cada una, cuántos registros la componen (*N registros*). Se puede *Recalcular* cuantas veces haga falta y agregar, editar o quitar **bonos** mientras es borrador. *Descargar CSV* baja `planilla-<inicio>.csv`. *Cerrar* (con confirmación) la deja **inmutable**.
-- **Ajustes tardíos:** si un registro se decide después del cierre, la quincena cerrada no cambia: el ajuste entra en la siguiente como *Ajustes a favor* o *Ajustes en contra*, sin compensarse. Las horas extra se pagan completas y las tardanzas y ausencias se descuentan aparte, nunca se netean.
-- **XIII mes (solo RRHH, pestaña dentro de Planilla):** tres partidas al año: 16-dic → 15-abr, 16-abr → 15-ago y 16-ago → 15-dic. Cada persona recibe lo devengado ÷ 12, con CSS 7.25 %, sin seguro educativo e ISR 0 (todo configurable). Las quincenas anteriores a la app se estiman. Descarga `planilla-xiii-<inicio>.csv`; no admite bonos.
-- **Mis recibos:** cada persona ve solo sus recibos de planillas **cerradas** y descarga el PDF `recibo-<inicio>-<cedula>.pdf`.
-- **Parámetros de planilla:** nueva sección en *Catálogos* (RRHH) con CSS, seguro educativo, tabla de ISR, XIII mes y datos de la empresa.
-- **Tardanza máxima de 6 horas:** un retraso mayor se registra como ausencia.
+## Arquitectura
 
-## Panel de Gerencia y auditoría (Rebanada 7)
+![Diagrama de arquitectura de alto nivel de Gestio Libre](docs/arquitectura.png)
 
-Menú **Reportes**: *Panel de Gerencia* (Gerencia y RRHH) y *Auditoría* (RRHH y Admin). Las dos pantallas son de solo lectura.
+| Capa | Tecnología |
+|---|---|
+| Web | **Flutter web**, servida por nginx |
+| API | **Rust**: Axum + SQLx + Tokio, en capas rutas → servicio → repositorio, con las reglas de negocio en módulos puros |
+| Base de datos | **MariaDB 11.4**, con 7 migraciones versionadas ([modelo de datos](docs/modelo-de-datos.md)) |
+| Producción | Máquina virtual Ubuntu en **Azure**. Caddy da HTTPS (Let's Encrypt) y reparte entre la web y la API. Todo corre en Docker Compose |
 
-- **Panel de Gerencia:** filtros de departamento, año y mes. Muestra quién está **fuera hoy** por departamento (vacaciones, permisos y ausencias, sin el tipo de permiso ni el motivo), el **ranking por persona** del mes (días de ausencia justificada e injustificada, tardanzas y sus minutos, días y horas de permiso), las **horas extra por departamento** pagadas en quincenas cerradas, los **saldos** de más de 30 días y negativos, y las **solicitudes pendientes** con las que llevan más de 2 días (48 horas) sin respuesta. El mes solo cambia el ranking y las horas extra; lo demás es el estado de hoy.
-- **Auditoría:** tabla de eventos, del más reciente al más antiguo, con filtros por persona (lo que hizo, lo hecho a su nombre o sobre su usuario), tipo (sesión, usuarios, organización, solicitudes, ausencias y tardanzas, horas extra, saldo, planilla) y fechas en hora de Panamá. *Ver* muestra el valor anterior y el nuevo. Nadie puede editarla ni borrarla. **RRHH no ve los eventos del Admin**; el Admin lo ve todo.
+```
+navegador ──HTTPS──▶ Caddy ──▶ web (nginx)
+                                 ├─ /       → archivos de Flutter web
+                                 └─ /api/*  → api (Rust) ──▶ MariaDB
+```
 
-## Tecnologías
+La web y la API comparten el mismo origen, así que no hay CORS. La cookie de sesión no es accesible desde
+JavaScript.
 
-- **API:** Rust (Axum + SQLx), todo el backend corre en Docker.
-- **Base de datos:** MariaDB 11.4.
-- **Web:** Flutter, servida por nginx.
+## Documentación
+
+| Documento | Qué tiene |
+|---|---|
+| [docs/AI-DEVELOPMENT-LOG.md](docs/AI-DEVELOPMENT-LOG.md) | Cómo se construyó con IA: agentes y sus roles, MCP, skills, cronología, métricas y lecciones |
+| [docs/arquitectura.png](docs/arquitectura.png) | Diagrama de arquitectura de alto nivel |
+| [docs/modelo-de-datos.md](docs/modelo-de-datos.md) | Diagramas de las 21 tablas y las reglas que cuida la base de datos |
+| [docs/superpowers/specs/](docs/superpowers/specs/) | Especificaciones: objetivo, roles, reglas de negocio, arquitectura y pruebas ([diseño principal](docs/superpowers/specs/2026-11-26-gestio-libre-design.md)) |
+| [docs/superpowers/plans/](docs/superpowers/plans/) | Plan de cada rebanada con sus tareas, más la [hoja de ruta](docs/superpowers/plans/2026-11-26-hoja-de-ruta.md) y los contratos de API |
+| [QA/README.md](QA/README.md) | Pruebas de punta a punta con Playwright |
+
+El backlog está en los **issues** de GitHub: una issue por rebanada. El historial de cambios está en los **pull
+requests** #11–#35: uno por rebanada o ajuste, cada uno con su descripción y su verificación.
+
+## Pruebas
+
+| Tipo | Cantidad (al 12-dic-2026) | Dónde |
+|---|---|---|
+| Unitarias e integración de la API (contra MariaDB real) | ~640 | `api/src/**` y `api/tests/` |
+| Widgets y lógica de Flutter | 435 | `app/test/` |
+| De punta a punta (Playwright) | 134 | `QA/pruebas/01–14` |
+
+Además: `cargo clippy -D warnings`, `cargo deny` sobre las dependencias y `flutter analyze`.
 
 ## Requisitos (Windows)
 
 - Git
 - Docker Desktop
-- Flutter 3.50.1
 
-No hace falta instalar Rust: se usa dentro de Docker.
+No hace falta instalar Rust ni Flutter: los dos corren dentro de Docker.
 
-## Comandos
+## Correr en local
 
-1. Copiar `.env.example` a `.env` y completarlo (nunca se sube al repositorio).
-2. Levantar la base de datos:
-
-       docker compose up -d mariadb
-
-3. Pruebas de la API:
-
-       docker compose run --rm rust cargo test
-
-   Las pruebas de Rust se corren en Docker: Smart App Control de Windows bloquea los ejecutables de prueba compilados fuera de él.
-
-   Revisión de estilo con clippy (la primera vez instala el componente dentro del contenedor):
-
-       docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"
-
-4. Revisión de dependencias con cargo-deny (la primera vez se instala en el volumen persistente; hace falta `git` dentro del contenedor):
-
-       docker compose run --rm rust sh -c "cargo install --locked --root /target/herramientas cargo-deny"
-       docker compose run --rm rust sh -c "apt-get update -qq && apt-get install -y -qq git ca-certificates && /target/herramientas/bin/cargo-deny check"
-
-   Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito; las razones están en `api/deny.toml`.
-
-5. Levantar todo (la web de Flutter se compila dentro de Docker, no hace falta tener Flutter instalado; la primera vez tarda varios minutos):
+1. Copiar `.env.example` a `.env` y completarlo (`.env` nunca se sube al repositorio).
+2. Levantar todo (la primera vez tarda varios minutos, porque compila Flutter dentro de Docker):
 
        docker compose up -d --build
 
-6. Abrir http://localhost:8080
-7. Pruebas y análisis de Flutter, dentro de Docker (desde el 2026-12-05 Smart App Control de Windows bloquea `flutter_tester.exe`; la primera vez construye la imagen `gestio-flutter:3.50.1`):
+3. Abrir http://localhost:8080 y entrar con el admin inicial definido en `.env`.
 
-       docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"
+### Comandos de prueba
 
-   `flutter build web` también funciona fuera de Docker si tienes Flutter instalado.
-   Docker Compose exige las variables de `.env` aunque este servicio no use la base: en un worktree sin `.env`, antepón `MARIADB_ROOT_PASSWORD=x MARIADB_PASSWORD=x` (Git Bash).
+| Qué | Comando |
+|---|---|
+| Pruebas de la API | `docker compose run --rm rust cargo test` |
+| Clippy | `docker compose run --rm rust sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings"` |
+| Pruebas y análisis de Flutter | `docker compose run --rm flutter sh -c "flutter pub get && flutter test && flutter analyze"` |
+| Punta a punta | `.\QA\correr.ps1` (agrega `-Ver` para mirar el navegador) |
+
+Las pruebas de Rust y Flutter corren en Docker porque Smart App Control de Windows bloquea los ejecutables de
+prueba compilados fuera de él.
+
+**cargo-deny:** la primera vez se instala en el volumen persistente.
+
+    docker compose run --rm rust sh -c "cargo install --locked --root /target/herramientas cargo-deny"
+    docker compose run --rm rust sh -c "apt-get update -qq && apt-get install -y -qq git ca-certificates && /target/herramientas/bin/cargo-deny check"
+
+Dos avisos (RUSTSEC-2023-0071 de `rsa` y RUSTSEC-2026-0543 de `chrono`) se ignoran a propósito. Las razones están
+en `api/deny.toml`.
+
+## Despliegue
+
+`.\infra\produccion\desplegar.ps1` hace todo el despliegue:
+1. compila las imágenes en la PC;
+2. las manda al servidor por SSH;
+3. reinicia solo los contenedores que cambiaron;
+4. crea la etiqueta `despliegue-AAAA-MM-DD-HHMM` con la versión publicada.
+
+El script solo despliega desde `main` limpio y al día con GitHub. Las contraseñas de producción viven solo en el
+`.env` del servidor. Los archivos de producción (Compose, Caddyfile, nginx) están en
+[infra/produccion/](infra/produccion/).
 
 ## Recorrido manual
 
-Desde una base de datos vacía. Usa una ventana privada distinta por persona. Detrás de Docker todas las ventanas
-comparten una sola IP y el login admite 10 intentos por minuto y por IP: si ves "demasiados intentos", espera un minuto.
+Este recorrido parte de una base de datos vacía. Usa una ventana privada distinta para cada persona.
 
-1. Se levanta todo.
+Detrás de Docker todas las ventanas comparten una sola IP, y el login admite 10 intentos por minuto por IP. Si ves
+"demasiados intentos", espera un minuto.
+
+1. Levanta todo.
 2. El admin inicial entra y cambia su contraseña. Aunque falle su contraseña muchas veces, el Admin nunca queda bloqueado.
 3. Crea un colaborador.
 4. El colaborador entra en otra ventana privada y cambia su contraseña.
 5. Falla 5 veces y queda bloqueado.
 6. El admin lo desbloquea y el colaborador vuelve a entrar.
-7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. En "Usuarios" gestiona a los demás, pero no ve al Admin ni tiene botones en su propia fila.
-8. RRHH le asigna una contraseña temporal al colaborador ("Contraseña temporal" en su fila). Recarga la ventana del colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
-9. El admin le asigna una contraseña temporal a la persona de RRHH (el Admin puede hacerlo con cualquier usuario que no sea Admin).
-10. El admin desactiva al colaborador y su sesión se cierra: recarga la ventana del colaborador y termina en el login.
-11. La auditoría muestra todas esas acciones: el Admin entra a *Reportes* → *Auditoría* y filtra por la persona o por el tipo *Usuarios* o *Sesión*.
+7. El admin crea una persona de Recursos Humanos, que entra en una tercera ventana y cambia su contraseña. En
+   *Usuarios* gestiona a los demás, pero no ve al Admin ni tiene botones en su propia fila.
+8. RRHH le asigna una contraseña temporal al colaborador (*Contraseña temporal* en su fila). Recarga la ventana del
+   colaborador: vuelve al login y, al entrar con la temporal, debe cambiarla.
+9. El admin desactiva al colaborador y su sesión se cierra.
+10. El Admin entra a *Reportes* → *Auditoría* y filtra por persona o por tipo: ahí aparecen todas esas acciones.
 
-## Pruebas de punta a punta
+## Estructura del repositorio
 
-Las pruebas con Playwright están en `QA/`: `.\QA\correr.ps1` (agrega `-Ver` para mirar el flujo en un navegador). Detalles en [QA/README.md](QA/README.md).
-
-## Documentación
-
-Las especificaciones están en `docs/superpowers/specs` y los planes en `docs/superpowers/plans`.
+| Carpeta | Qué hay |
+|---|---|
+| `api/` | API en Rust: `src/` por módulo (usuarios, solicitudes, planilla…), `migrations/` y `tests/` |
+| `app/` | Web en Flutter: `lib/` por pantalla y `test/` |
+| `QA/` | Pruebas de punta a punta con Playwright y TypeScript |
+| `infra/` | Dockerfile de Flutter, nginx y los archivos de producción |
+| `docs/` | Especificaciones, planes, modelo de datos y AI Development Log |
+| `.github/workflows/` | Revisión automática de conflictos en cada PR |
