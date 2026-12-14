@@ -107,6 +107,8 @@ Gestio Libre lleva todo eso en un solo lugar:
 
 ## Arquitectura
 
+![Diagrama de arquitectura de alto nivel de Gestio Libre](docs/arquitectura.png)
+
 | Capa | Tecnología |
 |---|---|
 | Web | **Flutter web**, servida por nginx |
@@ -128,6 +130,7 @@ JavaScript.
 | Documento | Qué tiene |
 |---|---|
 | [docs/AI-DEVELOPMENT-LOG.md](docs/AI-DEVELOPMENT-LOG.md) | Cómo se construyó con IA: agentes y sus roles, MCP, skills, cronología, métricas y lecciones |
+| [docs/arquitectura.png](docs/arquitectura.png) | Diagrama de arquitectura de alto nivel |
 | [docs/modelo-de-datos.md](docs/modelo-de-datos.md) | Diagramas de las 21 tablas y las reglas que cuida la base de datos |
 | [docs/superpowers/specs/](docs/superpowers/specs/) | Especificaciones: objetivo, roles, reglas de negocio, arquitectura y pruebas ([diseño principal](docs/superpowers/specs/2026-11-26-gestio-libre-design.md)) |
 | [docs/superpowers/plans/](docs/superpowers/plans/) | Plan de cada rebanada con sus tareas, más la [hoja de ruta](docs/superpowers/plans/2026-11-26-hoja-de-ruta.md) y los contratos de API |
